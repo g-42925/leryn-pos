@@ -2,20 +2,31 @@
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
-import { Users, Plus, Loader2, RefreshCw, UserCheck } from "lucide-react"
+import { Users, Plus, Loader2, RefreshCw, UserCheck, Edit, X } from "lucide-react"
 import useGlobalState from "@/store/global"
 import { getBranchesAction } from "@/app/actions/manage-branch"
-import { getStaffAction, addStaffAction } from "@/app/actions/manage-staff"
+import { getStaffAction, addStaffAction, editStaffAction } from "@/app/actions/manage-staff"
 import { getRolesAction } from "@/app/actions/manage-role"
 
 export default function ManageStaffPage() {
-  const { accountId, role, branch: userBranch, hasHydrated } = useGlobalState()
+  const { accountId, role, branch: userBranch, hasHydrated, permission } = useGlobalState()
   const isSuperadmin = role === 'superadmin'
 
   const [staffData, setStaffData] = useState<any[]>([])
   const [branches, setBranches] = useState<any[]>([])
   const [roles, setRoles] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+
+  const canAddStaff = isSuperadmin || (permission && permission.includes("menambahkan staff"))
+  const canEditStaff = isSuperadmin || (permission && permission.includes("mengubah staff"))
+
+  // Edit Modal State
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false)
+  const [editingStaff, setEditingStaff] = useState<any>(null)
+  const [editName, setEditName] = useState("")
+  const [editBranchId, setEditBranchId] = useState("")
+  const [editRole, setEditRole] = useState("")
+  const [editingSubmitting, setEditingSubmitting] = useState(false)
 
   // Form State
   const [name, setName] = useState("")
@@ -98,6 +109,28 @@ export default function ManageStaffPage() {
     setSubmitting(false)
   }
 
+  const handleOpenEdit = (staff: any) => {
+    setEditingStaff(staff)
+    setEditName(staff.name)
+    setEditBranchId(staff.branchId)
+    setEditRole(staff.role || "cashier")
+    setIsEditModalOpen(true)
+  }
+
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editName.trim() || !editBranchId || !editRole) return
+    setEditingSubmitting(true)
+    const result = await editStaffAction(editingStaff._id, editName, editBranchId, editRole)
+    if (result.success) {
+      setIsEditModalOpen(false)
+      loadData()
+    } else {
+      alert(result.message)
+    }
+    setEditingSubmitting(false)
+  }
+
   if (!hasHydrated || loading) {
     return (
       <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-slate-950">
@@ -132,7 +165,14 @@ export default function ManageStaffPage() {
           </div>
         </header>
 
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm relative">
+          {!canAddStaff && (
+            <div className="absolute inset-0 z-10 bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] rounded-2xl flex items-center justify-center">
+              <div className="bg-slate-800 text-white px-6 py-3 rounded-xl shadow-xl font-medium flex items-center gap-2">
+                <span className="text-xl">🔒</span> Anda tidak memiliki izin untuk menambahkan staff.
+              </div>
+            </div>
+          )}
           <h2 className="text-xl font-bold mb-6">Tambah Staff Baru</h2>
           {error && <div className="mb-4 p-4 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded-xl text-sm font-medium border border-red-200 dark:border-red-800">{error}</div>}
           <form onSubmit={handleSubmit} className="space-y-5">
@@ -248,6 +288,14 @@ export default function ManageStaffPage() {
                     <div className="h-12 w-12 bg-rose-100 dark:bg-rose-900/50 text-rose-600 dark:text-rose-400 rounded-xl flex items-center justify-center">
                       <UserCheck size={24} />
                     </div>
+                    <button
+                      onClick={() => handleOpenEdit(staff)}
+                      disabled={!canEditStaff}
+                      className="p-2 text-slate-400 hover:text-rose-600 disabled:opacity-30 disabled:hover:text-slate-400 transition-colors"
+                      title={canEditStaff ? "Edit Staff" : "Anda tidak memiliki izin edit"}
+                    >
+                      <Edit size={18} />
+                    </button>
                   </div>
 
                   <h3 className="text-xl font-bold mb-1 text-slate-900 dark:text-white capitalize">{staff.name}</h3>
@@ -266,6 +314,52 @@ export default function ManageStaffPage() {
           </div>
         </section>
       </div>
+
+      {isEditModalOpen && editingStaff && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-sm overflow-hidden relative">
+            <button onClick={() => setIsEditModalOpen(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+              <X size={24} />
+            </button>
+            <div className="p-6 border-b border-slate-100 dark:border-slate-800">
+              <h3 className="text-xl font-bold">Edit Staff</h3>
+            </div>
+            <form onSubmit={handleEditSubmit} className="p-6 space-y-4">
+              <div>
+                <label className="text-sm font-semibold mb-1 block">Nama Staff</label>
+                <input type="text" required value={editName} onChange={e => setEditName(e.target.value)} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-rose-500" />
+              </div>
+
+              {isSuperadmin && (
+                <div>
+                  <label className="text-sm font-semibold mb-1 block">Cabang</label>
+                  <select required value={editBranchId} onChange={e => setEditBranchId(e.target.value)} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-rose-500">
+                    <option value="" disabled>Pilih Cabang</option>
+                    {branches.map(b => <option key={b._id} value={b._id}>{b.name}</option>)}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="text-sm font-semibold mb-1 block">Role</label>
+                <select required value={editRole} onChange={e => setEditRole(e.target.value)} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-rose-500">
+                  <option value="" disabled>Pilih Role</option>
+                  {roles.length === 0 && <option value="cashier">Cashier</option>}
+                  {roles.map((r) => (
+                    <option key={r._id} value={r.name}>{r.name.charAt(0).toUpperCase() + r.name.slice(1)}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="pt-4">
+                <button type="submit" disabled={editingSubmitting} className="w-full py-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold transition disabled:opacity-50">
+                  {editingSubmitting ? "Menyimpan..." : "Simpan Perubahan"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   )
 }

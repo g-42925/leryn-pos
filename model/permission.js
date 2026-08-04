@@ -6,10 +6,15 @@ const PermissionSchema = new Schema(
       type: String,
       required: true,
     },
-    description: {
+    groupName: {
       type: String,
-      default: "",
+      required: true,
     },
+    groupId: {
+      type: Schema.Types.ObjectId,
+      ref: "PermissionGroup",
+      required: true,
+    }
   },
   { timestamps: true }
 );

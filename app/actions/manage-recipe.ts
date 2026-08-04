@@ -45,3 +45,33 @@ export async function addRecipeAction(accountId: string, branchId: string, name:
     return { success: false, message: error.message }
   }
 }
+
+export async function editRecipeAction(recipeId: string, name: string, ingredients: { inventoryItemId: string, quantity: number, itemName?: string }[]) {
+  try {
+    await connectToDatabase()
+    
+    if (!ingredients || ingredients.length === 0) {
+      return { success: false, message: "Bahan baku minimal 1" }
+    }
+
+    // Clean up unnecessary fields from ingredients if needed
+    const cleanedIngredients = ingredients.map(inv => ({
+      inventoryItemId: inv.inventoryItemId,
+      quantity: inv.quantity
+    }))
+
+    const updatedRecipe = await Recipe.findByIdAndUpdate(
+      recipeId,
+      { name, ingredients: cleanedIngredients },
+      { new: true }
+    )
+
+    if (!updatedRecipe) {
+      return { success: false, message: "Recipe tidak ditemukan" }
+    }
+
+    return { success: true, data: JSON.parse(JSON.stringify(updatedRecipe)) }
+  } catch (error: any) {
+    return { success: false, message: error.message }
+  }
+}

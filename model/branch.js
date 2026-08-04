@@ -38,3 +38,4 @@ const branch = models.Branch || model("Branch", BranchSchema);
 export {
   branch
 }
+export default branch;

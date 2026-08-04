@@ -8,7 +8,7 @@ import useGlobalState from "@/store/global"
 import { getInventoryItemsAction, addInventoryItemAction, updateStockAction } from "@/app/actions/manage-inventory"
 import { getBranchesAction } from "@/app/actions/manage-branch"
 
-function StockManager({ item, accountId, onUpdate }: { item: any; accountId: string; onUpdate: () => void }) {
+function StockManager({ item, accountId, onUpdate, disabled }: { item: any; accountId: string; onUpdate: () => void; disabled?: boolean }) {
   const [loading, setLoading] = useState(false)
   const [mode, setMode] = useState<'in' | 'out' | null>(null)
   const [amount, setAmount] = useState("")
@@ -55,15 +55,17 @@ function StockManager({ item, accountId, onUpdate }: { item: any; accountId: str
       <div className="flex items-center gap-1">
         <button
           onClick={() => setMode('in')}
-          className="p-1.5 bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 rounded-md transition-colors border border-emerald-200 dark:border-emerald-500/30 shadow-sm"
-          title="Tambah Stock (IN)"
+          disabled={disabled}
+          className="p-1.5 bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 rounded-md transition-colors border border-emerald-200 dark:border-emerald-500/30 shadow-sm disabled:opacity-30"
+          title={disabled ? "" : "Tambah Stock (IN)"}
         >
           <ArrowUpCircle size={18} />
         </button>
         <button
           onClick={() => setMode('out')}
-          className="p-1.5 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 rounded-md transition-colors border border-rose-200 dark:border-rose-500/30 shadow-sm"
-          title="Kurangi Stock (OUT)"
+          disabled={disabled}
+          className="p-1.5 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 rounded-md transition-colors border border-rose-200 dark:border-rose-500/30 shadow-sm disabled:opacity-30"
+          title={disabled ? "" : "Kurangi Stock (OUT)"}
         >
           <ArrowDownCircle size={18} />
         </button>
@@ -73,8 +75,9 @@ function StockManager({ item, accountId, onUpdate }: { item: any; accountId: str
 }
 
 export default function ManageInventoryItemsPage() {
-  const { accountId, role, branch: userBranch, hasHydrated } = useGlobalState()
+  const { accountId, role, branch: userBranch, hasHydrated, permission } = useGlobalState()
   const isSuperadmin = role === 'superadmin'
+  const canManageInventory = isSuperadmin || (permission && permission.includes("mengelola inventory"))
   const params = useParams()
   const inventoryTypeId = params.id as string
 
@@ -185,7 +188,14 @@ export default function ManageInventoryItemsPage() {
           </div>
         </header>
 
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm relative">
+          {!canManageInventory && (
+             <div className="absolute inset-0 z-10 bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] rounded-2xl flex items-center justify-center">
+                <div className="bg-slate-800 text-white px-6 py-3 rounded-xl shadow-xl font-medium flex items-center gap-2">
+                  <span className="text-xl">🔒</span> Anda tidak memiliki izin untuk mengelola inventory.
+                </div>
+             </div>
+          )}
           <h2 className="text-xl font-bold mb-4">Tambah Item Baru</h2>
           {error && <div className="mb-4 text-red-500 text-sm font-medium">{error}</div>}
           <form onSubmit={handleSubmit} className="flex flex-row gap-4">
@@ -292,7 +302,7 @@ export default function ManageInventoryItemsPage() {
                       <th className="px-6 py-4 font-semibold text-slate-500 dark:text-slate-400 w-1/6">Satuan</th>
                       <th className="px-6 py-4 font-semibold text-slate-500 dark:text-slate-400 w-1/6">Satuan penggunaan</th>
                       <th className="px-6 py-4 font-semibold text-slate-500 dark:text-slate-400 w-[200px]">Sisa Stock</th>
-                      <th className="px-6 py-4 font-semibold text-slate-500 dark:text-slate-400 w-[200px]">Aksi</th>
+                      <th className="px-6 py-4 font-semibold text-slate-500 dark:text-slate-400 w-[200px]">...</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -300,9 +310,6 @@ export default function ManageInventoryItemsPage() {
                       <tr key={item._id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
                         <td className="pr-6 py-4 pl-6 font-medium">
                           <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400">
-                              <Hash size={16} />
-                            </div>
                             {item.name}
                           </div>
                         </td>
@@ -331,7 +338,7 @@ export default function ManageInventoryItemsPage() {
                           <span className="font-bold text-lg">{item.stockQty || 0} <span className="text-sm font-medium text-slate-500">{item.stockUnit}</span></span>
                         </td>
                         <td className="px-6 py-4">
-                          <StockManager item={item} accountId={accountId} onUpdate={loadData} />
+                          <StockManager item={item} accountId={accountId} onUpdate={loadData} disabled={!canManageInventory} />
                         </td>
                       </tr>
                     ))}

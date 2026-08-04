@@ -2,13 +2,13 @@
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
-import { BookOpen, Plus, Loader2, RefreshCw, Trash2, GitPullRequest } from "lucide-react"
+import { BookOpen, Plus, Loader2, RefreshCw, Trash2, GitPullRequest, Edit, X } from "lucide-react"
 import useGlobalState from "@/store/global"
 import { getBranchesAction } from "@/app/actions/manage-branch"
-import { getRecipesAction, getBranchInventoryItemsAction, addRecipeAction } from "@/app/actions/manage-recipe"
+import { getRecipesAction, getBranchInventoryItemsAction, addRecipeAction, editRecipeAction } from "@/app/actions/manage-recipe"
 
 export default function ManageRecipePage() {
-  const { accountId, role, branch: userBranch, hasHydrated } = useGlobalState()
+  const { accountId, role, branch: userBranch, hasHydrated, permission } = useGlobalState()
   const isSuperadmin = role === 'superadmin'
 
   const [branches, setBranches] = useState<any[]>([])
@@ -16,6 +16,17 @@ export default function ManageRecipePage() {
   // For the selected branch in the form
   const [inventoryItems, setInventoryItems] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+
+  const canAddRecipe = isSuperadmin || permission.includes("menambahkan recipe")
+  const canEditRecipe = isSuperadmin || permission.includes("mengubah recipe")
+
+  // Edit Modal State
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false)
+  const [editingRecipe, setEditingRecipe] = useState<any>(null)
+  const [editName, setEditName] = useState("")
+  const [editIngredients, setEditIngredients] = useState<{ inventoryItemId: string, quantity: number }[]>([])
+  const [editInventoryItems, setEditInventoryItems] = useState<any[]>([])
+  const [editingSubmitting, setEditingSubmitting] = useState(false)
 
   // Form State
   const [name, setName] = useState("")
@@ -133,6 +144,60 @@ export default function ManageRecipePage() {
     setSubmitting(false)
   }
 
+  const handleOpenEdit = async (recipe: any) => {
+    setEditingRecipe(recipe)
+    setEditName(recipe.name)
+    // recipe.ingredients should have inventoryItemId mapped if it's already an array of objects
+    setEditIngredients(recipe.ingredients ? recipe.ingredients.map((i: any) => ({
+      inventoryItemId: typeof i.inventoryItemId === 'object' ? i.inventoryItemId._id : i.inventoryItemId,
+      quantity: i.quantity
+    })) : [])
+    setIsEditModalOpen(true)
+
+    const bId = typeof recipe.branchId === 'object' ? recipe.branchId._id : recipe.branchId
+    if (bId && accountId) {
+      const res = await getBranchInventoryItemsAction(bId, accountId)
+      if (res.success) {
+        setEditInventoryItems(res.data || [])
+      }
+    }
+  }
+
+  const handleEditIngredientChange = (index: number, field: 'inventoryItemId' | 'quantity', value: any) => {
+    const next = [...editIngredients]
+    next[index] = { ...next[index], [field]: value }
+    setEditIngredients(next)
+  }
+
+  const handleAddEditIngredient = () => {
+    setEditIngredients([...editIngredients, { inventoryItemId: "", quantity: 1 }])
+  }
+
+  const handleRemoveEditIngredient = (index: number) => {
+    const next = [...editIngredients]
+    next.splice(index, 1)
+    setEditIngredients(next)
+  }
+
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editName.trim()) return
+    const validIngredients = editIngredients.filter(i => i.inventoryItemId && i.quantity > 0)
+    if (validIngredients.length === 0) {
+      alert("Tambahkan setidaknya 1 bahan baku yang valid!")
+      return
+    }
+    setEditingSubmitting(true)
+    const result = await editRecipeAction(editingRecipe._id, editName, validIngredients)
+    if (result.success) {
+      setIsEditModalOpen(false)
+      loadData()
+    } else {
+      alert(result.message)
+    }
+    setEditingSubmitting(false)
+  }
+
   if (!hasHydrated || loading) {
     return (
       <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-slate-950">
@@ -167,7 +232,14 @@ export default function ManageRecipePage() {
           </div>
         </header>
 
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm relative">
+          {!canAddRecipe && (
+            <div className="absolute inset-0 z-10 bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] rounded-2xl flex items-center justify-center">
+              <div className="bg-slate-800 text-white px-6 py-3 rounded-xl shadow-xl font-medium flex items-center gap-2">
+                <span className="text-xl">🔒</span> Anda tidak memiliki izin untuk menambahkan recipe.
+              </div>
+            </div>
+          )}
           <h2 className="text-xl font-bold mb-6">Tambah Resep Baru</h2>
           {error && <div className="mb-4 p-4 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded-xl text-sm font-medium border border-red-200 dark:border-red-800">{error}</div>}
           <form onSubmit={handleSubmit} className="space-y-5">
@@ -312,7 +384,17 @@ export default function ManageRecipePage() {
                     </div>
                   </div>
 
-                  <h3 className="text-xl font-bold mb-1 text-slate-900 dark:text-white">{recipe.name}</h3>
+                  <div className="flex justify-between items-start mb-1">
+                    <h3 className="text-xl font-bold text-slate-900 dark:text-white">{recipe.name}</h3>
+                    <button
+                      onClick={() => handleOpenEdit(recipe)}
+                      disabled={!canEditRecipe}
+                      className="p-2 text-slate-400 hover:text-orange-600 disabled:opacity-30 disabled:hover:text-slate-400 transition-colors"
+                      title={canEditRecipe ? "Edit Recipe" : "Anda tidak memiliki izin edit"}
+                    >
+                      <Edit size={18} />
+                    </button>
+                  </div>
                   <p className="text-sm font-semibold text-orange-600 dark:text-orange-400 mb-4">
                     Cabang: {recipe.branchId?.name || "Unknown Branch"}
                   </p>
@@ -322,6 +404,55 @@ export default function ManageRecipePage() {
           </div>
         </section>
       </div>
+
+      {isEditModalOpen && editingRecipe && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-lg max-h-[85vh] overflow-hidden flex flex-col relative">
+            <button onClick={() => setIsEditModalOpen(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+              <X size={24} />
+            </button>
+            <div className="p-6 border-b border-slate-100 dark:border-slate-800 shrink-0">
+              <h3 className="text-xl font-bold">Edit Resep</h3>
+            </div>
+            <div className="p-6 overflow-y-auto w-full">
+              <form id="editRecipeForm" onSubmit={handleEditSubmit} className="space-y-4">
+                <div>
+                  <label className="text-sm font-semibold mb-1 block">Nama Resep</label>
+                  <input type="text" required value={editName} onChange={e => setEditName(e.target.value)} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-orange-500" />
+                </div>
+
+                <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
+                  <h4 className="font-semibold mb-2">Bahan Baku (Ingredients)</h4>
+                  <div className="space-y-3">
+                    {editIngredients.map((ing, idx) => (
+                      <div key={idx} className="flex gap-2 items-center">
+                        <select required value={ing.inventoryItemId} onChange={(e) => handleEditIngredientChange(idx, 'inventoryItemId', e.target.value)} className="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-orange-500 text-sm">
+                          <option value="" disabled>Pilih Item</option>
+                          {editInventoryItems.map((item) => (
+                            <option key={item._id} value={item._id}>{item.name} ({item.usageUnit})</option>
+                          ))}
+                        </select>
+                        <input type="number" min="0.01" step="0.01" required value={ing.quantity} onChange={(e) => handleEditIngredientChange(idx, 'quantity', parseFloat(e.target.value))} className="w-20 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-orange-500 text-sm" placeholder="Jml" />
+                        <button type="button" onClick={() => handleRemoveEditIngredient(idx)} disabled={editIngredients.length <= 1} className="p-2 text-red-500 disabled:opacity-30">
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  <button type="button" onClick={handleAddEditIngredient} className="mt-3 px-3 py-1.5 text-orange-600 bg-orange-50 hover:bg-orange-100 rounded-lg text-xs font-semibold flex items-center gap-1">
+                    <Plus size={14} /> Tambah Bahan
+                  </button>
+                </div>
+              </form>
+            </div>
+            <div className="p-6 border-t border-slate-100 dark:border-slate-800 shrink-0">
+              <button type="submit" form="editRecipeForm" disabled={editingSubmitting} className="w-full py-3 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-bold transition disabled:opacity-50">
+                {editingSubmitting ? "Menyimpan..." : "Simpan Perubahan"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   )
 }

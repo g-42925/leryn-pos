@@ -56,3 +56,23 @@ export async function addStaffAction(accountId: string, branchId: string, name: 
     return { success: false, message: error.message }
   }
 }
+
+export async function editStaffAction(staffId: string, name: string, branchId: string, role: string) {
+  try {
+    await connectToDatabase()
+    
+    const updatedStaff = await Staff.findByIdAndUpdate(
+      staffId,
+      { name, branchId, role },
+      { new: true }
+    )
+    
+    if (!updatedStaff) {
+      return { success: false, message: "Staff tidak ditemukan" }
+    }
+    
+    return { success: true, data: JSON.parse(JSON.stringify(updatedStaff)) }
+  } catch (error: any) {
+    return { success: false, message: error.message }
+  }
+}

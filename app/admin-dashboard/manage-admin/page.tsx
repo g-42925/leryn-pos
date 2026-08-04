@@ -2,9 +2,9 @@
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
-import { Users, Plus, Loader2, RefreshCw, KeyRound, Trash2, UserCog, ShieldCheck } from "lucide-react"
+import { Users, Plus, Loader2, RefreshCw, KeyRound, Trash2, UserCog, ShieldCheck, Edit, X } from "lucide-react"
 import useGlobalState from "@/store/global"
-import { getAdminsAction, addAdminAction, deleteAdminAction } from "@/app/actions/manage-admin"
+import { getAdminsAction, addAdminAction, deleteAdminAction, editAdminAction } from "@/app/actions/manage-admin"
 import { getRolesAction } from "@/app/actions/manage-role"
 import { getBranchesAction } from "@/app/actions/manage-branch"
 
@@ -23,6 +23,16 @@ export default function ManageAdminPage() {
   const [password, setPassword] = useState("")
   const [selectedRole, setSelectedRole] = useState("")
   const [selectedBranch, setSelectedBranch] = useState("")
+
+  // Edit Modal State
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false)
+  const [editingAdmin, setEditingAdmin] = useState<any>(null)
+  const [editUsername, setEditUsername] = useState("")
+  const [editName, setEditName] = useState("")
+  const [editPassword, setEditPassword] = useState("")
+  const [editSelectedRole, setEditSelectedRole] = useState("")
+  const [editSelectedBranch, setEditSelectedBranch] = useState("")
+  const [editingSubmitting, setEditingSubmitting] = useState(false)
 
   const [submitting, setSubmitting] = useState(false)
   const [deleting, setDeleting] = useState<string | null>(null)
@@ -101,6 +111,43 @@ export default function ManageAdminPage() {
     setSubmitting(false)
   }
 
+  const handleOpenEdit = (adminItem: any) => {
+    setEditingAdmin(adminItem)
+    setEditUsername(adminItem.username)
+    setEditName(adminItem.name)
+    setEditPassword("")
+    // Need role ID? The admin item has `role` which is a string name, not ID. Wait, earlier aggregate sets role as string name, but to edit we need role.findById. Thus we need the role ID. Let's find it.
+    const _roleMatch = roles.find((r) => r.name === adminItem.role)
+    setEditSelectedRole(_roleMatch ? _roleMatch._id : "")
+    setEditSelectedBranch(adminItem.branch || "")
+    setIsEditModalOpen(true)
+  }
+
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editUsername.trim() || !editName.trim() || !editSelectedRole || !editSelectedBranch) {
+      alert("Semua field wajib diisi!")
+      return
+    }
+    setEditingSubmitting(true)
+    const result = await editAdminAction(
+      editingAdmin._id,
+      accountId,
+      editUsername,
+      editName,
+      editPassword,
+      editSelectedRole,
+      editSelectedBranch
+    )
+    if (result.success) {
+      setIsEditModalOpen(false)
+      loadData()
+    } else {
+      alert(result.message)
+    }
+    setEditingSubmitting(false)
+  }
+
   const handleDelete = async (adminId: string) => {
     if (!confirm("Apakah Anda yakin ingin menghapus Admin ini?")) return
 
@@ -148,7 +195,14 @@ export default function ManageAdminPage() {
           </div>
         </header>
 
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-8 shadow-sm">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-8 shadow-sm relative">
+          {!isSuperadmin && (
+             <div className="absolute inset-0 z-10 bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] rounded-3xl flex items-center justify-center">
+                <div className="bg-slate-800 text-white px-6 py-3 rounded-xl shadow-xl font-medium flex items-center gap-2">
+                  <span className="text-xl">🔒</span> Hanya Superadmin yang dapat menambah admin.
+                </div>
+             </div>
+          )}
           <h2 className="text-2xl font-bold mb-6">Tambah Admin Baru</h2>
           {error && <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded-xl text-sm font-medium border border-red-200 dark:border-red-800">{error}</div>}
           {successMsg && <div className="mb-6 p-4 bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400 rounded-xl text-sm font-medium border border-green-200 dark:border-green-800">{successMsg}</div>}
@@ -292,14 +346,24 @@ export default function ManageAdminPage() {
                         <p className="text-sm text-slate-500 dark:text-slate-400">@{admin.username}</p>
                       </div>
                     </div>
-                    <button
-                      onClick={() => handleDelete(admin._id)}
-                      disabled={deleting === admin._id}
-                      className="text-slate-400 hover:text-red-500 p-2 rounded-xl hover:bg-red-50 dark:hover:bg-red-950 transition-colors"
-                      title="Hapus Admin"
-                    >
-                      {deleting === admin._id ? <Loader2 className="animate-spin w-5 h-5" /> : <Trash2 size={20} />}
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => handleOpenEdit(admin)}
+                        disabled={!isSuperadmin}
+                        className="text-slate-400 hover:text-amber-500 p-2 rounded-xl hover:bg-amber-50 dark:hover:bg-amber-950 transition-colors disabled:opacity-30 disabled:hover:text-slate-400 disabled:hover:bg-transparent"
+                        title={isSuperadmin ? "Edit Admin" : "Hanya Superadmin yg bisa Edit"}
+                      >
+                        <Edit size={20} />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(admin._id)}
+                        disabled={deleting === admin._id || !isSuperadmin}
+                        className="text-slate-400 hover:text-red-500 p-2 rounded-xl hover:bg-red-50 dark:hover:bg-red-950 transition-colors disabled:opacity-30 disabled:hover:text-slate-400 disabled:hover:bg-transparent"
+                        title={isSuperadmin ? "Hapus Admin" : "Hanya Superadmin yg bisa Hapus"}
+                      >
+                        {deleting === admin._id ? <Loader2 className="animate-spin w-5 h-5" /> : <Trash2 size={20} />}
+                      </button>
+                    </div>
                   </div>
 
                   <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
@@ -319,6 +383,55 @@ export default function ManageAdminPage() {
           </div>
         </section>
       </div>
+
+      {isEditModalOpen && editingAdmin && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-lg overflow-hidden relative">
+            <button onClick={() => setIsEditModalOpen(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+               <X size={24} />
+            </button>
+            <div className="p-6 border-b border-slate-100 dark:border-slate-800">
+               <h3 className="text-xl font-bold">Edit Admin</h3>
+            </div>
+            <form onSubmit={handleEditSubmit} className="p-6 space-y-4">
+               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                 <div>
+                    <label className="text-sm font-semibold mb-1 block">Username</label>
+                    <input type="text" required value={editUsername} onChange={e => setEditUsername(e.target.value)} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-amber-500" />
+                 </div>
+                 <div>
+                    <label className="text-sm font-semibold mb-1 block">Nama Lengkap</label>
+                    <input type="text" required value={editName} onChange={e => setEditName(e.target.value)} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-amber-500" />
+                 </div>
+                 <div>
+                    <label className="text-sm font-semibold mb-1 block">Password <span className="text-xs font-normal text-slate-400">(Biarkan kosong jk tak diubah)</span></label>
+                    <input type="password" value={editPassword} onChange={e => setEditPassword(e.target.value)} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-amber-500" />
+                 </div>
+                 <div>
+                    <label className="text-sm font-semibold mb-1 block">Role</label>
+                    <select required value={editSelectedRole} onChange={e => setEditSelectedRole(e.target.value)} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-amber-500">
+                       <option value="" disabled>Pilih Role</option>
+                       {roles.map(r => <option key={r._id} value={r._id}>{r.name}</option>)}
+                    </select>
+                 </div>
+                 <div className="md:col-span-2">
+                    <label className="text-sm font-semibold mb-1 block">Cabang</label>
+                    <select required value={editSelectedBranch} onChange={e => setEditSelectedBranch(e.target.value)} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-amber-500">
+                       <option value="" disabled>Pilih Cabang</option>
+                       {branches.map(b => <option key={b._id} value={b._id}>{b.name}</option>)}
+                    </select>
+                 </div>
+               </div>
+               
+               <div className="pt-4">
+                  <button type="submit" disabled={editingSubmitting} className="w-full py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white rounded-xl font-bold transition disabled:opacity-50">
+                     {editingSubmitting ? "Menyimpan..." : "Simpan Perubahan"}
+                  </button>
+               </div>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   )
 }

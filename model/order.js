@@ -10,6 +10,10 @@ const OrderItemSchema = new Schema(
       type: String,
       required: true,
     },
+    seat: {
+      type: Number,
+      default: 1,
+    },
     quantity: {
       type: Number,
       required: true,
@@ -34,6 +38,33 @@ const OrderItemSchema = new Schema(
   { _id: true }
 );
 
+const SeatPaymentSchema = new Schema(
+  {
+    seatNo: {
+      type: Number,
+      required: true,
+    },
+    midtransOrderId: {
+      type: String,
+      default: "",
+    },
+    subtotal: {
+      type: Number,
+      default: 0,
+    },
+    status: {
+      type: String,
+      enum: ["unpaid", "paid"],
+      default: "unpaid",
+    },
+    paidAt: {
+      type: Date,
+      default: null,
+    },
+  },
+  { _id: false }
+);
+
 const OrderSchema = new Schema(
   {
     accountId: {
@@ -50,6 +81,10 @@ const OrderSchema = new Schema(
       type: String,
       required: true,
       trim: true,
+    },
+    pax: {
+      type: Number,
+      default: 1,
     },
     tableId: {
       type: String,
@@ -70,9 +105,18 @@ const OrderSchema = new Schema(
     },
     status: {
       type: String,
-      enum: ["draft", "active", "completed"],
+      enum: ["draft", "active", "partially_paid", "completed"],
       default: "draft",
       required: true,
+    },
+    paymentStatus: {
+      type: String,
+      enum: ["unpaid", "partial", "paid"],
+      default: "unpaid",
+    },
+    seatPayments: {
+      type: [SeatPaymentSchema],
+      default: [],
     },
     items: {
       type: [OrderItemSchema],

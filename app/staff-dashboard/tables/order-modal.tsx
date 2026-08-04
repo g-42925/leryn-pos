@@ -1,0 +1,310 @@
+"use client"
+
+import { useState } from "react"
+import { X, ShoppingCart, Plus, Minus, Search, Users } from "lucide-react"
+import { createDraftOrderAction } from "@/app/actions/staff-orders"
+import { useRouter } from "next/navigation"
+
+interface OrderModalProps {
+  table: any;
+  area: any;
+  menus: any[];
+  categories: any[];
+  staffId: string;
+  branchId: string;
+  accountId: string;
+  onClose: () => void;
+}
+
+export function OrderModal({ table, area, menus, categories, staffId, branchId, accountId, onClose }: OrderModalProps) {
+  const router = useRouter()
+  const [pax, setPax] = useState<number | null>(null)
+  const [tempPax, setTempPax] = useState<number>(table.capacity || 1)
+  
+  const [activeSeat, setActiveSeat] = useState<number>(1)
+  const [activeCategoryId, setActiveCategoryId] = useState<string>("all")
+  const [searchQuery, setSearchQuery] = useState("")
+  const [cart, setCart] = useState<any[]>([])
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  // -- 1. PAX SELECTION SCREEN --
+  if (pax === null) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+        <div className="bg-white p-8 rounded-3xl shadow-2xl w-[400px] border border-gray-100">
+          <div className="w-16 h-16 bg-teal-50 text-teal-600 rounded-full flex items-center justify-center mx-auto mb-4">
+            <Users size={32} />
+          </div>
+          <h2 className="text-2xl font-black text-gray-800 text-center mb-2">Jumlah Pelanggan</h2>
+          <p className="text-gray-500 text-center text-sm mb-8">
+            Meja {table.name} • Kapasitas {table.capacity}
+          </p>
+          
+          <div className="flex items-center justify-center gap-6 mb-8">
+            <button 
+              onClick={() => setTempPax(Math.max(1, tempPax - 1))}
+              className="w-14 h-14 rounded-full bg-gray-50 border border-gray-200 flex items-center justify-center text-gray-600 hover:bg-red-50 hover:text-red-500 hover:border-red-200 transition-all shadow-sm"
+            >
+              <Minus size={24} />
+            </button>
+            <span className="text-5xl font-black text-gray-800 w-20 text-center">{tempPax}</span>
+            <button 
+              onClick={() => setTempPax(tempPax + 1)}
+              className="w-14 h-14 rounded-full bg-gray-50 border border-gray-200 flex items-center justify-center text-gray-600 hover:bg-teal-50 hover:text-teal-600 hover:border-teal-200 transition-all shadow-sm"
+            >
+              <Plus size={24} />
+            </button>
+          </div>
+          
+          <div className="flex gap-4">
+            <button 
+              onClick={onClose}
+              className="flex-1 py-3.5 bg-white border-2 border-gray-200 text-gray-600 font-bold rounded-2xl hover:bg-gray-50 hover:text-gray-800 transition-colors"
+            >
+              Batal
+            </button>
+            <button 
+              onClick={() => setPax(tempPax)}
+              className="flex-1 py-3.5 bg-teal-500 text-white font-bold rounded-2xl hover:bg-teal-600 transition-all shadow-lg shadow-teal-500/30"
+            >
+              Lanjutkan
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // -- 2. ORDERING SCREEN --
+
+  const filteredMenus = menus.filter(m => {
+    const matchCategory = activeCategoryId === "all" || m.categoryId?._id === activeCategoryId || m.categoryId === activeCategoryId;
+    const matchSearch = m.name.toLowerCase().includes(searchQuery.toLowerCase());
+    return matchCategory && matchSearch;
+  })
+
+  const addToCart = (menu: any) => {
+    setCart(prev => {
+      const existing = prev.find(item => item.menuId === menu._id && item.seat === activeSeat)
+      if (existing) {
+        return prev.map(item => (item.menuId === menu._id && item.seat === activeSeat) ? { ...item, quantity: item.quantity + 1 } : item)
+      }
+      return [...prev, { menuId: menu._id, menuName: menu.name, quantity: 1, price: menu.price, notes: "", seat: activeSeat }]
+    })
+  }
+
+  const updateQuantity = (menuId: string, seat: number, delta: number) => {
+    setCart(prev => {
+      return prev.map(item => {
+        if (item.menuId === menuId && item.seat === seat) {
+          const newQty = item.quantity + delta;
+          return newQty > 0 ? { ...item, quantity: newQty } : item;
+        }
+        return item;
+      })
+    })
+  }
+
+  const removeItem = (menuId: string, seat: number) => {
+    setCart(prev => prev.filter(item => !(item.menuId === menuId && item.seat === seat)))
+  }
+
+  const updateNotes = (menuId: string, seat: number, notes: string) => {
+    setCart(prev => prev.map(item => (item.menuId === menuId && item.seat === seat) ? { ...item, notes } : item))
+  }
+
+  const activeCart = cart.filter(item => item.seat === activeSeat)
+  const seatSubtotal = activeCart.reduce((sum, item) => sum + (item.price * item.quantity), 0)
+  const grandTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0)
+
+  const handleSaveDraft = async () => {
+    if (cart.length === 0) return;
+    setIsSubmitting(true)
+
+    const payload = {
+      accountId,
+      branchId,
+      staffId,
+      tableId: table._id,
+      tableName: table.name,
+      tableAreaId: area._id,
+      pax,
+      items: cart,
+      totalAmount: grandTotal
+    }
+
+    const res = await createDraftOrderAction(payload)
+    setIsSubmitting(false)
+
+    if (res.success) {
+      alert("Pesanan draft berhasil dibuat!")
+      onClose()
+      router.refresh()
+    } else {
+      alert("Gagal membuat pesanan: " + res.message)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex bg-black/50 backdrop-blur-sm">
+      {/* Menu Selection (Left Side) */}
+      <div className="flex-1 bg-gray-50 flex flex-col h-full">
+        <div className="p-4 bg-white border-b flex items-center justify-between">
+          <div>
+            <h2 className="text-xl font-bold text-gray-800">Pilih Menu</h2>
+            <p className="text-sm text-gray-500">Meja {table.name} ({area.name}) • {pax} Pax</p>
+          </div>
+          <div className="relative w-64">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+            <input 
+              type="text" 
+              placeholder="Cari menu..."
+              className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-xl outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100 transition-all"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="p-4 flex gap-2 overflow-x-auto border-b bg-white scrollbar-hide">
+          <button
+            onClick={() => setActiveCategoryId("all")}
+            className={`px-4 py-2 rounded-full whitespace-nowrap font-bold text-sm transition-all ${activeCategoryId === "all" ? "bg-teal-500 text-white shadow-md shadow-teal-500/20" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}
+          >
+            Semua Menu
+          </button>
+          {categories.map(cat => (
+            <button
+              key={cat._id}
+              onClick={() => setActiveCategoryId(cat._id)}
+              className={`px-4 py-2 rounded-full whitespace-nowrap font-bold text-sm transition-all ${activeCategoryId === cat._id ? "bg-teal-500 text-white shadow-md shadow-teal-500/20" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}
+            >
+              {cat.name}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex-1 p-6 overflow-auto">
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+            {filteredMenus.map(menu => (
+              <div key={menu._id} onClick={() => addToCart(menu)} className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 cursor-pointer hover:shadow-md hover:border-teal-200 transition-all flex flex-col h-full group">
+                <div className="flex-1">
+                  <h3 className="font-bold text-gray-800 group-hover:text-teal-600 transition-colors">{menu.name}</h3>
+                  <p className="text-xs text-gray-500 mt-1 line-clamp-2">{menu.categoryId?.name}</p>
+                </div>
+                <div className="mt-4 font-black text-teal-600">
+                  Rp {menu.price.toLocaleString("id-ID")}
+                </div>
+              </div>
+            ))}
+          </div>
+          {filteredMenus.length === 0 && (
+            <div className="h-full flex items-center justify-center text-gray-400 font-medium">
+              Tidak ada menu yang ditemukan.
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Cart (Right Side) */}
+      <div className="w-[420px] bg-white h-full flex flex-col shadow-2xl z-10 border-l border-gray-200">
+        <div className="p-4 border-b flex items-center justify-between bg-teal-500 text-white">
+          <div className="flex items-center gap-2">
+            <ShoppingCart size={20} />
+            <h2 className="font-bold text-lg">Keranjang</h2>
+          </div>
+          <button onClick={onClose} className="p-1 hover:bg-white/20 rounded-full transition-colors">
+            <X size={20} />
+          </button>
+        </div>
+
+        {/* Seat Tabs */}
+        <div className="p-3 border-b bg-gray-50 flex overflow-x-auto gap-2 scrollbar-hide shrink-0">
+          {Array.from({ length: pax }).map((_, i) => {
+            const seatNum = i + 1;
+            const isActive = activeSeat === seatNum;
+            // check if seat has items
+            const hasItems = cart.some(item => item.seat === seatNum);
+            
+            return (
+              <button 
+                key={seatNum}
+                onClick={() => setActiveSeat(seatNum)}
+                className={`px-4 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition-all flex items-center gap-2 ${
+                  isActive 
+                    ? "bg-teal-500 text-white shadow-md shadow-teal-500/20" 
+                    : "bg-white text-gray-500 border border-gray-200 hover:bg-gray-100"
+                }`}
+              >
+                Seat {seatNum}
+                {hasItems && (
+                  <span className={`w-2 h-2 rounded-full ${isActive ? 'bg-white' : 'bg-teal-500'}`} />
+                )}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="flex-1 overflow-auto p-4 flex flex-col gap-4 bg-gray-50/50">
+          {activeCart.length === 0 ? (
+            <div className="h-full flex flex-col items-center justify-center text-gray-400 gap-3">
+              <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center">
+                <ShoppingCart size={24} className="text-gray-300" />
+              </div>
+              <p className="font-medium text-sm text-center">Belum ada pesanan<br/>untuk Seat {activeSeat}</p>
+            </div>
+          ) : (
+            activeCart.map(item => (
+              <div key={`${item.menuId}-${item.seat}`} className="bg-white p-3 rounded-2xl border border-gray-100 flex flex-col gap-3 shadow-sm hover:border-teal-100 transition-colors">
+                <div className="flex items-start justify-between">
+                  <div className="flex-1 pr-2">
+                    <h4 className="font-bold text-sm text-gray-800">{item.menuName}</h4>
+                    <p className="text-xs text-teal-600 font-bold mt-0.5">Rp {item.price.toLocaleString("id-ID")}</p>
+                  </div>
+                  <div className="flex items-center gap-1 bg-gray-50 rounded-xl border border-gray-100 p-1">
+                    <button onClick={() => item.quantity > 1 ? updateQuantity(item.menuId, item.seat, -1) : removeItem(item.menuId, item.seat)} className="w-7 h-7 flex items-center justify-center text-gray-500 hover:text-red-500 hover:bg-white rounded-lg transition-colors">
+                      <Minus size={14} />
+                    </button>
+                    <span className="w-6 text-center text-sm font-black text-gray-700">{item.quantity}</span>
+                    <button onClick={() => updateQuantity(item.menuId, item.seat, 1)} className="w-7 h-7 flex items-center justify-center text-gray-500 hover:text-teal-600 hover:bg-white rounded-lg transition-colors">
+                      <Plus size={14} />
+                    </button>
+                  </div>
+                </div>
+                <input 
+                  type="text" 
+                  placeholder="Catatan (opsional)..." 
+                  className="w-full text-xs px-3 py-2 bg-gray-50 border border-gray-100 rounded-xl outline-none focus:bg-white focus:border-teal-500 transition-colors"
+                  value={item.notes}
+                  onChange={(e) => updateNotes(item.menuId, item.seat, e.target.value)}
+                />
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="border-t bg-white flex flex-col shrink-0 rounded-tl-3xl shadow-[0_-4px_20px_-10px_rgba(0,0,0,0.1)]">
+          <div className="p-5 flex flex-col gap-3">
+            <div className="flex items-center justify-between text-sm text-gray-500 font-medium">
+              <span>Subtotal (Seat {activeSeat})</span>
+              <span>Rp {seatSubtotal.toLocaleString("id-ID")}</span>
+            </div>
+            <div className="flex items-center justify-between font-black text-xl text-gray-800">
+              <span>Grand Total</span>
+              <span className="text-teal-600">Rp {grandTotal.toLocaleString("id-ID")}</span>
+            </div>
+          </div>
+          <div className="p-4 pt-0">
+            <button 
+              disabled={cart.length === 0 || isSubmitting}
+              onClick={handleSaveDraft}
+              className="w-full py-3.5 bg-teal-500 hover:bg-teal-600 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white rounded-2xl font-bold transition-all flex items-center justify-center gap-2 shadow-lg shadow-teal-500/30 disabled:shadow-none"
+            >
+              {isSubmitting ? "Menyimpan..." : `Simpan ${cart.length} Item`}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

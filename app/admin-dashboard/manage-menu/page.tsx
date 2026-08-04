@@ -2,19 +2,32 @@
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
-import { Utensils, Plus, Loader2, RefreshCw, BookOpen } from "lucide-react"
+import { Utensils, Plus, Loader2, RefreshCw, BookOpen, Edit, X } from "lucide-react"
 import useGlobalState from "@/store/global"
 import { getBranchesAction } from "@/app/actions/manage-branch"
-import { getMenusAction, getBranchRecipesAction, addMenuAction, getBranchCategoriesAction, addMenuCategoryAction } from "@/app/actions/manage-menu"
+import { getMenusAction, getBranchRecipesAction, addMenuAction, getBranchCategoriesAction, addMenuCategoryAction, editMenuAction } from "@/app/actions/manage-menu"
 
 export default function ManageMenuPage() {
-  const { accountId, role, branch: userBranch, hasHydrated } = useGlobalState()
+  const { accountId, role, branch: userBranch, hasHydrated, permission } = useGlobalState()
   const isSuperadmin = role === 'superadmin'
 
   const [branches, setBranches] = useState<any[]>([])
   const [menus, setMenus] = useState<any[]>([])
   const [recipes, setRecipes] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+
+  const canAddMenu = isSuperadmin || permission.includes("menambahkan menu")
+  const canEditMenu = isSuperadmin || permission.includes("mengubah menu")
+
+  // Edit Modal State
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false)
+  const [editingMenu, setEditingMenu] = useState<any>(null)
+  const [editName, setEditName] = useState("")
+  const [editPrice, setEditPrice] = useState<number | "">("")
+  const [editTaxIncluded, setEditTaxIncluded] = useState(false)
+  const [editCategoryId, setEditCategoryId] = useState("")
+  const [editCategories, setEditCategories] = useState<any[]>([])
+  const [editingSubmitting, setEditingSubmitting] = useState(false)
 
   // Form State
   const [name, setName] = useState("")
@@ -32,6 +45,7 @@ export default function ManageMenuPage() {
 
   const [isAddingCategory, setIsAddingCategory] = useState(false)
   const [newCategoryName, setNewCategoryName] = useState("")
+
 
   const loadData = async () => {
     if (!accountId) return
@@ -153,6 +167,40 @@ export default function ManageMenuPage() {
     setSubmitting(false)
   }
 
+  const handleOpenEdit = async (menu: any) => {
+    setEditingMenu(menu)
+    setEditName(menu.name)
+    setEditPrice(menu.price)
+    setEditTaxIncluded(menu.taxIncluded || false)
+    setEditCategoryId(menu.categoryId?._id || "")
+    setIsEditModalOpen(true)
+    
+    // Fetch categories for this menu's branch
+    const bId = typeof menu.branchId === 'object' ? menu.branchId._id : menu.branchId
+    if (bId && accountId) {
+      const res = await getBranchCategoriesAction(bId, accountId)
+      if (res.success) {
+        setEditCategories(res.data || [])
+      }
+    }
+  }
+
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editName.trim() || editPrice === "" || !editCategoryId) {
+       return
+    }
+    setEditingSubmitting(true)
+    const result = await editMenuAction(editingMenu._id, editName, Number(editPrice), editTaxIncluded, editCategoryId)
+    if (result.success) {
+       setIsEditModalOpen(false)
+       loadData()
+    } else {
+       alert(result.message)
+    }
+    setEditingSubmitting(false)
+  }
+
   if (!hasHydrated || loading) {
     return (
       <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-slate-950">
@@ -187,7 +235,14 @@ export default function ManageMenuPage() {
           </div>
         </header>
 
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm relative">
+          {!canAddMenu && (
+             <div className="absolute inset-0 z-10 bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] rounded-2xl flex items-center justify-center">
+                <div className="bg-slate-800 text-white px-6 py-3 rounded-xl shadow-xl font-medium flex items-center gap-2">
+                  <span className="text-xl">🔒</span> Anda tidak memiliki izin untuk menambahkan menu.
+                </div>
+             </div>
+          )}
           <h2 className="text-xl font-bold mb-6">Tambah Menu Baru</h2>
           {error && <div className="mb-4 p-4 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded-xl text-sm font-medium border border-red-200 dark:border-red-800">{error}</div>}
           <form onSubmit={handleSubmit} className="space-y-5">
@@ -369,14 +424,24 @@ export default function ManageMenuPage() {
                         Rp {menu.price.toLocaleString('id-ID')}
                       </div>
                       {menu.taxIncluded && (
-                         <div className="text-[10px] uppercase font-bold text-slate-400">
-                           Tax Inc.
-                         </div>
+                        <div className="text-[10px] uppercase font-bold text-slate-400">
+                          Tax Inc.
+                        </div>
                       )}
                     </div>
                   </div>
 
-                  <h3 className="text-xl font-bold mb-1 text-slate-900 dark:text-white">{menu.name}</h3>
+                  <div className="flex justify-between items-start mb-1">
+                    <h3 className="text-xl font-bold text-slate-900 dark:text-white">{menu.name}</h3>
+                    <button 
+                      onClick={() => handleOpenEdit(menu)}
+                      disabled={!canEditMenu}
+                      className="p-2 text-slate-400 hover:text-emerald-600 disabled:opacity-30 disabled:hover:text-slate-400 transition-colors"
+                      title={canEditMenu ? "Edit Menu" : "Anda tidak memiliki izin edit"}
+                    >
+                      <Edit size={18} />
+                    </button>
+                  </div>
                   <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400 mb-4">
                     Cabang: {menu.branchId?.name || "Unknown Branch"}
                   </p>
@@ -397,6 +462,48 @@ export default function ManageMenuPage() {
           </div>
         </section>
       </div>
+
+      {isEditModalOpen && editingMenu && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-md overflow-hidden relative">
+            <button onClick={() => setIsEditModalOpen(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+               <X size={24} />
+            </button>
+            <div className="p-6 border-b border-slate-100 dark:border-slate-800">
+               <h3 className="text-xl font-bold">Edit Menu</h3>
+            </div>
+            <form onSubmit={handleEditSubmit} className="p-6 space-y-4">
+               <div>
+                  <label className="text-sm font-semibold mb-1 block">Nama Menu</label>
+                  <input type="text" required value={editName} onChange={e => setEditName(e.target.value)} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500" />
+               </div>
+               <div>
+                  <label className="text-sm font-semibold mb-1 block">Harga (Rp)</label>
+                  <input type="number" min="0" required value={editPrice} onChange={e => setEditPrice(e.target.value ? Number(e.target.value) : "")} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500" />
+               </div>
+               <div>
+                  <label className="text-sm font-semibold mb-1 block">Kategori</label>
+                  <select required value={editCategoryId} onChange={e => setEditCategoryId(e.target.value)} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500">
+                     <option value="" disabled>Pilih Kategori</option>
+                     {editCategories.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}
+                  </select>
+               </div>
+               <div>
+                  <label className="text-sm font-semibold mb-1 block">Termasuk Pajak?</label>
+                  <select value={editTaxIncluded ? "yes" :"no"} onChange={e => setEditTaxIncluded(e.target.value === "yes")} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500">
+                     <option value="no">Tidak</option>
+                     <option value="yes">Ya</option>
+                  </select>
+               </div>
+               <div className="pt-4">
+                  <button type="submit" disabled={editingSubmitting} className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold transition disabled:opacity-50">
+                     {editingSubmitting ? "Menyimpan..." : "Simpan Perubahan"}
+                  </button>
+               </div>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   )
 }

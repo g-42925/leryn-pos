@@ -2,19 +2,29 @@
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
-import { Coffee, Plus, Loader2, RefreshCw, Layers } from "lucide-react"
+import { Coffee, Plus, Loader2, RefreshCw, Layers, Edit, X } from "lucide-react"
 import useGlobalState from "@/store/global"
 import { getBranchesAction } from "@/app/actions/manage-branch"
-import { getAdditionalMenusAction, getBranchMenusAction, addAdditionalMenuAction } from "@/app/actions/manage-additional-menu"
+import { getAdditionalMenusAction, getBranchMenusAction, addAdditionalMenuAction, editAdditionalMenuAction } from "@/app/actions/manage-additional-menu"
 
 export default function ManageAdditionalMenuPage() {
-  const { accountId, role, branch: userBranch, hasHydrated } = useGlobalState()
+  const { accountId, role, branch: userBranch, hasHydrated, permission } = useGlobalState()
   const isSuperadmin = role === 'superadmin'
 
   const [branches, setBranches] = useState<any[]>([])
   const [additionalMenus, setAdditionalMenus] = useState<any[]>([])
   const [menus, setMenus] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+
+  const canAddAddon = isSuperadmin || (permission && permission.includes("menambahkan modifier"))
+  const canEditAddon = isSuperadmin || (permission && permission.includes("mengubah modifier"))
+
+  // Edit Modal State
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false)
+  const [editingAddon, setEditingAddon] = useState<any>(null)
+  const [editName, setEditName] = useState("")
+  const [editPrice, setEditPrice] = useState<number | "">("")
+  const [editingSubmitting, setEditingSubmitting] = useState(false)
 
   // Form State
   const [name, setName] = useState("")
@@ -114,6 +124,27 @@ export default function ManageAdditionalMenuPage() {
     setSubmitting(false)
   }
 
+  const handleOpenEdit = (addon: any) => {
+    setEditingAddon(addon)
+    setEditName(addon.name)
+    setEditPrice(addon.price)
+    setIsEditModalOpen(true)
+  }
+
+  const handleEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editName.trim() || editPrice === "") return
+    setEditingSubmitting(true)
+    const result = await editAdditionalMenuAction(editingAddon._id, editName, Number(editPrice))
+    if (result.success) {
+      setIsEditModalOpen(false)
+      loadData()
+    } else {
+      alert(result.message)
+    }
+    setEditingSubmitting(false)
+  }
+
   if (!hasHydrated || loading) {
     return (
       <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-slate-950">
@@ -148,7 +179,14 @@ export default function ManageAdditionalMenuPage() {
           </div>
         </header>
 
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm relative">
+          {!canAddAddon && (
+            <div className="absolute inset-0 z-10 bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] rounded-2xl flex items-center justify-center">
+              <div className="bg-slate-800 text-white px-6 py-3 rounded-xl shadow-xl font-medium flex items-center gap-2">
+                <span className="text-xl">🔒</span> Anda tidak memiliki izin untuk menambahkan modifier.
+              </div>
+            </div>
+          )}
           <h2 className="text-xl font-bold mb-6">Tambah Menu Tambahan (Add-ons)</h2>
           {error && <div className="mb-4 p-4 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded-xl text-sm font-medium border border-red-200 dark:border-red-800">{error}</div>}
           <form onSubmit={handleSubmit} className="space-y-5">
@@ -198,7 +236,7 @@ export default function ManageAdditionalMenuPage() {
                 </select>
                 {branchId && menus.length === 0 && !loadingMenus && (
                   <p className="text-xs text-amber-500 mt-1 flex items-center gap-1">
-                    Cabang ini belum memiliki menu. 
+                    Cabang ini belum memiliki menu.
                     <Link href="/admin-dashboard/manage-menu" className="underline font-bold text-emerald-600">Buat Menu</Link>.
                   </p>
                 )}
@@ -273,16 +311,26 @@ export default function ManageAdditionalMenuPage() {
                     </div>
                   </div>
 
-                  <h3 className="text-xl font-bold mb-1 text-slate-900 dark:text-white">{addon.name}</h3>
+                  <div className="flex justify-between items-start mb-1">
+                    <h3 className="text-xl font-bold text-slate-900 dark:text-white">{addon.name}</h3>
+                    <button
+                      onClick={() => handleOpenEdit(addon)}
+                      disabled={!canEditAddon}
+                      className="p-2 text-slate-400 hover:text-emerald-600 disabled:opacity-30 disabled:hover:text-slate-400 transition-colors"
+                      title={canEditAddon ? "Edit Modifier" : "Anda tidak memiliki izin edit"}
+                    >
+                      <Edit size={18} />
+                    </button>
+                  </div>
                   <div className="text-sm font-medium text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800/50 p-2 rounded-lg mt-3">
-                     <p className="flex items-center gap-2 mb-1">
-                       <span className="font-semibold text-emerald-600 dark:text-emerald-400 w-16">Cabang:</span> 
-                       <span className="truncate">{addon.branchId?.name || "Unknown"}</span>
-                     </p>
-                     <p className="flex items-center gap-2">
-                       <span className="font-semibold text-emerald-600 dark:text-emerald-400 w-16">Menu:</span> 
-                       <span className="truncate">{addon.menuId?.name || "Unknown"}</span>
-                     </p>
+                    <p className="flex items-center gap-2 mb-1">
+                      <span className="font-semibold text-emerald-600 dark:text-emerald-400 w-16">Cabang:</span>
+                      <span className="truncate">{addon.branchId?.name || "Unknown"}</span>
+                    </p>
+                    <p className="flex items-center gap-2">
+                      <span className="font-semibold text-emerald-600 dark:text-emerald-400 w-16">Menu:</span>
+                      <span className="truncate">{addon.menuId?.name || "Unknown"}</span>
+                    </p>
                   </div>
                 </div>
               ))
@@ -290,6 +338,34 @@ export default function ManageAdditionalMenuPage() {
           </div>
         </section>
       </div>
+
+      {isEditModalOpen && editingAddon && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-sm overflow-hidden relative">
+            <button onClick={() => setIsEditModalOpen(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+              <X size={24} />
+            </button>
+            <div className="p-6 border-b border-slate-100 dark:border-slate-800">
+              <h3 className="text-xl font-bold">Edit Modifier</h3>
+            </div>
+            <form onSubmit={handleEditSubmit} className="p-6 space-y-4">
+              <div>
+                <label className="text-sm font-semibold mb-1 block">Nama Modifier</label>
+                <input type="text" required value={editName} onChange={e => setEditName(e.target.value)} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500" />
+              </div>
+              <div>
+                <label className="text-sm font-semibold mb-1 block">Harga (Rp)</label>
+                <input type="number" min="0" required value={editPrice} onChange={e => setEditPrice(e.target.value ? Number(e.target.value) : "")} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500" />
+              </div>
+              <div className="pt-4">
+                <button type="submit" disabled={editingSubmitting} className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold transition disabled:opacity-50">
+                  {editingSubmitting ? "Menyimpan..." : "Simpan Perubahan"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   )
 }

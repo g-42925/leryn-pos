@@ -2,11 +2,24 @@
 
 import { useState } from "react"
 import { Users } from "lucide-react"
+import { OrderModal } from "./order-modal"
 
-export function TableMap({ areas, tables }: { areas: any[]; tables: any[] }) {
+interface TableMapProps {
+  areas: any[];
+  tables: any[];
+  menus: any[];
+  categories: any[];
+  staffId: string;
+  branchId: string;
+  accountId: string;
+}
+
+export function TableMap({ areas, tables, menus, categories, staffId, branchId, accountId }: TableMapProps) {
   const [activeAreaId, setActiveAreaId] = useState<string>(areas[0]?._id || "")
+  const [selectedTable, setSelectedTable] = useState<any | null>(null)
 
   const activeTables = tables.filter((t) => t.tableAreaId === activeAreaId)
+  const activeArea = areas.find(a => a._id === activeAreaId)
 
   return (
     <div className="h-full flex flex-col gap-6">
@@ -35,13 +48,14 @@ export function TableMap({ areas, tables }: { areas: any[]; tables: any[] }) {
           return (
              <div
                key={table._id}
+               onClick={() => !isOccupied && setSelectedTable(table)}
                style={{
                  left: table.x,
                  top: table.y,
                }}
-               className={`absolute w-28 h-28 rounded-2xl flex flex-col items-center justify-center p-3 shadow-xl transition-transform hover:scale-105 cursor-pointer ring-4 ring-offset-2 ring-transparent ${
+               className={`absolute w-28 h-28 rounded-2xl flex flex-col items-center justify-center p-3 shadow-xl transition-transform hover:scale-105 ${isOccupied ? "cursor-not-allowed" : "cursor-pointer"} ring-4 ring-offset-2 ring-transparent ${
                  isOccupied 
-                   ? "bg-red-50 text-red-900 border-2 border-red-200 ring-red-100" 
+                   ? "bg-red-50 text-red-900 border-2 border-red-200 ring-red-100 opacity-80" 
                    : "bg-white text-gray-800 border-2 border-gray-200 ring-teal-50 hover:border-teal-500 hover:text-teal-700"
                }`}
              >
@@ -68,6 +82,20 @@ export function TableMap({ areas, tables }: { areas: any[]; tables: any[] }) {
           </div>
         )}
       </div>
+
+      {selectedTable && activeArea && (
+        <OrderModal 
+          table={selectedTable}
+          area={activeArea}
+          menus={menus}
+          categories={categories}
+          staffId={staffId}
+          branchId={branchId}
+          accountId={accountId}
+          onClose={() => setSelectedTable(null)}
+        />
+      )}
     </div>
   )
 }
+

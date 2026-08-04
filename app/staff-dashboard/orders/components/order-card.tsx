@@ -1,15 +1,46 @@
 "use client"
 
-import { Clock, ReceiptText, MapPin, Hash } from "lucide-react"
+import { Clock, ReceiptText, MapPin, Hash, CreditCard, BadgeCheck, Loader2 } from "lucide-react"
+import { useState } from "react"
+import { activateOrderAction } from "@/app/actions/staff-orders"
+import { useRouter } from "next/navigation"
+import { PaymentModal } from "./payment-modal"
 
 export function OrderCard({ order }: { order: any }) {
-  const statusColors = {
+  const router = useRouter()
+  const [isActivating, setIsActivating] = useState(false)
+  const [showPaymentModal, setShowPaymentModal] = useState(false)
+
+  const handleActivate = async () => {
+    if (!confirm("Yakin ingin mengaktifkan pesanan ini? Stok bahan baku akan otomatis dipotong.")) return;
+    
+    setIsActivating(true)
+    const res = await activateOrderAction(order._id, order.accountId, order.branchId)
+    setIsActivating(false)
+
+    if (res.success) {
+      alert("Pesanan berhasil diaktifkan!")
+      router.refresh()
+    } else {
+      alert("Gagal mengaktifkan pesanan: " + res.message)
+    }
+  }
+
+  const statusColors: Record<string, string> = {
     draft: "bg-amber-500",
     active: "bg-blue-500",
+    partially_paid: "bg-orange-500",
     completed: "bg-emerald-500",
   }
   
-  const statusColor = statusColors[order.status as keyof typeof statusColors] || "bg-gray-500"
+  const statusLabel: Record<string, string> = {
+    draft: "Draft",
+    active: "Aktif",
+    partially_paid: "Sebagian Dibayar",
+    completed: "Selesai",
+  }
+  
+  const statusColor = statusColors[order.status] || "bg-gray-500"
 
   const formatDate = (dateStr: string) => {
     return new Date(dateStr).toLocaleTimeString("id-ID", {
@@ -22,71 +53,154 @@ export function OrderCard({ order }: { order: any }) {
     return new Intl.NumberFormat("id-ID", {
       style: "currency",
       currency: "IDR",
+      maximumFractionDigits: 0,
     }).format(amount)
   }
 
+  const seatPayments = order.seatPayments || []
+  const paidSeats = seatPayments.filter((sp: any) => sp.status === "paid")
+  const unpaidSeats = seatPayments.filter((sp: any) => sp.status === "unpaid")
+  const isPartiallyPaid = order.status === "partially_paid"
+  const isActive = order.status === "active"
+
   return (
-    <div className="bg-white rounded-3xl p-5 shadow-sm ring-1 ring-gray-100 hover:shadow-lg transition-all flex flex-col gap-4 group">
-      <div className="flex justify-between items-start border-b border-gray-100 pb-4">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <span className={`w-2.5 h-2.5 rounded-full ${statusColor} shadow-sm`} />
-            <span className="font-bold text-gray-900 text-lg">
-              {order.orderType === "dine-in" ? "Dine In" : "Take Away"}
-            </span>
+    <>
+      <div className="bg-white rounded-3xl p-5 shadow-sm ring-1 ring-gray-100 hover:shadow-lg transition-all flex flex-col gap-4 group">
+        <div className="flex justify-between items-start border-b border-gray-100 pb-4">
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <span className={`w-2.5 h-2.5 rounded-full ${statusColor} shadow-sm`} />
+              <span className="font-bold text-gray-900 text-lg">
+                {order.orderType === "dine-in" ? "Dine In" : "Take Away"}
+              </span>
+              {isPartiallyPaid && (
+                <span className="text-xs bg-orange-100 text-orange-700 font-semibold px-2 py-0.5 rounded-full border border-orange-200">
+                  Sebagian Dibayar
+                </span>
+              )}
+            </div>
+            <div className="text-gray-500 text-sm font-medium flex items-center gap-1.5 flex-wrap">
+              <Hash size={14} /> {order._id.slice(-6).toUpperCase()}
+              <span className="text-gray-300">•</span>
+              <Clock size={14} /> {formatDate(order.createdAt)}
+            </div>
           </div>
-          <div className="text-gray-500 text-sm font-medium flex items-center gap-1.5 flex-wrap">
-            <Hash size={14} /> {order._id.slice(-6).toUpperCase()}
-            <span className="text-gray-300">•</span>
-            <Clock size={14} /> {formatDate(order.createdAt)}
-          </div>
+          
+          {order.orderType === "dine-in" && order.tableName && (
+            <div className="bg-teal-50 px-3 py-1.5 rounded-xl border border-teal-100 flex items-center gap-1.5 shrink-0 text-teal-800">
+              <MapPin size={14} />
+              <span className="font-extrabold text-sm">{order.tableName}</span>
+            </div>
+          )}
         </div>
-        
-        {order.orderType === "dine-in" && order.tableName && (
-          <div className="bg-teal-50 px-3 py-1.5 rounded-xl border border-teal-100 flex items-center gap-1.5 shrink-0 text-teal-800">
-            <MapPin size={14} />
-            <span className="font-extrabold text-sm">{order.tableName}</span>
+
+        <div className="flex-1">
+          <div className="flex items-center gap-2 text-sm font-semibold text-gray-400 mb-2">
+            <ReceiptText size={16} /> <span className="uppercase tracking-wider text-xs">Pesanan</span>
+          </div>
+          <ul className="space-y-3">
+            {order.items.slice(0, 3).map((item: any, idx: number) => (
+              <li key={idx} className="flex justify-between items-start text-sm group-hover:text-gray-900">
+                <div className="flex gap-2">
+                  <span className="font-bold text-teal-600 bg-teal-50 px-1.5 rounded-md h-fit">{item.quantity}x</span>
+                  <span className="font-medium text-gray-700 leading-tight">
+                    {item.menuName}
+                    {item.seat && (
+                      <span className="ml-1 text-xs text-gray-400 font-normal">· Seat {item.seat}</span>
+                    )}
+                    {item.additionals?.length > 0 && (
+                      <div className="text-xs text-gray-400 mt-0.5 font-normal">
+                        + {item.additionals.map((a: any) => a.name).join(", ")}
+                      </div>
+                    )}
+                    {item.notes && (
+                      <div className="text-xs text-amber-600/80 mt-0.5 italic flex gap-1">
+                        <span>Catatan:</span> {item.notes}
+                      </div>
+                    )}
+                  </span>
+                </div>
+              </li>
+            ))}
+            {order.items.length > 3 && (
+              <li className="text-xs text-gray-400 font-medium italic mt-2">
+                + {order.items.length - 3} pesanan lainnya
+              </li>
+            )}
+          </ul>
+        </div>
+
+        {/* Seat payment progress for active/partially_paid */}
+        {(isActive || isPartiallyPaid) && seatPayments.length > 0 && (
+          <div className="bg-gray-50 rounded-2xl p-3 space-y-1.5">
+            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Status Seat</p>
+            <div className="flex flex-wrap gap-2">
+              {seatPayments.map((sp: any) => (
+                <div
+                  key={sp.seatNo}
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold ${
+                    sp.status === "paid"
+                      ? "bg-emerald-100 text-emerald-700 border border-emerald-200"
+                      : "bg-gray-200 text-gray-600 border border-gray-300"
+                  }`}
+                >
+                  {sp.status === "paid" ? <BadgeCheck size={12} /> : null}
+                  Seat {sp.seatNo}
+                </div>
+              ))}
+            </div>
+            {isPartiallyPaid && (
+              <p className="text-xs text-orange-600 font-medium mt-1">
+                {paidSeats.length}/{seatPayments.length} seat terbayar
+              </p>
+            )}
+          </div>
+        )}
+
+        <div className="pt-4 border-t border-gray-100 flex justify-between items-center mt-auto">
+          <span className="text-sm font-bold text-gray-400">Total</span>
+          <span className="text-xl font-black text-teal-600">{formatRupiah(order.totalAmount)}</span>
+        </div>
+
+        {/* Activate button (draft) */}
+        {order.status === "draft" && (
+          <div className="pt-4 border-t border-gray-100 mt-2">
+            <button 
+              disabled={isActivating}
+              onClick={handleActivate}
+              className="w-full py-2.5 bg-teal-500 hover:bg-teal-600 disabled:bg-teal-300 text-white rounded-xl font-bold transition-colors shadow-sm shadow-teal-500/20 flex items-center justify-center gap-2"
+            >
+              {isActivating ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  Memproses...
+                </>
+              ) : (
+                "Aktifkan Pesanan"
+              )}
+            </button>
+          </div>
+        )}
+
+        {/* Pay button (active or partially_paid) */}
+        {(isActive || isPartiallyPaid) && (
+          <div className="pt-4 border-t border-gray-100 mt-2">
+            <button
+              onClick={() => setShowPaymentModal(true)}
+              className="w-full py-3 bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-600 hover:to-emerald-600 text-white rounded-xl font-black transition-all shadow-lg shadow-teal-500/20 flex items-center justify-center gap-2 text-sm"
+            >
+              <CreditCard size={16} />
+              {isPartiallyPaid
+                ? `Bayar Sisa — ${formatRupiah(unpaidSeats.reduce((a: number, sp: any) => a + sp.subtotal, 0))}`
+                : `Proses Pembayaran — ${formatRupiah(order.totalAmount)}`}
+            </button>
           </div>
         )}
       </div>
 
-      <div className="flex-1">
-        <div className="flex items-center gap-2 text-sm font-semibold text-gray-400 mb-2">
-          <ReceiptText size={16} /> <span className="uppercase tracking-wider text-xs">Pesanan</span>
-        </div>
-        <ul className="space-y-3">
-          {order.items.slice(0, 3).map((item: any, idx: number) => (
-            <li key={idx} className="flex justify-between items-start text-sm group-hover:text-gray-900">
-              <div className="flex gap-2">
-                <span className="font-bold text-teal-600 bg-teal-50 px-1.5 rounded-md h-fit">{item.quantity}x</span>
-                <span className="font-medium text-gray-700 leading-tight">
-                  {item.menuName}
-                  {item.additionals?.length > 0 && (
-                    <div className="text-xs text-gray-400 mt-0.5 font-normal">
-                      + {item.additionals.map((a: any) => a.name).join(", ")}
-                    </div>
-                  )}
-                  {item.notes && (
-                    <div className="text-xs text-amber-600/80 mt-0.5 italic flex gap-1">
-                      <span>Catatan:</span> {item.notes}
-                    </div>
-                  )}
-                </span>
-              </div>
-            </li>
-          ))}
-          {order.items.length > 3 && (
-            <li className="text-xs text-gray-400 font-medium italic mt-2">
-              + {order.items.length - 3} pesanan lainnya
-            </li>
-          )}
-        </ul>
-      </div>
-
-      <div className="pt-4 border-t border-gray-100 flex justify-between items-center mt-auto">
-        <span className="text-sm font-bold text-gray-400">Total</span>
-        <span className="text-xl font-black text-teal-600">{formatRupiah(order.totalAmount)}</span>
-      </div>
-    </div>
+      {showPaymentModal && (
+        <PaymentModal order={order} onClose={() => setShowPaymentModal(false)} />
+      )}
+    </>
   )
 }

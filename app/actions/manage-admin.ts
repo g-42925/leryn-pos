@@ -134,6 +134,43 @@ export async function deleteAdminAction(adminId: string, accountId: string) {
   }
 }
 
+export async function editAdminAction(adminId: string, accountId: string, username: string, name: string, passwordRaw: string, roleId: string, branchId: string) {
+  try {
+    await connectToDatabase()
+
+    const existingUser = await admin.findOne({ username, _id: { $ne: adminId } })
+    if (existingUser) return { success: false, message: "Username sudah digunakan!" }
+
+    const _role = await role.findById(roleId)
+    
+    const updateData: any = {
+      username,
+      name,
+      role: _role.name,
+      branch: branchId
+    }
+
+    if (passwordRaw) {
+      updateData.password = await bcrypt.hash(passwordRaw, 10)
+    }
+
+    const updatedAdmin = await admin.findOneAndUpdate(
+      { _id: adminId, accountId },
+      updateData,
+      { new: true }
+    ).select('-password')
+
+    if (!updatedAdmin) {
+      return { success: false, message: "Admin tidak ditemukan" }
+    }
+
+    return { success: true, data: JSON.parse(JSON.stringify(updatedAdmin)) }
+  } catch (error: any) {
+    return { success: false, message: error.message }
+  }
+}
+
+
 
 // export async function getBranchesAction(accountId: string) {
 //   try {

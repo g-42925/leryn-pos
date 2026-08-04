@@ -59,8 +59,9 @@ const orderTypeMeta: Record<
 }
 
 export default function OrderSettingsPage() {
-  const { accountId, role, branch: userBranch, hasHydrated } = useGlobalState()
+  const { accountId, role, branch: userBranch, hasHydrated, permission } = useGlobalState()
   const isSuperadmin = role === 'superadmin'
+  const canManageOrderSettings = isSuperadmin || (permission && permission.includes("pengaturan orderan"))
 
   const [branches, setBranches] = useState<any[]>([])
   const [selectedBranchId, setSelectedBranchId] = useState("")
@@ -192,6 +193,23 @@ export default function OrderSettingsPage() {
     return (
       <div className="p-10 text-center text-red-500 font-bold">
         Error: Account ID tidak ditemukan. Harap login ulang.
+      </div>
+    )
+  }
+
+  if (hasHydrated && !canManageOrderSettings) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-slate-950 p-6">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-10 max-w-md w-full text-center shadow-sm">
+          <div className="w-20 h-20 bg-red-100 text-red-500 rounded-full flex items-center justify-center mx-auto mb-6">
+            <span className="text-4xl">🔒</span>
+          </div>
+          <h2 className="text-2xl font-bold mb-2">Akses Ditolak</h2>
+          <p className="text-slate-500 dark:text-slate-400 mb-6">Anda tidak memiliki izin untuk mengelola pengaturan orderan.</p>
+          <Link href="/admin-dashboard/settings" className="px-6 py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl shadow-md transition-all inline-block">
+            Kembali ke Settings
+          </Link>
+        </div>
       </div>
     )
   }

@@ -1,5 +1,6 @@
 import { cookies } from "next/headers"
 import { getTableAreasAction, getBranchTablesAction } from "@/app/actions/manage-table"
+import { getMenusAction, getBranchCategoriesAction } from "@/app/actions/manage-menu"
 import { TableMap } from "./table-map"
 import { LayoutDashboard } from "lucide-react"
 
@@ -8,15 +9,24 @@ export default async function StaffTablesPage() {
   const token = cookieStore.get("staff_session_token")?.value
   if (!token) return null
 
-  const [, branchId, accountId] = token.split("|")
+  const [staffId, branchId, accountId] = token.split("|")
   if (!branchId || !accountId) return null
 
   // Fetch all areas and tables for this branch/account
   const areasRes = await getTableAreasAction(accountId, branchId)
   const tablesRes = await getBranchTablesAction(accountId, branchId)
+  
+  // Fetch menus and categories
+  const menusRes = await getMenusAction(accountId)
+  const categoriesRes = await getBranchCategoriesAction(branchId, accountId)
 
   const areas = areasRes.data || []
   const tables = tablesRes.data || []
+  const allMenus = menusRes.data || []
+  const categories = categoriesRes.data || []
+  
+  // Filter menus by branchId
+  const menus = allMenus.filter((m: any) => m.branchId?._id === branchId || m.branchId === branchId)
 
   if (areas.length === 0) {
     return (
@@ -32,7 +42,15 @@ export default async function StaffTablesPage() {
   return (
     <div className="flex flex-col h-full bg-white relative">
       <div className="flex-1 p-6 relative overflow-hidden bg-gray-50/50">
-        <TableMap areas={areas} tables={tables} />
+        <TableMap 
+          areas={areas} 
+          tables={tables} 
+          menus={menus}
+          categories={categories}
+          staffId={staffId}
+          branchId={branchId}
+          accountId={accountId}
+        />
       </div>
     </div>
   )

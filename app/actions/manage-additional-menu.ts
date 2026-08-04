@@ -62,3 +62,33 @@ export async function addAdditionalMenuAction(accountId: string, branchId: strin
     return { success: false, message: error.message }
   }
 }
+
+export async function editAdditionalMenuAction(additionalMenuId: string, name: string, price: number) {
+  try {
+    await connectToDatabase()
+
+    if (price < 0) {
+      return { success: false, message: "Harga tidak boleh negatif" }
+    }
+
+    const updatedAdditionalMenu = await AdditionalMenu.findByIdAndUpdate(
+      additionalMenuId,
+      { name, price },
+      { new: true }
+    )
+    .populate('branchId', 'name')
+    .populate('menuId', 'name')
+    .lean()
+
+    if (!updatedAdditionalMenu) {
+      return { success: false, message: "Modifier tidak ditemukan" }
+    }
+
+    return { success: true, data: JSON.parse(JSON.stringify(updatedAdditionalMenu)) }
+  } catch (error: any) {
+    if (error.code === 11000) {
+      return { success: false, message: "Menu tambahan dengan nama tersebut sudah ada di menu utama ini" }
+    }
+    return { success: false, message: error.message }
+  }
+}

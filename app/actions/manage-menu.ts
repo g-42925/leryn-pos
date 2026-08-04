@@ -56,7 +56,7 @@ export async function getBranchCategoriesAction(branchId: string, accountId: str
 export async function addMenuCategoryAction(accountId: string, branchId: string, name: string) {
   try {
     await connectToDatabase()
-    
+
     const newCategory = await MenuCategory.create({
       accountId,
       branchId,
@@ -64,7 +64,8 @@ export async function addMenuCategoryAction(accountId: string, branchId: string,
     })
 
     return { success: true, data: JSON.parse(JSON.stringify(newCategory)) }
-  } catch (error: any) {
+  }
+  catch (error: any) {
     if (error.code === 11000) {
       return { success: false, message: "Kategori dengan nama tersebut sudah ada di cabang ini" }
     }
@@ -75,7 +76,7 @@ export async function addMenuCategoryAction(accountId: string, branchId: string,
 export async function addMenuAction(accountId: string, branchId: string, categoryId: string, recipeId: string, name: string, price: number, taxIncluded: boolean = false) {
   try {
     await connectToDatabase()
-    
+
     if (price < 0) {
       return { success: false, message: "Harga tidak boleh negatif" }
     }
@@ -91,6 +92,33 @@ export async function addMenuAction(accountId: string, branchId: string, categor
     })
 
     return { success: true, data: JSON.parse(JSON.stringify(newMenu)) }
+  } catch (error: any) {
+    if (error.code === 11000) {
+      return { success: false, message: "Menu dengan nama tersebut sudah ada di cabang ini" }
+    }
+    return { success: false, message: error.message }
+  }
+}
+
+export async function editMenuAction(menuId: string, name: string, price: number, taxIncluded: boolean, categoryId: string) {
+  try {
+    await connectToDatabase()
+
+    if (price < 0) {
+      return { success: false, message: "Harga tidak boleh negatif" }
+    }
+
+    const updatedMenu = await Menu.findByIdAndUpdate(
+      menuId, 
+      { name, price, taxIncluded, categoryId }, 
+      { new: true }
+    )
+
+    if (!updatedMenu) {
+      return { success: false, message: "Menu tidak ditemukan" }
+    }
+
+    return { success: true, data: JSON.parse(JSON.stringify(updatedMenu)) }
   } catch (error: any) {
     if (error.code === 11000) {
       return { success: false, message: "Menu dengan nama tersebut sudah ada di cabang ini" }

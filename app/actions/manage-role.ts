@@ -52,3 +52,30 @@ export async function deleteRoleAction(roleId: string, accountId: string) {
     return { success: false, message: error.message }
   }
 }
+
+export async function editRoleAction(roleId: string, accountId: string, name: string, permissions: string[]) {
+  try {
+    await connectToDatabase()
+    
+    // Check if another role exists with the same name
+    const existing = await role.findOne({ _id: { $ne: roleId }, accountId, name: { $regex: new RegExp(`^${name}$`, "i") } })
+    if (existing) {
+      return { success: false, message: "Nama peran (Role) ini sudah ada." }
+    }
+
+    const updatedRole = await role.findOneAndUpdate(
+      { _id: roleId, accountId },
+      { name, permissions },
+      { new: true }
+    )
+
+    if (!updatedRole) {
+       return { success: false, message: "Role tidak ditemukan" }
+    }
+
+    return { success: true, data: JSON.parse(JSON.stringify(updatedRole)) }
+  } catch (error: any) {
+    return { success: false, message: error.message }
+  }
+}
+

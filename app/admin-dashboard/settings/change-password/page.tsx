@@ -8,7 +8,9 @@ import { getBranchesAction } from "@/app/actions/manage-branch"
 import { getStaffListAction, changeStaffPasswordAction } from "@/app/actions/settings"
 
 export default function ChangePasswordPage() {
-  const { accountId, hasHydrated, role, branch } = useGlobalState()
+  const { accountId, hasHydrated, role, branch, permission } = useGlobalState()
+  const isSuperadmin = role === 'superadmin'
+  const canChangePassword = isSuperadmin || (permission && permission.includes("mengubah password staff"))
 
   const [staff, setStaff] = useState<any[]>([])
   const [branches, setBranches] = useState<any[]>([])
@@ -239,7 +241,14 @@ export default function ChangePasswordPage() {
           </section>
 
           {/* RIGHT: Change Password Form */}
-          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm relative">
+            {!canChangePassword && (
+               <div className="absolute inset-0 z-10 bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] rounded-2xl flex items-center justify-center">
+                  <div className="bg-slate-800 text-white px-6 py-3 rounded-xl shadow-xl font-medium flex items-center gap-2">
+                    <span className="text-xl">🔒</span> Anda tidak memiliki izin untuk mengubah password staff.
+                  </div>
+               </div>
+            )}
             <h2 className="text-xl font-bold mb-6">PIN Baru</h2>
 
             {!selectedStaff ? (

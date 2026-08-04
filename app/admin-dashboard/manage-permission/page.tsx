@@ -8,7 +8,8 @@ import { Key, Plus, Loader2, RefreshCw, KeyRound, Trash2 } from "lucide-react"
 import { getPermissionsAction, addPermissionAction, deletePermissionAction } from "@/app/actions/manage-permission"
 
 export default function ManagePermissionPage() {
-  const { accountId, hasHydrated } = useGlobalState()
+  const { accountId, hasHydrated, permission, role } = useGlobalState()
+  const isSuperadmin = role === 'superadmin'
 
   const [permissions, setPermissions] = useState<Record<string, unknown>[]>([])
   const [loading, setLoading] = useState(true)
