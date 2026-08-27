@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Users } from "lucide-react"
+import { Users, Package } from "lucide-react"
 import { OrderModal } from "./order-modal"
 
 interface TableMapProps {
@@ -9,14 +9,17 @@ interface TableMapProps {
   tables: any[];
   menus: any[];
   categories: any[];
+  taxes: any[];
+  promotions: any[];
   staffId: string;
   branchId: string;
   accountId: string;
 }
 
-export function TableMap({ areas, tables, menus, categories, staffId, branchId, accountId }: TableMapProps) {
+export function TableMap({ areas, tables, menus, categories, taxes, promotions, staffId, branchId, accountId }: TableMapProps) {
   const [activeAreaId, setActiveAreaId] = useState<string>(areas[0]?._id || "")
   const [selectedTable, setSelectedTable] = useState<any | null>(null)
+  const [takeAwayModalOpen, setTakeAwayModalOpen] = useState(false)
 
   const activeTables = tables.filter((t) => t.tableAreaId === activeAreaId)
   const activeArea = areas.find(a => a._id === activeAreaId)
@@ -24,8 +27,9 @@ export function TableMap({ areas, tables, menus, categories, staffId, branchId, 
   return (
     <div className="h-full flex flex-col gap-6">
       {/* Area Tabs */}
-      <div className="flex items-center gap-2">
-        {areas.map((area) => (
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          {areas.map((area) => (
           <button
             key={area._id}
             onClick={() => setActiveAreaId(area._id)}
@@ -38,6 +42,15 @@ export function TableMap({ areas, tables, menus, categories, staffId, branchId, 
             {area.name}
           </button>
         ))}
+        </div>
+
+        <button
+          onClick={() => setTakeAwayModalOpen(true)}
+          className="px-6 py-2.5 rounded-xl font-bold text-sm bg-orange-500 text-white shadow-md shadow-orange-500/30 hover:bg-orange-600 transition-all flex items-center gap-2"
+        >
+          <Package size={18} />
+          Take Away
+        </button>
       </div>
 
       {/* Map Canvas */}
@@ -89,10 +102,28 @@ export function TableMap({ areas, tables, menus, categories, staffId, branchId, 
           area={activeArea}
           menus={menus}
           categories={categories}
+          taxes={taxes}
+          promotions={promotions}
           staffId={staffId}
           branchId={branchId}
           accountId={accountId}
           onClose={() => setSelectedTable(null)}
+        />
+      )}
+
+      {takeAwayModalOpen && (
+        <OrderModal 
+          table={{ _id: "", name: "Take Away", capacity: 1 }}
+          area={{ _id: "", name: "Tanpa Area" }}
+          menus={menus}
+          categories={categories}
+          taxes={taxes}
+          promotions={promotions}
+          staffId={staffId}
+          branchId={branchId}
+          accountId={accountId}
+          orderType="take-away"
+          onClose={() => setTakeAwayModalOpen(false)}
         />
       )}
     </div>

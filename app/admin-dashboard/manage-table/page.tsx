@@ -222,7 +222,7 @@ export default function ManageTablePage() {
       setAreaName("")
       loadBranchData(branchId, false)
     } else {
-      setAreaError(result.message)
+      setAreaError(result.message || "")
     }
     setAddingArea(false)
   }
@@ -248,7 +248,7 @@ export default function ManageTablePage() {
       setTableCapacity(2)
       loadBranchData(branchId, false)
     } else {
-      setTableError(result.message)
+      setTableError(result.message || "")
     }
     setAddingTable(false)
   }

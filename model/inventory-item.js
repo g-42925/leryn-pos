@@ -45,6 +45,14 @@ const InventoryItemSchema = new Schema(
       type: Number,
       default: 0,
     },
+    hasExpiry: {
+      type: Boolean,
+      default: true,
+    },
+    isContinuousWeight: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,

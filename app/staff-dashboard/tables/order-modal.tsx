@@ -10,15 +10,18 @@ interface OrderModalProps {
   area: any;
   menus: any[];
   categories: any[];
+  taxes: any[];
+  promotions: any[];
   staffId: string;
   branchId: string;
   accountId: string;
   onClose: () => void;
+  orderType?: "dine-in" | "take-away";
 }
 
-export function OrderModal({ table, area, menus, categories, staffId, branchId, accountId, onClose }: OrderModalProps) {
+export function OrderModal({ table, area, menus, categories, taxes, promotions, staffId, branchId, accountId, onClose, orderType = "dine-in" }: OrderModalProps) {
   const router = useRouter()
-  const [pax, setPax] = useState<number | null>(null)
+  const [pax, setPax] = useState<number | null>(orderType === "take-away" ? 1 : null)
   const [tempPax, setTempPax] = useState<number>(table.capacity || 1)
   
   const [activeSeat, setActiveSeat] = useState<number>(1)
@@ -89,7 +92,7 @@ export function OrderModal({ table, area, menus, categories, staffId, branchId, 
       if (existing) {
         return prev.map(item => (item.menuId === menu._id && item.seat === activeSeat) ? { ...item, quantity: item.quantity + 1 } : item)
       }
-      return [...prev, { menuId: menu._id, menuName: menu.name, quantity: 1, price: menu.price, notes: "", seat: activeSeat }]
+      return [...prev, { menuId: menu._id, menuName: menu.name, quantity: 1, price: menu.price, taxIncluded: menu.taxIncluded, notes: "", discountAmount: 0, seat: activeSeat }]
     })
   }
 
@@ -114,8 +117,14 @@ export function OrderModal({ table, area, menus, categories, staffId, branchId, 
   }
 
   const activeCart = cart.filter(item => item.seat === activeSeat)
-  const seatSubtotal = activeCart.reduce((sum, item) => sum + (item.price * item.quantity), 0)
-  const grandTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0)
+  
+  // -- Calculations --
+  let baseSubtotal = 0;
+  cart.forEach(item => {
+    baseSubtotal += (item.price * item.quantity);
+  });
+
+  const grandTotal = baseSubtotal;
 
   const handleSaveDraft = async () => {
     if (cart.length === 0) return;
@@ -129,7 +138,12 @@ export function OrderModal({ table, area, menus, categories, staffId, branchId, 
       tableName: table.name,
       tableAreaId: area._id,
       pax,
+      orderType,
       items: cart,
+      subtotal: baseSubtotal,
+      totalDiscountAmount: 0,
+      taxes: [],
+      appliedPromotions: [],
       totalAmount: grandTotal
     }
 
@@ -152,7 +166,9 @@ export function OrderModal({ table, area, menus, categories, staffId, branchId, 
         <div className="p-4 bg-white border-b flex items-center justify-between">
           <div>
             <h2 className="text-xl font-bold text-gray-800">Pilih Menu</h2>
-            <p className="text-sm text-gray-500">Meja {table.name} ({area.name}) • {pax} Pax</p>
+            <p className="text-sm text-gray-500">
+              {orderType === "take-away" ? "Bungkus / Take Away" : `Meja ${table.name} (${area.name})`} • {pax} Pax
+            </p>
           </div>
           <div className="relative w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
@@ -271,27 +287,30 @@ export function OrderModal({ table, area, menus, categories, staffId, branchId, 
                     </button>
                   </div>
                 </div>
-                <input 
-                  type="text" 
-                  placeholder="Catatan (opsional)..." 
-                  className="w-full text-xs px-3 py-2 bg-gray-50 border border-gray-100 rounded-xl outline-none focus:bg-white focus:border-teal-500 transition-colors"
-                  value={item.notes}
-                  onChange={(e) => updateNotes(item.menuId, item.seat, e.target.value)}
-                />
+                <div className="flex gap-2">
+                  <input 
+                    type="text" 
+                    placeholder="Catatan..." 
+                    className="flex-1 text-xs px-3 py-2 bg-gray-50 border border-gray-100 rounded-xl outline-none focus:bg-white focus:border-teal-500 transition-colors"
+                    value={item.notes}
+                    onChange={(e) => updateNotes(item.menuId, item.seat, e.target.value)}
+                  />
+                </div>
               </div>
             ))
           )}
         </div>
 
         <div className="border-t bg-white flex flex-col shrink-0 rounded-tl-3xl shadow-[0_-4px_20px_-10px_rgba(0,0,0,0.1)]">
-          <div className="p-5 flex flex-col gap-3">
-            <div className="flex items-center justify-between text-sm text-gray-500 font-medium">
-              <span>Subtotal (Seat {activeSeat})</span>
-              <span>Rp {seatSubtotal.toLocaleString("id-ID")}</span>
+          <div className="p-4 flex flex-col gap-2 text-sm text-gray-600">
+            <div className="flex items-center justify-between font-medium">
+              <span>Subtotal Barang</span>
+              <span>Rp {baseSubtotal.toLocaleString("id-ID")}</span>
             </div>
-            <div className="flex items-center justify-between font-black text-xl text-gray-800">
+
+            <div className="flex items-center justify-between font-black text-xl text-gray-800 mt-2 pt-2 border-t border-gray-100">
               <span>Grand Total</span>
-              <span className="text-teal-600">Rp {grandTotal.toLocaleString("id-ID")}</span>
+              <span className="text-teal-600">Rp {Math.round(grandTotal).toLocaleString("id-ID")}</span>
             </div>
           </div>
           <div className="p-4 pt-0">

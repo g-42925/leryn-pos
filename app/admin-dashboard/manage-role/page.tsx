@@ -170,7 +170,7 @@ export default function ManageRolePage() {
     if (!acc[gn]) acc[gn] = [];
     acc[gn].push(perm);
     return acc;
-  }, {} as Record<string, any[]>);
+  }, {} as Record<string, any>);
 
   return (
     <>
@@ -218,7 +218,7 @@ export default function ManageRolePage() {
                       <div key={groupName} className="space-y-2">
                         <h3 className="text-sm font-bold text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 pb-1">{groupName}</h3>
                         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                          {perms.map(permission => (
+                          {(perms as any[]).map(permission => (
                             <label
                               key={permission._id}
                               className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${selectedPermissions.includes(permission._id)
@@ -269,7 +269,7 @@ export default function ManageRolePage() {
                   Belum ada role yang terdaftar. Silakan tambahkan role baru.
                 </div>
               ) : (
-                roles.map((role) => (
+                roles.map((role: any) => (
                   <div
                     key={role._id}
                     className="group block bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all hover:border-amber-500 relative overflow-hidden"
@@ -351,7 +351,7 @@ export default function ManageRolePage() {
                       <div key={groupName} className="space-y-2">
                         <h3 className="text-sm font-bold text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 pb-1">{groupName}</h3>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          {perms.map(permission => (
+                          {(perms as any[]).map(permission => (
                             <label
                               key={permission._id}
                               className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${editPermissions.includes(permission._id)

@@ -11,6 +11,7 @@ const allMenuItems = [
   { title: "Manage Recipe", icon: BookOpen, href: "/admin-dashboard/manage-recipe", color: "from-amber-500 to-orange-600" },
   { title: "Manage Additional Menu", icon: PlusSquare, href: "/admin-dashboard/manage-additional-menu", color: "from-amber-500 to-orange-600" },
   { title: "Manage Tax", icon: Calculator, href: "/admin-dashboard/manage-tax", color: "from-purple-500 to-fuchsia-600", superadminOnly: true },
+  { title: "Manage Promotion", icon: PieChart, href: "/admin-dashboard/manage-promotion", color: "from-pink-500 to-rose-600" },
   { title: "Settings", icon: Settings, href: "/admin-dashboard/settings", color: "from-gray-500 to-slate-600" },
   { title: "Manage Table", icon: Grid, href: "/admin-dashboard/manage-table", color: "from-cyan-500 to-blue-600" },
   { title: "Manage Staff", icon: Users, href: "/admin-dashboard/manage-staff", color: "from-rose-500 to-pink-600" },

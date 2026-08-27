@@ -3,6 +3,7 @@ import crypto from "crypto"
 import { connectToDatabase } from "@/lib/mongodb"
 import Order from "@/model/order"
 import Table from "@/model/table"
+import { recordNonCashToShiftByOrder } from "@/app/actions/process-payment"
 
 /**
  * Verifikasi signature Midtrans:
@@ -73,6 +74,7 @@ export async function POST(req: NextRequest) {
         sp.status = "paid"
         sp.paidAt = new Date()
       })
+      order.markModified("seatPayments")
       order.paymentStatus = "paid"
       order.status = "completed"
       await order.save()
@@ -81,6 +83,8 @@ export async function POST(req: NextRequest) {
       if (order.tableId) {
         await Table.findByIdAndUpdate(order.tableId, { status: "available" })
       }
+
+      await recordNonCashToShiftByOrder(mongoId, parseFloat(gross_amount), "qris")
 
       console.log("[Midtrans Webhook] Order completed (ALL):", mongoId)
     } else if (seatPattern.test(order_id)) {
@@ -101,6 +105,7 @@ export async function POST(req: NextRequest) {
           sp.paidAt = new Date()
         }
       })
+      order.markModified("seatPayments")
 
       // Cek apakah semua seat sudah 'paid'
       const allPaid = order.seatPayments.every((sp: any) => sp.status === "paid")
@@ -108,10 +113,10 @@ export async function POST(req: NextRequest) {
       if (allPaid) {
         order.paymentStatus = "paid"
         order.status = "completed"
-        // Bebaskan meja
         if (order.tableId) {
           await Table.findByIdAndUpdate(order.tableId, { status: "available" })
         }
+        await recordNonCashToShiftByOrder(mongoId, parseFloat(gross_amount), "qris")
         console.log("[Midtrans Webhook] Order completed (SPLIT - all seats paid):", mongoId)
       } else {
         order.paymentStatus = "partial"

@@ -4,13 +4,13 @@ import useGlobalStore from "@/store/global"
 
 import { useEffect, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { staffLoginAction, getStaffListAction, getBranchesForAccountAction, StaffLoginResponse, } from "@/app/actions/staff-login"
-import { ChevronDown, Delete, User, Briefcase, ArrowLeft, Store } from "lucide-react"
+import { staffLoginAction, getStaffListAction, getBranchesForAccountAction, StaffLoginResponse, setModuleCookieAction } from "@/app/actions/staff-login"
+import { ChevronDown, Delete, User, Briefcase, ArrowLeft, Store, Package, CookingPot, Eye, Wallet } from "lucide-react"
 
 interface StaffEntry { _id: string; name: string; role: string }
 interface BranchEntry { _id: string; name: string }
 
-type Step = "branch" | "staff" | "pin"
+type Step = "branch" | "staff" | "pin" | "module"
 
 function StaffLoginForm() {
   const router = useRouter()
@@ -26,14 +26,23 @@ function StaffLoginForm() {
   const [isPending, startTransition] = useTransition()
   const [mounted, setMounted] = useState(false)
   const [isLoadingBranches, setIsLoadingBranches] = useState(true)
+  const [staffName, setStaffName] = useState("")
 
   useEffect(() => {
     setMounted(true)
+    // Jika sudah ada sesi staff aktif, langsung ke step pilih modul
+    const hasCookie = document.cookie.includes("staff_session_token")
+    if (hasCookie) {
+      // Ambil nama dari cookie jika ada, atau tampilkan sebagai "Staff"
+      setStep("module")
+      setIsLoadingBranches(false)
+    }
   }, [])
 
-  // Fetch branches automatically upon load
+  // Fetch branches automatically upon load (hanya jika belum di step module)
   useEffect(() => {
     if (!mounted) return
+    if (step === "module") return // sudah punya sesi, skip fetch
     if (!accountId) {
       setError("Data sesi tidak ditemukan, silakan login ulang dari dashboard admin.")
       setIsLoadingBranches(false)
@@ -50,7 +59,7 @@ function StaffLoginForm() {
       }
       setIsLoadingBranches(false)
     })
-  }, [accountId, mounted])
+  }, [accountId, mounted, step])
 
   function handleBranchSelect(branch: BranchEntry) {
     setSelectedBranch(branch)
@@ -99,11 +108,19 @@ function StaffLoginForm() {
         formData
       )
       if (result.success && result.result) {
-        router.push("/staff-dashboard")
+        setStaffName(result.result.name)
+        setStep("module") // Lanjut ke step pemilihan modul
       } else {
         setError(result.message)
         setPin("")
       }
+    })
+  }
+  
+  async function handleModuleSelect(module: string) {
+    startTransition(async () => {
+      await setModuleCookieAction(module)
+      router.push("/staff-dashboard")
     })
   }
 
@@ -156,22 +173,24 @@ function StaffLoginForm() {
             {step === "branch" && "Pilih Branch"}
             {step === "staff" && "Pilih Staff"}
             {step === "pin" && "Masukkan PIN"}
+            {step === "module" && "Pilih Mode Kerja"}
           </h1>
           <p className="text-teal-200 mt-1 text-sm">
             {step === "branch" && "Silakan pilih branch Anda bertugas"}
             {step === "staff" && "Silakan pilih nama Anda"}
             {step === "pin" && `Halo, ${selectedStaff?.name}!`}
+            {step === "module" && (staffName ? `Selamat bekerja, ${staffName}!` : "Pilih tampilan sesuai tugas Anda.")}
           </p>
         </div>
 
         {/* Progress dots */}
         <div className="flex justify-center gap-2 mb-5">
-          {(["branch", "staff", "pin"] as Step[]).map((s, i) => (
+          {(["branch", "staff", "pin", "module"] as Step[]).map((s, i) => (
             <div
               key={s}
               className={`rounded-full transition-all ${s === step
                 ? "w-8 h-2 bg-teal-300"
-                : i < ["branch", "staff", "pin"].indexOf(step)
+                : i < ["branch", "staff", "pin", "module"].indexOf(step)
                   ? "w-2 h-2 bg-teal-400/70"
                   : "w-2 h-2 bg-white/20"
                 }`}
@@ -331,6 +350,76 @@ function StaffLoginForm() {
                 <ArrowLeft size={14} /> Ganti Staff
               </button>
             </>
+          )}
+
+          {/* ── STEP: MODULE ── */}
+          {step === "module" && (
+            <div className="space-y-3">
+              <p className="text-teal-200/80 text-xs text-center mb-4">Pilih tampilan yang sesuai dengan tugas Anda hari ini.</p>
+
+              {/* Staff Dashboard (kasir, waitress, manager) */}
+              <button
+                type="button"
+                onClick={() => handleModuleSelect("staff")}
+                disabled={isPending}
+                className="w-full flex items-center gap-4 p-5 rounded-2xl bg-white/10 hover:bg-teal-500/30 ring-1 ring-white/15 hover:ring-teal-400/50 transition-all text-left group active:scale-[0.98] disabled:opacity-50"
+              >
+                <div className="w-14 h-14 rounded-2xl bg-teal-400/20 flex items-center justify-center shrink-0 group-hover:bg-teal-400/30 transition-colors">
+                  <Package size={26} className="text-teal-300" />
+                </div>
+                <div>
+                  <div className="font-bold text-white text-base">Staff Dashboard</div>
+                  <div className="text-teal-300 text-xs mt-1">Menerima orderan, manajemen meja & shift</div>
+                </div>
+              </button>
+
+              {/* Kasir Khusus */}
+              <button
+                type="button"
+                onClick={() => handleModuleSelect("cashier")}
+                disabled={isPending}
+                className="w-full flex items-center gap-4 p-5 rounded-2xl bg-white/10 hover:bg-blue-500/30 ring-1 ring-white/15 hover:ring-blue-400/50 transition-all text-left group active:scale-[0.98] disabled:opacity-50"
+              >
+                <div className="w-14 h-14 rounded-2xl bg-blue-400/20 flex items-center justify-center shrink-0 group-hover:bg-blue-400/30 transition-colors">
+                  <Wallet size={26} className="text-blue-300" />
+                </div>
+                <div>
+                  <div className="font-bold text-white text-base">Kasir (Pembayaran)</div>
+                  <div className="text-teal-300 text-xs mt-1">Layar khusus pembayaran, struk, dan transaksi</div>
+                </div>
+              </button>
+
+              {/* Dapur KDS interaktif */}
+              <button
+                type="button"
+                onClick={() => handleModuleSelect("kitchen")}
+                disabled={isPending}
+                className="w-full flex items-center gap-4 p-5 rounded-2xl bg-white/10 hover:bg-amber-500/30 ring-1 ring-white/15 hover:ring-amber-400/50 transition-all text-left group active:scale-[0.98] disabled:opacity-50"
+              >
+                <div className="w-14 h-14 rounded-2xl bg-amber-400/20 flex items-center justify-center shrink-0 group-hover:bg-amber-400/30 transition-colors">
+                  <CookingPot size={26} className="text-amber-300" />
+                </div>
+                <div>
+                  <div className="font-bold text-white text-base">Dapur (KDS)</div>
+                  <div className="text-teal-300 text-xs mt-1">Tampilan khusus koki — tandai pesanan yang dimasak</div>
+                </div>
+              </button>
+
+              {isPending && (
+                <p className="text-center text-teal-300 text-sm animate-pulse pt-2">Membuka aplikasi...</p>
+              )}
+
+              {/* Opsi ganti staff */}
+              <div className="pt-2 border-t border-white/10 mt-2">
+                <button
+                  type="button"
+                  onClick={() => { setStep("branch"); setStaffName(""); setPin(""); setError("") }}
+                  className="w-full text-center text-teal-300 hover:text-white text-xs font-medium transition-colors py-2"
+                >
+                  Login sebagai staff lain →
+                </button>
+              </div>
+            </div>
           )}
 
           {/* Error */}

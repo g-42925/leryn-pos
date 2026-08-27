@@ -26,13 +26,15 @@ const CustomerSchema = new Schema(
       type: String,
       required: true,
       trim: true,
+    },
+    active: {
+      type: String,
+      required: false,
     }
   },
   {
     timestamps: true,
   }
 );
-
-CustomerSchema.index({ accountId: 1, email: 1 }, { unique: true });
 
 export default models.Customer || model("Customer", CustomerSchema);

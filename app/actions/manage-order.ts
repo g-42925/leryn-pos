@@ -2,6 +2,10 @@
 
 import { connectToDatabase } from "@/lib/mongodb"
 import Order from "@/model/order"
+import Menu from "@/model/menu"
+import Recipe from "@/model/recipe"
+import { inventoryItem } from "@/model/inventory-item"
+import { updateStockAction } from "@/app/actions/manage-inventory"
 
 export async function getOrdersByStatusAction(
   accountId: string,
@@ -74,13 +78,73 @@ export async function updateOrderStatusAction(
 ) {
   try {
     await connectToDatabase()
-    const updated = await Order.findOneAndUpdate(
-      { _id: orderId, accountId },
-      { $set: { status } },
-      { new: true }
-    )
-    if (!updated) return { success: false, message: "Order tidak ditemukan." }
-    return { success: true, data: JSON.parse(JSON.stringify(updated)) }
+    const order = await Order.findOne({ _id: orderId, accountId })
+    if (!order) return { success: false, message: "Order tidak ditemukan." }
+
+    const oldStatus = order.status;
+
+    // Handle inventory deductions when transitioning from draft to active
+    if (oldStatus === "draft" && status === "active") {
+      const orderItems = order.items;
+      if (orderItems && orderItems.length > 0) {
+        // Find menus
+        const menuIds = orderItems.map((item: any) => item.menuId);
+        const menus = await Menu.find({ _id: { $in: menuIds }, accountId }).lean();
+
+        // Find recipes
+        const recipeIds = menus.map(m => m.recipeId).filter(Boolean);
+        const recipes = await Recipe.find({ _id: { $in: recipeIds }, accountId }).lean();
+
+        // Calculate total ingredients required
+        const requiredIngredients = new Map<string, number>();
+        for (const orderItem of orderItems) {
+          const menu = menus.find(m => m._id.toString() === orderItem.menuId.toString());
+          if (menu && menu.recipeId) {
+            const recipe = recipes.find(r => r._id.toString() === menu.recipeId.toString());
+            if (recipe && recipe.ingredients) {
+              for (const ing of recipe.ingredients) {
+                const invId = ing.inventoryItemId.toString();
+                const qtyNeeded = ing.quantity * orderItem.quantity;
+                requiredIngredients.set(invId, (requiredIngredients.get(invId) || 0) + qtyNeeded);
+              }
+            }
+          }
+        }
+
+        // Check if stock is sufficient for all ingredients
+        for (const [invId, qtyNeeded] of requiredIngredients.entries()) {
+          const item = await inventoryItem.findOne({ _id: invId, accountId }).lean();
+          if (!item) {
+            return { success: false, message: "Item inventory tidak ditemukan untuk proses order." };
+          }
+          if (item.usageQty < qtyNeeded) {
+            return { success: false, message: `Stok tidak mencukupi untuk item: ${item.name}` };
+          }
+        }
+
+        // Proceed to deduct stock
+        for (const [invId, qtyNeeded] of requiredIngredients.entries()) {
+          const result = await updateStockAction(
+            invId,
+            accountId,
+            'out',
+            qtyNeeded,
+            undefined,
+            "penjualan",
+            false // isEditable = false
+          );
+          if (!result.success) {
+            return { success: false, message: `Gagal memotong stok: ${result.message}` };
+          }
+        }
+      }
+    }
+
+    // Update order status
+    order.status = status;
+    await order.save();
+
+    return { success: true, data: JSON.parse(JSON.stringify(order)) }
   } catch (error: unknown) {
     return { success: false, message: (error as Error).message }
   }

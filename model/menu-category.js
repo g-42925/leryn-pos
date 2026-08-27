@@ -16,6 +16,11 @@ const MenuCategorySchema = new Schema(
       type: String,
       required: true,
       trim: true,
+    },
+    kitchenStation: {
+      type: String,
+      default: "", // Empty implies default/main kitchen
+      trim: true,
     }
   },
   {

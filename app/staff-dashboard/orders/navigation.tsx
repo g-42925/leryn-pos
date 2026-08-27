@@ -10,6 +10,7 @@ export function OrdersNavigation() {
     { label: "Draft", path: "/staff-dashboard/orders/draft", color: "text-amber-600 bg-amber-50", activeColor: "bg-amber-100 text-amber-800 ring-amber-400" },
     { label: "Active", path: "/staff-dashboard/orders/active", color: "text-blue-600 bg-blue-50", activeColor: "bg-blue-100 text-blue-800 ring-blue-400" },
     { label: "Completed", path: "/staff-dashboard/orders/completed", color: "text-emerald-600 bg-emerald-50", activeColor: "bg-emerald-100 text-emerald-800 ring-emerald-400" },
+    { label: "Cancel", path: "/staff-dashboard/orders/cancel", color: "text-red-600 bg-red-50", activeColor: "bg-red-100 text-red-800 ring-red-400" },
   ]
 
   return (

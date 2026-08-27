@@ -4,9 +4,9 @@ import Link from "next/link"
 import useGlobalState from "@/store/global"
 
 import { usePathname } from "next/navigation"
-import { LayoutDashboard, Store, LogOut, Clock, CookingPot, CheckCircle, Package } from "lucide-react"
+import { LayoutDashboard, Store, LogOut, Clock, CookingPot, CheckCircle, Package, Wallet, Eye } from "lucide-react"
 
-export function StaffNavigation({ name, branchName }: { name: string, branchName: string }) {
+export function StaffNavigation({ name, branchName, role = "cashier" }: { name: string, branchName: string, role?: string }) {
   const staffLogout = useGlobalState((s) => s.staffLogout)
   const pathname = usePathname()
 
@@ -15,10 +15,14 @@ export function StaffNavigation({ name, branchName }: { name: string, branchName
     window.location.href = "/home"
   }
 
-  const tabs = [
-    { label: "Orders", href: "/staff-dashboard/orders/draft", icon: Package, prefix: "/staff-dashboard/orders" },
-    { label: "Tables", href: "/staff-dashboard/tables", icon: LayoutDashboard, prefix: "/staff-dashboard/tables" },
+  const allTabs = [
+    { label: "Orders", href: "/staff-dashboard/orders/draft", icon: Package, prefix: "/staff-dashboard/orders", roles: ["cashier", "manager", "admin", "waiter"] },
+    { label: "Tables", href: "/staff-dashboard/tables", icon: LayoutDashboard, prefix: "/staff-dashboard/tables", roles: ["cashier", "manager", "admin", "waiter"] },
+    { label: "Pantau Dapur", href: "/staff-dashboard/kds-monitor", icon: Eye, prefix: "/staff-dashboard/kds-monitor", roles: ["cashier", "manager", "admin", "waiter"] },
+    { label: "Shift & Kas", href: "/staff-dashboard/shift", icon: Wallet, prefix: "/staff-dashboard/shift", roles: ["cashier", "manager", "admin"] },
   ]
+
+  const tabs = allTabs.filter(tab => tab.roles.includes(role.toLowerCase()))
 
   return (
     <div className="w-64 bg-teal-900 border-r border-teal-800 flex flex-col h-screen text-white sticky top-0 shrink-0 shadow-2xl">

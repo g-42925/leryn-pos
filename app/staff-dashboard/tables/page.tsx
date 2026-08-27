@@ -1,6 +1,8 @@
 import { cookies } from "next/headers"
 import { getTableAreasAction, getBranchTablesAction } from "@/app/actions/manage-table"
 import { getMenusAction, getBranchCategoriesAction } from "@/app/actions/manage-menu"
+import { getTaxesAction } from "@/app/actions/manage-tax"
+import { getPromotionsAction } from "@/app/actions/manage-promotion"
 import { TableMap } from "./table-map"
 import { LayoutDashboard } from "lucide-react"
 
@@ -16,14 +18,19 @@ export default async function StaffTablesPage() {
   const areasRes = await getTableAreasAction(accountId, branchId)
   const tablesRes = await getBranchTablesAction(accountId, branchId)
   
-  // Fetch menus and categories
   const menusRes = await getMenusAction(accountId)
   const categoriesRes = await getBranchCategoriesAction(branchId, accountId)
+  
+  // Fetch active taxes and promotions
+  const taxesRes = await getTaxesAction(accountId)
+  const promosRes = await getPromotionsAction(accountId, branchId)
 
   const areas = areasRes.data || []
   const tables = tablesRes.data || []
   const allMenus = menusRes.data || []
   const categories = categoriesRes.data || []
+  const taxes = taxesRes.data || []
+  const promotions = (promosRes.data || []).filter((p: any) => p.isActive)
   
   // Filter menus by branchId
   const menus = allMenus.filter((m: any) => m.branchId?._id === branchId || m.branchId === branchId)
@@ -47,6 +54,8 @@ export default async function StaffTablesPage() {
           tables={tables} 
           menus={menus}
           categories={categories}
+          taxes={taxes}
+          promotions={promotions}
           staffId={staffId}
           branchId={branchId}
           accountId={accountId}

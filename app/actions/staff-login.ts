@@ -102,3 +102,14 @@ export async function staffLoginAction<T>(
     }
   }
 }
+
+export async function setModuleCookieAction(module: string) {
+  const cookieStore = await cookies()
+  cookieStore.set("staff_module", module, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 60 * 60 * 12, // 12 hours
+    path: "/",
+  })
+  return { success: true }
+}

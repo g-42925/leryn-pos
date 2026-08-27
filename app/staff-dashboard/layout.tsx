@@ -5,6 +5,8 @@ import Staff from "@/model/staff"
 import Branch from "@/model/branch"
 import { connectToDatabase } from "@/lib/mongodb"
 
+import { StaffLayoutContent } from "./LayoutContent"
+
 export default async function StaffDashboardLayout({ children }: { children: React.ReactNode }) {
   const cookieStore = await cookies()
   const staffToken = cookieStore.get("staff_session_token")?.value
@@ -17,7 +19,7 @@ export default async function StaffDashboardLayout({ children }: { children: Rea
   }
 
   await connectToDatabase()
-  const staff = await Staff.findById(staffId).select("name").lean()
+  const staff = await Staff.findById(staffId).select("name role").lean()
   const branch = await Branch.findById(branchId).select("name").lean()
 
   if (!staff || !branch) {
@@ -25,11 +27,10 @@ export default async function StaffDashboardLayout({ children }: { children: Rea
   }
 
   return (
-    <div className="flex h-screen bg-gray-50/50">
-      <StaffNavigation name={staff.name} branchName={branch.name} />
-      <main className="flex-1 overflow-auto bg-[#f8fafc]">
-        {children}
-      </main>
-    </div>
+    <StaffLayoutContent
+      navigation={<StaffNavigation name={staff.name} branchName={branch.name} role={staff.role} />}
+    >
+      {children}
+    </StaffLayoutContent>
   )
 }

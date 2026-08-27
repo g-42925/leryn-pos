@@ -5,11 +5,13 @@ import { useState } from "react"
 import { activateOrderAction } from "@/app/actions/staff-orders"
 import { useRouter } from "next/navigation"
 import { PaymentModal } from "./payment-modal"
+import { OrderDetailsModal } from "./order-details-modal"
 
 export function OrderCard({ order }: { order: any }) {
   const router = useRouter()
   const [isActivating, setIsActivating] = useState(false)
   const [showPaymentModal, setShowPaymentModal] = useState(false)
+  const [showDetailsModal, setShowDetailsModal] = useState(false)
 
   const handleActivate = async () => {
     if (!confirm("Yakin ingin mengaktifkan pesanan ini? Stok bahan baku akan otomatis dipotong.")) return;
@@ -164,11 +166,17 @@ export function OrderCard({ order }: { order: any }) {
 
         {/* Activate button (draft) */}
         {order.status === "draft" && (
-          <div className="pt-4 border-t border-gray-100 mt-2">
+          <div className="pt-4 border-t border-gray-100 mt-2 flex gap-2">
+            <button
+              onClick={() => setShowDetailsModal(true)}
+              className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold transition-colors shadow-sm flex items-center justify-center text-sm"
+            >
+              Detail
+            </button>
             <button 
               disabled={isActivating}
               onClick={handleActivate}
-              className="w-full py-2.5 bg-teal-500 hover:bg-teal-600 disabled:bg-teal-300 text-white rounded-xl font-bold transition-colors shadow-sm shadow-teal-500/20 flex items-center justify-center gap-2"
+              className="flex-[2] py-2.5 bg-teal-500 hover:bg-teal-600 disabled:bg-teal-300 text-white rounded-xl font-bold transition-colors shadow-sm shadow-teal-500/20 flex items-center justify-center gap-2 text-sm"
             >
               {isActivating ? (
                 <>
@@ -182,17 +190,39 @@ export function OrderCard({ order }: { order: any }) {
           </div>
         )}
 
-        {/* Pay button (active or partially_paid) */}
+        {/* Active or partially_paid (Detail only) */}
         {(isActive || isPartiallyPaid) && (
           <div className="pt-4 border-t border-gray-100 mt-2">
             <button
-              onClick={() => setShowPaymentModal(true)}
-              className="w-full py-3 bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-600 hover:to-emerald-600 text-white rounded-xl font-black transition-all shadow-lg shadow-teal-500/20 flex items-center justify-center gap-2 text-sm"
+              onClick={() => setShowDetailsModal(true)}
+              className="w-full py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold transition-colors shadow-sm flex items-center justify-center text-sm gap-2"
             >
-              <CreditCard size={16} />
-              {isPartiallyPaid
-                ? `Bayar Sisa — ${formatRupiah(unpaidSeats.reduce((a: number, sp: any) => a + sp.subtotal, 0))}`
-                : `Proses Pembayaran — ${formatRupiah(order.totalAmount)}`}
+              <ReceiptText size={16} />
+              Lihat Detail Pesanan
+            </button>
+          </div>
+        )}
+        {/* Refund button (completed) */}
+        {order.status === "completed" && (
+          <div className="pt-4 border-t border-gray-100 mt-2">
+            <button
+              onClick={() => setShowDetailsModal(true)}
+              className="w-full py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold transition-colors shadow-sm flex items-center justify-center text-sm gap-2"
+            >
+              <ReceiptText size={16} />
+              Detail & Refund
+            </button>
+          </div>
+        )}
+        
+        {/* Void / Refund statuses (no buttons) */}
+        {(order.status === "voided" || order.status === "refunded") && (
+          <div className="pt-4 border-t border-gray-100 mt-2">
+            <button
+              onClick={() => setShowDetailsModal(true)}
+              className="w-full py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold transition-colors shadow-sm flex items-center justify-center text-sm gap-2"
+            >
+              Lihat Detail
             </button>
           </div>
         )}
@@ -200,6 +230,10 @@ export function OrderCard({ order }: { order: any }) {
 
       {showPaymentModal && (
         <PaymentModal order={order} onClose={() => setShowPaymentModal(false)} />
+      )}
+      
+      {showDetailsModal && (
+        <OrderDetailsModal order={order} onClose={() => setShowDetailsModal(false)} />
       )}
     </>
   )

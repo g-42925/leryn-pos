@@ -10,7 +10,7 @@ function Form() {
 
   const _login = useFormAction(loginAction, {
     onSuccess: (state: FormState<LoginResponse>) => {
-      login({ accountId: state.result?._id as string })
+      login({ accountId: state.result?._id as string, role: '', branch: '', permission: [] })
       redirect("/home")
     }
   })

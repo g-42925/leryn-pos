@@ -1,0 +1,194 @@
+"use client"
+
+import { useState } from "react"
+import { Clock, CheckCircle, ChefHat, Play, Check, Printer } from "lucide-react"
+
+// Status transitions
+const nextStatus = (status: string) => {
+  if (status === "pending") return "preparing"
+  if (status === "preparing") return "ready"
+  return status
+}
+
+const statusText = (status: string) => {
+  switch (status) {
+    case "pending": return "Menunggu"
+    case "preparing": return "Dimasak"
+    case "ready": return "Siap"
+    default: return status
+  }
+}
+
+export function KdsBoard({ orders, onUpdateItem, readOnly = false }: { orders: any[], onUpdateItem: (orderId: string, itemId: string, newStatus: string) => void, readOnly?: boolean }) {
+  const [loadingItems, setLoadingItems] = useState<Record<string, boolean>>({})
+
+  const handleUpdate = async (orderId: string, itemId: string, currentStatus: string) => {
+    const targetStatus = nextStatus(currentStatus)
+    if (targetStatus === currentStatus) return
+
+    setLoadingItems(prev => ({ ...prev, [itemId]: true }))
+    await onUpdateItem(orderId, itemId, targetStatus)
+    setLoadingItems(prev => ({ ...prev, [itemId]: false }))
+  }
+
+  if (orders.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center h-[60vh] text-slate-400">
+        <ChefHat size={48} className="mb-4 opacity-20" />
+        <p className="text-lg font-medium">Antrean dapur kosong.</p>
+        <p className="text-sm">Belum ada pesanan aktif.</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 items-start">
+      {orders.map((order) => {
+        // Hanya tampilkan item yang masih pending, preparing, atau ready
+        const kdsItems = order.items.filter((i: any) => ["pending", "preparing", "ready"].includes(i.status))
+        if (kdsItems.length === 0) return null
+
+        // Cek waktu tunggu (elapsed time)
+        const createdAt = new Date(order.createdAt)
+        const now = new Date()
+        const elapsedMinutes = Math.floor((now.getTime() - createdAt.getTime()) / 60000)
+
+        // Peringatan jika > 15 menit
+        const isLate = elapsedMinutes >= 15
+        const isWarning = elapsedMinutes >= 10 && !isLate
+
+        return (
+          <div key={order._id} className="bg-white rounded-3xl shadow-xl shadow-slate-200/50 border border-slate-100 overflow-hidden flex flex-col">
+            {/* Ticket Header */}
+            <div className={`p-4 border-b flex justify-between items-center text-white ${isLate ? "bg-red-500" : isWarning ? "bg-amber-500" : "bg-teal-700"}`}>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="font-black text-xl">#{order._id.slice(-4).toUpperCase()}</h3>
+                  {!readOnly && (
+                    <button
+                      onClick={() => window.open(`/staff-dashboard/print/kitchen/${order._id}`, '_blank', 'width=400,height=600')}
+                      title="Cetak Tiket Dapur"
+                      className="p-1.5 bg-white/20 hover:bg-white/30 rounded-lg transition-colors"
+                    >
+                      <Printer size={16} />
+                    </button>
+                  )}
+                </div>
+                <p className="text-sm opacity-90 font-medium">Meja {order.tableName || "Takeaway"}</p>
+              </div>
+              <div className="text-right">
+                <div className="flex items-center gap-1.5 justify-end bg-white/20 px-3 py-1 rounded-full font-bold">
+                  <Clock size={14} />
+                  <span>{elapsedMinutes} mnt</span>
+                </div>
+                <p className="text-xs opacity-80 mt-1">
+                  {createdAt.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}
+                </p>
+              </div>
+            </div>
+
+            {/* Catatan Pesanan */}
+            {order.notes && (
+              <div className="bg-yellow-50 px-4 py-3 border-b border-yellow-100 text-sm font-medium text-yellow-800 flex gap-2">
+                <span className="shrink-0">📝</span>
+                <p>{order.notes}</p>
+              </div>
+            )}
+
+            {/* Ticket Items */}
+            <div className="p-2 space-y-2 max-h-[500px] overflow-y-auto">
+              {kdsItems.map((item: any) => {
+                const isPending = item.status === "pending"
+                const isPreparing = item.status === "preparing"
+                const isReady = item.status === "ready"
+                const isLoading = loadingItems[item._id]
+
+                return (
+                  <div key={item._id} className={`flex items-stretch gap-3 p-3 rounded-2xl border transition-all ${isReady ? "bg-slate-50 border-slate-100 opacity-60" : "bg-white border-slate-200 hover:border-teal-300 shadow-sm"}`}>
+
+                    {/* Item Info */}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-start gap-2">
+                        <span className="font-black text-teal-600 bg-teal-50 px-2 py-0.5 rounded-lg text-sm">{item.quantity}x</span>
+                        <h4 className={`font-bold leading-tight pt-0.5 ${isReady ? 'line-through text-slate-400' : 'text-slate-700'}`}>
+                          {item.menuName}
+                        </h4>
+                      </div>
+
+                      {/* Varian / Additionals */}
+                      {item.additionals?.length > 0 && (
+                        <div className="ml-10 mt-1 text-xs text-slate-500 font-medium">
+                          + {item.additionals.map((a: any) => a.name).join(", ")}
+                        </div>
+                      )}
+
+                      {/* Catatan per item */}
+                      {item.notes && (
+                        <div className="ml-10 mt-1 text-xs text-rose-500 font-medium italic">
+                          "{item.notes}"
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Action Button or Badge */}
+                    {!readOnly ? (
+                      <button
+                        onClick={() => handleUpdate(order._id, item._id, item.status)}
+                        disabled={isReady || isLoading}
+                        className={`shrink-0 w-24 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all py-2 ${isReady ? "bg-slate-100 text-slate-400" :
+                            isPreparing ? "bg-amber-100 text-amber-700 hover:bg-amber-200 border border-amber-200" :
+                              "bg-teal-100 text-teal-700 hover:bg-teal-200 border border-teal-200"
+                          }`}
+                      >
+                        {isLoading ? (
+                          <Clock size={16} className="animate-spin" />
+                        ) : isPending ? (
+                          <>
+                            <Play size={16} />
+                            <span>Masak</span>
+                          </>
+                        ) : isPreparing ? (
+                          <>
+                            <CheckCircle size={16} />
+                            <span>Siap</span>
+                          </>
+                        ) : (
+                          <>
+                            <Check size={16} />
+                            <span>Selesai</span>
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      <div className={`shrink-0 w-24 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 py-2 border ${isReady ? "bg-slate-100 text-slate-400 border-slate-200" :
+                          isPreparing ? "bg-amber-50 text-amber-600 border-amber-200" :
+                            "bg-slate-50 text-slate-500 border-slate-200"
+                        }`}>
+                        {isPending ? (
+                          <>
+                            <Clock size={16} />
+                            <span>Menunggu</span>
+                          </>
+                        ) : isPreparing ? (
+                          <>
+                            <ChefHat size={16} />
+                            <span>Dimasak</span>
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle size={16} />
+                            <span>Siap saji</span>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}

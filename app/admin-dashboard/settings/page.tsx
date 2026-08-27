@@ -49,14 +49,14 @@ export default function SettingsPage() {
             const Icon = item.icon
             const cardContent = (
               <div
-                className={`group flex items-center gap-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm transition-all duration-300 ${item.disabled
+                className={`group flex items-center gap-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm transition-all duration-300 ${(item as any).disabled
                   ? "opacity-50 cursor-not-allowed"
                   : "hover:shadow-xl hover:border-indigo-400 dark:hover:border-indigo-600 hover:-translate-y-0.5 cursor-pointer"
                   }`}
               >
                 {/* Icon */}
                 <div
-                  className={`shrink-0 h-14 w-14 bg-gradient-to-br ${item.color} text-white rounded-xl flex items-center justify-center shadow-md transition-transform duration-300 ${!item.disabled ? "group-hover:scale-110" : ""
+                  className={`shrink-0 h-14 w-14 bg-gradient-to-br ${item.color} text-white rounded-xl flex items-center justify-center shadow-md transition-transform duration-300 ${!(item as any).disabled ? "group-hover:scale-110" : ""
                     }`}
                 >
                   <Icon size={26} />
@@ -69,12 +69,12 @@ export default function SettingsPage() {
                       {item.title}
                     </h2>
                     <span
-                      className={`text-xs px-2 py-0.5 rounded-full font-semibold ${item.badge === "Soon"
+                      className={`text-xs px-2 py-0.5 rounded-full font-semibold ${(item as any).badge === "Soon"
                         ? "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
                         : "bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400"
                         }`}
                     >
-                      {item.badge}
+                      {(item as any).badge}
                     </span>
                   </div>
                   <p className="text-sm text-slate-500 dark:text-slate-400 truncate">
@@ -83,7 +83,7 @@ export default function SettingsPage() {
                 </div>
 
                 {/* Arrow */}
-                {!item.disabled && (
+                {!(item as any).disabled && (
                   <ChevronRight
                     size={20}
                     className="shrink-0 text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors -translate-x-1 group-hover:translate-x-0 duration-200"
@@ -92,7 +92,7 @@ export default function SettingsPage() {
               </div>
             )
 
-            return item.disabled ? (
+            return (item as any).disabled ? (
               <div key={index}>{cardContent}</div>
             ) : (
               <Link key={index} href={item.href}>

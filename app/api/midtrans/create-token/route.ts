@@ -81,7 +81,8 @@ export async function POST(req: NextRequest) {
           })
         }
       }
-    } else {
+    }
+    else {
       return NextResponse.json({ success: false, message: "Mode tidak valid" }, { status: 400 })
     }
 
@@ -109,7 +110,8 @@ export async function POST(req: NextRequest) {
       token: transaction.token,
       midtransOrderId,
     })
-  } catch (error: any) {
+  }
+  catch (error: any) {
     console.error("[create-token] Error:", error?.message)
     return NextResponse.json(
       { success: false, message: error?.message || "Gagal membuat token Midtrans" },
