@@ -7,6 +7,43 @@ import { KdsBoard } from "../kds/components/kds-board"
 
 export default function KdsMonitorPage() {
   const [orders, setOrders] = useState<any[]>([])
+  const [offlineRelayOrders, setOfflineRelayOrders] = useState<any[]>([])
+
+  // SSE Listener untuk menerima order offline relay dari waitress via LAN
+  useEffect(() => {
+    const eventSource = new EventSource("/api/offline-relay/listen")
+    eventSource.onmessage = (event) => {
+      try {
+        const payload = JSON.parse(event.data)
+        if (payload.type === "new_order" && payload.order) {
+          const ord = payload.order
+          setOfflineRelayOrders((prev) => {
+            if (prev.some((x) => x.clientOrderId === ord.clientOrderId || x._id === ord.clientOrderId)) {
+              return prev
+            }
+            return [
+              ...prev,
+              {
+                ...ord,
+                _id: ord.clientOrderId,
+                isOffline: true,
+                orderNumber: ord.clientOrderId.slice(-4).toUpperCase(),
+                items: ord.items.map((it: any, idx: number) => ({
+                  ...it,
+                  _id: it._id || `item-${idx}`,
+                  menuName: it.menuName || it.name,
+                  status: it.status || "pending",
+                })),
+              },
+            ]
+          })
+        }
+      } catch (err) {}
+    }
+    return () => {
+      eventSource.close()
+    }
+  }, [])
   const [loading, setLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -47,8 +84,15 @@ export default function KdsMonitorPage() {
     return () => clearInterval(intervalId)
   }, [autoRefresh, loadData])
 
+  const combinedOrders = [
+    ...orders,
+    ...offlineRelayOrders.filter(
+      (off) => !orders.some((on) => on.clientOrderId === off.clientOrderId || on._id === off.clientOrderId)
+    ),
+  ]
+
   // Hitung statistik singkat
-  const allItems = orders.flatMap(o => o.items.filter((i: any) => ["pending", "preparing", "ready"].includes(i.status)))
+  const allItems = combinedOrders.flatMap(o => o.items.filter((i: any) => ["pending", "preparing", "ready"].includes(i.status)))
   const totalPending = allItems.filter(i => i.status === "pending").length
   const totalPreparing = allItems.filter(i => i.status === "preparing").length
   const totalReady = allItems.filter(i => i.status === "ready").length
@@ -114,7 +158,7 @@ export default function KdsMonitorPage() {
           <p className="font-bold">Memuat antrean dapur...</p>
         </div>
       ) : (
-        <KdsBoard orders={orders} onUpdateItem={() => { }} readOnly={true} />
+        <KdsBoard orders={combinedOrders} onUpdateItem={() => { }} readOnly={true} />
       )}
     </div>
   )

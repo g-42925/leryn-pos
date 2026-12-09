@@ -4,12 +4,14 @@ import { connectToDatabase } from "@/lib/mongodb"
 import { inventoryTransaction } from "@/model/inventory-transaction"
 import { inventoryItem } from "@/model/inventory-item"
 import { inventoryBatch } from "@/model/inventory-batch"
+import { guardAdmin, UNAUTHORIZED } from "@/lib/action-guard"
 
 export async function getInventoryTransactionsAction(accountId: string, filterType?: 'in' | 'out') {
   try {
+    if (!(await guardAdmin(accountId))) return { ...UNAUTHORIZED, data: [] }
     await connectToDatabase()
-    
-    let query: any = { accountId }
+
+    const query: Record<string, unknown> = { accountId }
     if (filterType) {
       query.type = filterType
     }
@@ -27,13 +29,19 @@ export async function getInventoryTransactionsAction(accountId: string, filterTy
 
 export async function updateInventoryTransactionAction(transactionId: string, accountId: string, newAmount: number, newSource: string) {
   try {
+    if (!(await guardAdmin(accountId))) return UNAUTHORIZED
     await connectToDatabase()
-    
+
     if (newAmount <= 0) return { success: false, message: "Jumlah harus lebih dari 0" }
-    
+
     const transaction = await inventoryTransaction.findOne({ _id: transactionId, accountId })
     if (!transaction) return { success: false, message: "Transaksi tidak ditemukan" }
-    
+
+    // Riwayat penjualan dibuat oleh sistem dan tidak boleh diedit manual.
+    if (transaction.isEditable === false) {
+      return { success: false, message: "Transaksi ini tercatat otomatis dari penjualan dan tidak bisa diedit." }
+    }
+
     const item = await inventoryItem.findOne({ _id: transaction.inventoryItemId, accountId })
     if (!item) return { success: false, message: "Item inventory tidak ditemukan" }
 
@@ -50,18 +58,18 @@ export async function updateInventoryTransactionAction(transactionId: string, ac
       if (transaction.inventoryBatchId) {
         const batch = await inventoryBatch.findOne({ _id: transaction.inventoryBatchId, accountId })
         if (!batch) return { success: false, message: "Batch untuk transaksi ini tidak ditemukan" }
-        
+
         const usedQty = batch.initialUsageQty - batch.currentUsageQty
         const newInitialUsageQty = newAmount * item.conversionValue
-        
+
         if (newInitialUsageQty < usedQty) {
           const usedInStockUnit = (usedQty / item.conversionValue).toFixed(item.isContinuousWeight ? 2 : 0)
-          return { 
-            success: false, 
-            message: `Stok dari penerimaan ini sudah terpakai sebanyak ${usedInStockUnit} ${item.stockUnit}. Kuantitas penerimaan tidak boleh kurang dari yang sudah terpakai.` 
+          return {
+            success: false,
+            message: `Stok dari penerimaan ini sudah terpakai sebanyak ${usedInStockUnit} ${item.stockUnit}. Kuantitas penerimaan tidak boleh kurang dari yang sudah terpakai.`
           }
         }
-        
+
         batch.initialUsageQty += usageDelta
         batch.currentUsageQty += usageDelta
         if (batch.currentUsageQty > 0 && batch.status === 'depleted') {
@@ -91,11 +99,11 @@ export async function updateInventoryTransactionAction(transactionId: string, ac
 
     item.stockQty = item.usageQty / item.conversionValue
     await item.save()
-    
+
     transaction.amount = newAmount
     transaction.source = newSource || null
     await transaction.save()
-    
+
     return { success: true, message: "Transaksi berhasil diperbarui" }
   } catch (error: any) {
     return { success: false, message: error.message }

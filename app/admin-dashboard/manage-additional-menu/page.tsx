@@ -135,7 +135,7 @@ export default function ManageAdditionalMenuPage() {
     e.preventDefault()
     if (!editName.trim() || editPrice === "") return
     setEditingSubmitting(true)
-    const result = await editAdditionalMenuAction(editingAddon._id, editName, Number(editPrice))
+    const result = await editAdditionalMenuAction(editingAddon._id, accountId, editName, Number(editPrice))
     if (result.success) {
       setIsEditModalOpen(false)
       loadData()

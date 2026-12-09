@@ -11,12 +11,22 @@ export default async function KitchenTicketPage({
 }) {
   const { orderId } = await params
   
-  const res = await getOrderByIdAction(orderId)
-  if (!res.success || !res.data) {
-    return notFound()
+  let order: any = null
+
+  if (orderId.startsWith("offline-") && typeof global !== "undefined" && global.relayOrders) {
+    order = global.relayOrders.get(orderId)
   }
 
-  const order = res.data
+  if (!order) {
+    const res = await getOrderByIdAction(orderId)
+    if (res.success && res.data) {
+      order = res.data
+    }
+  }
+
+  if (!order) {
+    return notFound()
+  }
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleString("id-ID", {
@@ -71,7 +81,7 @@ export default async function KitchenTicketPage({
         <div className="text-center mb-4 border-b-2 border-black pb-2 border-dashed">
           <h1 className="text-sm font-bold uppercase tracking-widest mb-1">TIKET DAPUR</h1>
           <h2 className="text-xl font-black mb-1">Meja: {order.tableName || "-"}</h2>
-          <p className="text-[10px]">Order: #{order._id.slice(-6).toUpperCase()}</p>
+          <p className="text-[10px]">Order: #{order.orderNumber ? order.orderNumber : order._id.slice(-6).toUpperCase()}</p>
           <p className="text-[10px]">{formatDate(order.createdAt)}</p>
         </div>
 

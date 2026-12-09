@@ -31,7 +31,7 @@ export function VoidedOrderCard({ order }: { order: any }) {
             </span>
           </div>
           <div className="text-gray-500 text-sm font-medium flex items-center gap-1.5 flex-wrap">
-            <Hash size={14} /> {order._id.slice(-6).toUpperCase()}
+            <Hash size={14} /> {order.orderNumber ? order.orderNumber : order._id.slice(-6).toUpperCase()}
             <span className="text-gray-300">•</span>
             <Clock size={14} /> {formatDate(order.createdAt)}
           </div>

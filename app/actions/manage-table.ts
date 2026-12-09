@@ -3,9 +3,15 @@
 import { connectToDatabase } from "@/lib/mongodb"
 import TableArea from "@/model/table-area"
 import Table from "@/model/table"
+import { guardAdmin, guardBranch, guardRead, UNAUTHORIZED } from "@/lib/action-guard"
 
 export async function getTableAreasAction(accountId: string, branchId: string) {
   try {
+    const scope = await guardBranch(accountId, branchId)
+    if (!scope) return { ...UNAUTHORIZED, data: [] }
+    accountId = scope.accountId
+    branchId = scope.branchId
+
     await connectToDatabase()
     const areas = await TableArea.find({ accountId, branchId }).sort({ createdAt: -1 }).lean()
     return { success: true, data: JSON.parse(JSON.stringify(areas)) }
@@ -16,6 +22,11 @@ export async function getTableAreasAction(accountId: string, branchId: string) {
 
 export async function addTableAreaAction(accountId: string, branchId: string, name: string) {
   try {
+    const scope = await guardBranch(accountId, branchId)
+    if (!scope || !(await guardAdmin(accountId))) return UNAUTHORIZED
+    accountId = scope.accountId
+    branchId = scope.branchId
+
     await connectToDatabase()
     const newArea = await TableArea.create({
       accountId,
@@ -33,6 +44,10 @@ export async function addTableAreaAction(accountId: string, branchId: string, na
 
 export async function getTablesAction(accountId: string, tableAreaId: string) {
   try {
+    const scope = await guardRead(accountId)
+    if (!scope) return { ...UNAUTHORIZED, data: [] }
+    accountId = scope
+
     await connectToDatabase()
     const tables = await Table.find({ accountId, tableAreaId }).sort({ createdAt: -1 }).lean()
     return { success: true, data: JSON.parse(JSON.stringify(tables)) }
@@ -43,6 +58,11 @@ export async function getTablesAction(accountId: string, tableAreaId: string) {
 
 export async function getBranchTablesAction(accountId: string, branchId: string) {
   try {
+    const scope = await guardBranch(accountId, branchId)
+    if (!scope) return { ...UNAUTHORIZED, data: [] }
+    accountId = scope.accountId
+    branchId = scope.branchId
+
     await connectToDatabase()
     const tables = await Table.find({ accountId, branchId }).sort({ createdAt: -1 }).lean()
     return { success: true, data: JSON.parse(JSON.stringify(tables)) }
@@ -53,11 +73,19 @@ export async function getBranchTablesAction(accountId: string, branchId: string)
 
 export async function addTableAction(accountId: string, branchId: string, tableAreaId: string, name: string, capacity: number) {
   try {
+    const scope = await guardBranch(accountId, branchId)
+    if (!scope || !(await guardAdmin(accountId))) return UNAUTHORIZED
+    accountId = scope.accountId
+    branchId = scope.branchId
+
     await connectToDatabase()
-    
+
     if (capacity <= 0) {
       return { success: false, message: "Kapasitas meja harus lebih dari 0" }
     }
+
+    const area = await TableArea.findOne({ _id: tableAreaId, accountId, branchId })
+    if (!area) return { success: false, message: "Area meja tidak ditemukan di cabang ini" }
 
     const newTable = await Table.create({
       accountId,
@@ -78,9 +106,12 @@ export async function addTableAction(accountId: string, branchId: string, tableA
 
 export async function updateTablePositionAction(accountId: string, tableId: string, x: number, y: number) {
   try {
+    const scope = await guardAdmin(accountId)
+    if (!scope) return UNAUTHORIZED
+
     await connectToDatabase()
     const updatedTable = await Table.findOneAndUpdate(
-      { _id: tableId, accountId },
+      { _id: tableId, accountId: scope },
       { $set: { x, y } },
       { new: true }
     )
@@ -92,4 +123,3 @@ export async function updateTablePositionAction(accountId: string, tableId: stri
     return { success: false, message: (error as Error).message }
   }
 }
-

@@ -6,7 +6,7 @@ import useGlobalState from "@/store/global"
 import { usePathname } from "next/navigation"
 import { LayoutDashboard, Store, LogOut, Clock, CookingPot, CheckCircle, Package, Wallet, Eye } from "lucide-react"
 
-export function StaffNavigation({ name, branchName, role = "cashier" }: { name: string, branchName: string, role?: string }) {
+export function StaffNavigation({ name, branchName, role = "cashier", module: staffModule = "staff" }: { name: string, branchName: string, role?: string, module?: string }) {
   const staffLogout = useGlobalState((s) => s.staffLogout)
   const pathname = usePathname()
 
@@ -16,13 +16,15 @@ export function StaffNavigation({ name, branchName, role = "cashier" }: { name: 
   }
 
   const allTabs = [
-    { label: "Orders", href: "/staff-dashboard/orders/draft", icon: Package, prefix: "/staff-dashboard/orders", roles: ["cashier", "manager", "admin", "waiter"] },
-    { label: "Tables", href: "/staff-dashboard/tables", icon: LayoutDashboard, prefix: "/staff-dashboard/tables", roles: ["cashier", "manager", "admin", "waiter"] },
-    { label: "Pantau Dapur", href: "/staff-dashboard/kds-monitor", icon: Eye, prefix: "/staff-dashboard/kds-monitor", roles: ["cashier", "manager", "admin", "waiter"] },
-    { label: "Shift & Kas", href: "/staff-dashboard/shift", icon: Wallet, prefix: "/staff-dashboard/shift", roles: ["cashier", "manager", "admin"] },
+    { label: "Orders", href: "/staff-dashboard/orders/draft", icon: Package, prefix: "/staff-dashboard/orders", modules: ["staff", "waitress"] },
+    { label: "Tables", href: "/staff-dashboard/tables", icon: LayoutDashboard, prefix: "/staff-dashboard/tables", modules: ["staff", "waitress"] },
+    { label: "Pantau Dapur", href: "/staff-dashboard/kds-monitor", icon: Eye, prefix: "/staff-dashboard/kds-monitor", modules: ["staff", "waitress", "monitor"] },
+    { label: "Shift & Kas", href: "/staff-dashboard/shift", icon: Wallet, prefix: "/staff-dashboard/shift", modules: ["staff", "cashier"] },
+    { label: "KDS", href: "/staff-dashboard/kds", icon: CookingPot, prefix: "/staff-dashboard/kds", modules: ["kitchen"] },
+    { label: "Kasir", href: "/staff-dashboard/cashier", icon: Wallet, prefix: "/staff-dashboard/cashier", modules: ["cashier"] },
   ]
 
-  const tabs = allTabs.filter(tab => tab.roles.includes(role.toLowerCase()))
+  const tabs = allTabs.filter(tab => tab.modules.includes(staffModule))
 
   return (
     <div className="w-64 bg-teal-900 border-r border-teal-800 flex flex-col h-screen text-white sticky top-0 shrink-0 shadow-2xl">

@@ -1,12 +1,11 @@
-import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
+import { getAccountSession } from "@/lib/auth"
 import { Form } from "./form"
 
 export default async function Login() {
-  const cookieStore = await cookies()
-  const token = cookieStore.get("session_token")
+  const session = await getAccountSession()
 
-  if (token) {
+  if (session) {
     redirect("/home")
   }
 
@@ -14,5 +13,3 @@ export default async function Login() {
     <Form />
   );
 }
-
-

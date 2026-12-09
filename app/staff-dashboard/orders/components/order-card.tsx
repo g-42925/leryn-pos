@@ -1,17 +1,19 @@
 "use client"
 
-import { Clock, ReceiptText, MapPin, Hash, CreditCard, BadgeCheck, Loader2 } from "lucide-react"
+import { Clock, ReceiptText, MapPin, Hash, BadgeCheck, Loader2, Pencil } from "lucide-react"
 import { useState } from "react"
 import { activateOrderAction } from "@/app/actions/staff-orders"
 import { useRouter } from "next/navigation"
 import { PaymentModal } from "./payment-modal"
 import { OrderDetailsModal } from "./order-details-modal"
+import { EditDraftModal } from "./edit-draft-modal"
 
-export function OrderCard({ order }: { order: any }) {
+export function OrderCard({ order, menus = [], categories = [] }: { order: any; menus?: any[]; categories?: any[] }) {
   const router = useRouter()
   const [isActivating, setIsActivating] = useState(false)
   const [showPaymentModal, setShowPaymentModal] = useState(false)
   const [showDetailsModal, setShowDetailsModal] = useState(false)
+  const [showEditModal, setShowEditModal] = useState(false)
 
   const handleActivate = async () => {
     if (!confirm("Yakin ingin mengaktifkan pesanan ini? Stok bahan baku akan otomatis dipotong.")) return;
@@ -82,7 +84,7 @@ export function OrderCard({ order }: { order: any }) {
               )}
             </div>
             <div className="text-gray-500 text-sm font-medium flex items-center gap-1.5 flex-wrap">
-              <Hash size={14} /> {order._id.slice(-6).toUpperCase()}
+              <Hash size={14} /> {order.orderNumber ? order.orderNumber : order._id.slice(-6).toUpperCase()}
               <span className="text-gray-300">•</span>
               <Clock size={14} /> {formatDate(order.createdAt)}
             </div>
@@ -166,17 +168,26 @@ export function OrderCard({ order }: { order: any }) {
 
         {/* Activate button (draft) */}
         {order.status === "draft" && (
-          <div className="pt-4 border-t border-gray-100 mt-2 flex gap-2">
-            <button
-              onClick={() => setShowDetailsModal(true)}
-              className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold transition-colors shadow-sm flex items-center justify-center text-sm"
-            >
-              Detail
-            </button>
+          <div className="pt-4 border-t border-gray-100 mt-2 flex flex-col gap-2">
+            <div className="flex gap-2">
+              <button
+                onClick={() => setShowDetailsModal(true)}
+                className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold transition-colors shadow-sm flex items-center justify-center text-sm"
+              >
+                Detail
+              </button>
+              <button
+                onClick={() => setShowEditModal(true)}
+                className="flex-1 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-xl font-bold transition-colors shadow-sm flex items-center justify-center gap-1.5 text-sm"
+              >
+                <Pencil size={14} />
+                Edit
+              </button>
+            </div>
             <button 
               disabled={isActivating}
               onClick={handleActivate}
-              className="flex-[2] py-2.5 bg-teal-500 hover:bg-teal-600 disabled:bg-teal-300 text-white rounded-xl font-bold transition-colors shadow-sm shadow-teal-500/20 flex items-center justify-center gap-2 text-sm"
+              className="w-full py-2.5 bg-teal-500 hover:bg-teal-600 disabled:bg-teal-300 text-white rounded-xl font-bold transition-colors shadow-sm shadow-teal-500/20 flex items-center justify-center gap-2 text-sm"
             >
               {isActivating ? (
                 <>
@@ -234,6 +245,15 @@ export function OrderCard({ order }: { order: any }) {
       
       {showDetailsModal && (
         <OrderDetailsModal order={order} onClose={() => setShowDetailsModal(false)} />
+      )}
+
+      {showEditModal && (
+        <EditDraftModal
+          order={order}
+          menus={menus}
+          categories={categories}
+          onClose={() => setShowEditModal(false)}
+        />
       )}
     </>
   )

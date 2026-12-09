@@ -5,8 +5,12 @@ import { inventoryType } from "@/model/inventory-type"
 import { inventoryItem } from "@/model/inventory-item"
 import { inventoryBatch } from "@/model/inventory-batch"
 import { inventoryTransaction } from "@/model/inventory-transaction"
+import { guardAdmin, guardRead, UNAUTHORIZED } from "@/lib/action-guard"
 
 export async function getInventoryTypesAction(accountId: string) {
+  const scope = await guardRead(accountId)
+  if (!scope) return []
+  accountId = scope
   await connectToDatabase()
   const types = await inventoryType.find({ accountId }).sort({ createdAt: -1 }).lean()
   return JSON.parse(JSON.stringify(types))
@@ -14,6 +18,10 @@ export async function getInventoryTypesAction(accountId: string) {
 
 export async function addInventoryTypeAction(accountId: string, name: string) {
   try {
+    const scope = await guardAdmin(accountId)
+    if (!scope) return UNAUTHORIZED
+    accountId = scope
+
     await connectToDatabase()
     const newType = await inventoryType.create({ accountId, name })
     return { success: true, data: JSON.parse(JSON.stringify(newType)) }
@@ -23,6 +31,9 @@ export async function addInventoryTypeAction(accountId: string, name: string) {
 }
 
 export async function getInventoryItemsAction(typeId: string, accountId: string) {
+  const scope = await guardRead(accountId)
+  if (!scope) return { success: false, message: UNAUTHORIZED.message }
+  accountId = scope
   await connectToDatabase()
   const type = await inventoryType.findOne({ _id: typeId, accountId }).lean()
   if (!type) {
@@ -50,6 +61,10 @@ export async function addInventoryItemAction(
   isContinuousWeight: boolean
 ) {
   try {
+    const scope = await guardAdmin(accountId)
+    if (!scope) return UNAUTHORIZED
+    accountId = scope
+
     await connectToDatabase()
 
     let usageUnit = stockUnit;
@@ -85,6 +100,10 @@ export async function addInventoryItemAction(
 
 export async function updateStockAction(itemId: string, accountId: string, type: 'in' | 'out', amount: number, expirationDateStr?: string, source?: string, isEditable: boolean = true) {
   try {
+    const scope = await guardAdmin(accountId)
+    if (!scope) return UNAUTHORIZED
+    accountId = scope
+
     await connectToDatabase()
 
     if (amount <= 0) return { success: false, message: "Jumlah harus lebih dari 0" }
@@ -199,6 +218,10 @@ export async function updateStockAction(itemId: string, accountId: string, type:
 
 export async function getInventoryBatchesAction(itemId: string, accountId: string) {
   try {
+    const scope = await guardRead(accountId)
+    if (!scope) return { ...UNAUTHORIZED, data: [] }
+    accountId = scope
+
     await connectToDatabase()
     const batches = await inventoryBatch.find({ inventoryItemId: itemId, accountId, status: 'active' }).sort({ createdAt: -1 }).lean()
     

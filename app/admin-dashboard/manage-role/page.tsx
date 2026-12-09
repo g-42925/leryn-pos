@@ -7,6 +7,12 @@ import useGlobalState from "@/store/global"
 import { getRolesAction, addRoleAction, deleteRoleAction, editRoleAction } from "@/app/actions/manage-role"
 import { getPermissionsAction } from "@/app/actions/manage-permission"
 
+const ACCESS_TYPES = [
+  { id: "kasir", label: "Kasir (Pembayaran)" },
+  { id: "dapur", label: "Dapur (KDS)" },
+  { id: "waitress", label: "Waitress (Menerima Orderan)" },
+]
+
 export default function ManageRolePage() {
   const { accountId, hasHydrated } = useGlobalState()
 
@@ -16,7 +22,7 @@ export default function ManageRolePage() {
 
   // Form State
   const [name, setName] = useState("")
-  const [selectedPermissions, setSelectedPermissions] = useState<string[]>([])
+  const [selectedAccess, setSelectedAccess] = useState<string>("kasir")
 
   const [submitting, setSubmitting] = useState(false)
   const [deleting, setDeleting] = useState<string | null>(null)
@@ -27,7 +33,7 @@ export default function ManageRolePage() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false)
   const [editingRole, setEditingRole] = useState<any>(null)
   const [editName, setEditName] = useState("")
-  const [editPermissions, setEditPermissions] = useState<string[]>([])
+  const [editAccess, setEditAccess] = useState<string>("kasir")
   const [editingSubmitting, setEditingSubmitting] = useState(false)
 
   const loadData = async () => {
@@ -73,20 +79,10 @@ export default function ManageRolePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accountId, hasHydrated])
 
-  const handleTogglePermission = (id: string) => {
-    setSelectedPermissions(prev =>
-      prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id]
-    )
-  }
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!name.trim()) {
       setError("Nama Role wajib diisi!")
-      return
-    }
-    if (selectedPermissions.length === 0) {
-      setError("Pilih setidaknya satu hak akses!")
       return
     }
 
@@ -94,10 +90,10 @@ export default function ManageRolePage() {
     setError("")
     setSuccessMsg("")
 
-    const result = await addRoleAction(accountId, name, selectedPermissions)
+    const result = await addRoleAction(accountId, name, [selectedAccess])
     if (result.success) {
       setName("")
-      setSelectedPermissions([])
+      setSelectedAccess("kasir")
       setSuccessMsg("Role berhasil ditambahkan!")
       setTimeout(() => setSuccessMsg(""), 3000)
       loadData()
@@ -123,23 +119,17 @@ export default function ManageRolePage() {
   const handleOpenEdit = (role: any) => {
     setEditingRole(role)
     setEditName(role.name)
-    setEditPermissions(role.permissions || [])
+    setEditAccess(role.accessType || "kasir")
     setIsEditModalOpen(true)
-  }
-
-  const handleToggleEditPermission = (id: string) => {
-    setEditPermissions(prev =>
-      prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id]
-    )
   }
 
   const handleEditSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!editName.trim() || editPermissions.length === 0) {
+    if (!editName.trim()) {
       return
     }
     setEditingSubmitting(true)
-    const result = await editRoleAction(editingRole._id, accountId, editName, editPermissions)
+    const result = await editRoleAction(editingRole._id, accountId, editName, [editAccess])
     if (result.success) {
       setIsEditModalOpen(false)
       loadData()
@@ -209,43 +199,23 @@ export default function ManageRolePage() {
                 />
               </div>
 
-              <div className="space-y-3 pt-2">
-                {availablePermissions.length === 0 ? (
-                  <p className="text-sm text-slate-500">Belum ada permission terdaftar. <Link href="/admin-dashboard/manage-permission" className="text-amber-600 hover:underline">Tambah permission baru.</Link></p>
-                ) : (
-                  <div className="space-y-6">
-                    {Object.entries(groupedAvailablePermissions).map(([groupName, perms]) => (
-                      <div key={groupName} className="space-y-2">
-                        <h3 className="text-sm font-bold text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 pb-1">{groupName}</h3>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                          {(perms as any[]).map(permission => (
-                            <label
-                              key={permission._id}
-                              className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${selectedPermissions.includes(permission._id)
-                                ? "border-amber-500 bg-amber-50 dark:bg-amber-500/10"
-                                : "border-slate-200 dark:border-slate-800 hover:border-amber-300"
-                                }`}
-                            >
-                              <input
-                                type="checkbox"
-                                className="w-4 h-4 text-amber-600 focus:ring-amber-500 rounded border-slate-300"
-                                checked={selectedPermissions.includes(permission._id)}
-                                onChange={() => handleTogglePermission(permission._id)}
-                              />
-                              <span className="text-sm font-medium select-none">{permission.name}</span>
-                            </label>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+              <div className="space-y-2 flex flex-row gap-3 items-center pt-2">
+                <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Hak Akses</label>
+                <select
+                  value={selectedAccess}
+                  onChange={(e) => setSelectedAccess(e.target.value)}
+                  className="w-full md:w-1/2 px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-amber-500 outline-none transition-all"
+                >
+                  {ACCESS_TYPES.map(type => (
+                    <option key={type.id} value={type.id} className="text-slate-900">{type.label}</option>
+                  ))}
+                </select>
               </div>
 
               <div className="flex justify-end pt-4">
                 <button
                   type="submit"
-                  disabled={submitting || availablePermissions.length === 0}
+                  disabled={submitting}
                   className="px-8 py-3 bg-gradient-to-r from-amber-500 to-yellow-600 hover:from-amber-600 hover:to-yellow-700 disabled:opacity-50 text-white rounded-xl font-semibold transition-all flex items-center justify-center gap-2 shadow-md hover:shadow-lg"
                 >
                   {submitting ? <Loader2 className="animate-spin w-5 h-5" /> : <Plus className="w-5 h-5" />}
@@ -301,23 +271,13 @@ export default function ManageRolePage() {
 
                     <h3 className="text-xl font-bold mb-1 text-slate-900 dark:text-white capitalize">{role.name}</h3>
                     <div className="text-sm text-slate-500 dark:text-slate-400 mb-4">
-                      {role.permissions.length} Hak Akses Diberikan
+                      Tipe Akses: {ACCESS_TYPES.find(t => t.id === (role.accessType || ""))?.label || role.accessType || "kasir"}
                     </div>
 
                     <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-2">
-                      {role.permissions.slice(0, 3).map((perm: string) => {
-                        const label = availablePermissions.find(p => p._id === perm)?.name || perm
-                        return (
-                          <div key={perm} className="text-xs font-semibold px-2.5 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-md">
-                            {label}
-                          </div>
-                        )
-                      })}
-                      {role.permissions.length > 3 && (
-                        <div className="text-xs font-semibold px-2.5 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-md">
-                          +{role.permissions.length - 3} lainnya
-                        </div>
-                      )}
+                      <div className="text-xs font-semibold px-2.5 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-md">
+                        {role.accessType || "kasir"}
+                      </div>
                     </div>
                   </div>
                 ))
@@ -342,41 +302,21 @@ export default function ManageRolePage() {
                 <input type="text" required value={editName} onChange={e => setEditName(e.target.value)} className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-amber-500" />
               </div>
 
-              <div className="space-y-3 pt-2">
-                {availablePermissions.length === 0 ? (
-                  <p className="text-sm text-slate-500">Belum ada permission terdaftar.</p>
-                ) : (
-                  <div className="space-y-6 max-h-[50vh] overflow-y-auto pr-2">
-                    {Object.entries(groupedAvailablePermissions).map(([groupName, perms]) => (
-                      <div key={groupName} className="space-y-2">
-                        <h3 className="text-sm font-bold text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 pb-1">{groupName}</h3>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          {(perms as any[]).map(permission => (
-                            <label
-                              key={permission._id}
-                              className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${editPermissions.includes(permission._id)
-                                ? "border-amber-500 bg-amber-50 dark:bg-amber-500/10"
-                                : "border-slate-200 dark:border-slate-800 hover:border-amber-300"
-                                }`}
-                            >
-                              <input
-                                type="checkbox"
-                                className="w-4 h-4 text-amber-600 focus:ring-amber-500 rounded border-slate-300"
-                                checked={editPermissions.includes(permission._id)}
-                                onChange={() => handleToggleEditPermission(permission._id)}
-                              />
-                              <span className="text-sm font-medium select-none truncate" title={permission.name}>{permission.name}</span>
-                            </label>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+              <div className="pt-2">
+                <label className="text-sm font-semibold mb-1 block">Hak Akses</label>
+                <select
+                  value={editAccess}
+                  onChange={(e) => setEditAccess(e.target.value)}
+                  className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-amber-500"
+                >
+                  {ACCESS_TYPES.map(type => (
+                    <option key={type.id} value={type.id} className="text-slate-900">{type.label}</option>
+                  ))}
+                </select>
               </div>
 
               <div className="pt-4">
-                <button type="submit" disabled={editingSubmitting || editPermissions.length === 0} className="w-full py-3 bg-gradient-to-r from-amber-500 to-yellow-600 hover:from-amber-600 hover:to-yellow-700 text-white rounded-xl font-bold transition disabled:opacity-50">
+                <button type="submit" disabled={editingSubmitting} className="w-full py-3 bg-gradient-to-r from-amber-500 to-yellow-600 hover:from-amber-600 hover:to-yellow-700 text-white rounded-xl font-bold transition disabled:opacity-50">
                   {editingSubmitting ? "Menyimpan..." : "Simpan Perubahan"}
                 </button>
               </div>

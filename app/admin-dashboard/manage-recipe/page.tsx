@@ -188,7 +188,7 @@ export default function ManageRecipePage() {
       return
     }
     setEditingSubmitting(true)
-    const result = await editRecipeAction(editingRecipe._id, editName, validIngredients)
+    const result = await editRecipeAction(editingRecipe._id, accountId, editName, validIngredients)
     if (result.success) {
       setIsEditModalOpen(false)
       loadData()

@@ -2,9 +2,14 @@
 
 import { connectToDatabase } from "@/lib/mongodb"
 import Tax from "@/model/tax"
+import { guardRead, guardSuperadmin, UNAUTHORIZED } from "@/lib/action-guard"
 
 export async function getTaxesAction(accountId: string) {
   try {
+    const scope = await guardRead(accountId)
+    if (!scope) return { ...UNAUTHORIZED, data: [] }
+    accountId = scope
+
     await connectToDatabase()
     const taxes = await Tax.find({ accountId }).sort({ createdAt: -1 }).lean()
     return { success: true, data: JSON.parse(JSON.stringify(taxes)) }
@@ -15,6 +20,10 @@ export async function getTaxesAction(accountId: string) {
 
 export async function addTaxAction(accountId: string, name: string, percentage: number) {
   try {
+    const scope = await guardSuperadmin(accountId)
+    if (!scope) return UNAUTHORIZED
+    accountId = scope
+
     await connectToDatabase()
     
     if (percentage < 0) {

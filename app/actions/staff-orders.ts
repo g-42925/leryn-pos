@@ -1,16 +1,29 @@
 "use server"
 
 import { connectToDatabase } from "@/lib/mongodb"
+import { getStaffSession, resolveBranchAccess } from "@/lib/auth"
+import { allocateSeatPayments } from "@/lib/split-bill"
 import Order from "@/model/order"
 import Menu from "@/model/menu"
 import Recipe from "@/model/recipe"
 import { inventoryItem } from "@/model/inventory-item"
 import Table from "@/model/table"
-import { updateStockAction } from "@/app/actions/manage-inventory"
+import { applyStockMovement } from "@/lib/inventory"
 import Shift from "@/model/shift"
-import { cookies } from "next/headers"
+
+async function getStaffContext() {
+  const session = await getStaffSession()
+  if (!session || !session.branchId) return null
+  return { staffId: session.sub, branchId: session.branchId, accountId: session.accountId }
+}
+
 export async function getOrdersAction(accountId: string, branchId: string, status: string) {
   try {
+    const scope = await resolveBranchAccess(accountId, branchId)
+    if (!scope) return { success: false, message: "Sesi tidak valid untuk cabang ini.", data: [] }
+    accountId = scope.accountId
+    branchId = scope.branchId
+
     await connectToDatabase()
 
     // Support fetching active + partially_paid in one call
@@ -44,13 +57,62 @@ export async function createDraftOrderAction(data: {
   totalAmount: number;
   pax: number;
   orderType?: "dine-in" | "take-away";
+  shiftId?: string; // Dikirim dari frontend (shift yang dipilih waitress di level halaman)
+  clientOrderId?: string; // ID unik dari device offline, untuk deduplication
 }) {
   try {
+    const session = await getStaffContext()
+    if (!session) return { success: false, message: "Sesi tidak valid." }
+    data.accountId = session.accountId
+    data.branchId = session.branchId
+    data.staffId = session.staffId
+
     await connectToDatabase()
+
+    // ── Deduplication: jika clientOrderId dikirim dan sudah ada di DB, return existing order ──
+    if (data.clientOrderId) {
+      const existing = await Order.findOne({
+        clientOrderId: data.clientOrderId,
+        accountId: data.accountId,
+        branchId: data.branchId,
+      }).lean()
+      if (existing) {
+        return { success: true, data: JSON.parse(JSON.stringify(existing)), deduplicated: true }
+      }
+    }
+
+    let shiftIdToUse = data.shiftId || "";
+    let generatedOrderNumber = "";
+
+    // Fallback: jika shiftId tidak dikirim, cari shift open di branch
+    if (!shiftIdToUse) {
+      const activeShift = await Shift.findOne({ accountId: data.accountId, branchId: data.branchId, status: "open" }).lean();
+      if (activeShift) {
+        shiftIdToUse = (activeShift as any)._id.toString();
+      }
+    }
+
+    // Atomic increment: gunakan findOneAndUpdate agar tidak ada race condition
+    // ketika dua pesanan dibuat hampir bersamaan
+    if (shiftIdToUse) {
+      const updatedShift = await Shift.findOneAndUpdate(
+        { _id: shiftIdToUse, status: "open" },
+        { $inc: { orderCounter: 1 } },
+        { new: true }  // kembalikan dokumen SETELAH diupdate
+      );
+      if (updatedShift) {
+        // Format 3 digit: 001, 002, ..., 999
+        generatedOrderNumber = updatedShift.orderCounter.toString().padStart(3, "0");
+      }
+    }
+
     const newOrder = await Order.create({
       ...data,
+      shiftId: shiftIdToUse,
+      orderNumber: generatedOrderNumber,
       orderType: data.orderType || "dine-in",
-      status: "draft"
+      clientOrderId: data.clientOrderId || "",
+      status: "draft",
     })
     return { success: true, data: JSON.parse(JSON.stringify(newOrder)) }
   } catch (error: any) {
@@ -58,8 +120,51 @@ export async function createDraftOrderAction(data: {
   }
 }
 
+export async function updateDraftOrderAction(
+  orderId: string,
+  data: {
+    items: any[];
+    subtotal: number;
+    totalDiscountAmount: number;
+    taxes: any[];
+    appliedPromotions: any[];
+    totalAmount: number;
+    pax: number;
+  }
+) {
+  try {
+    const session = await getStaffContext()
+    if (!session) return { success: false, message: "Sesi tidak valid." }
+    const { branchId, accountId } = session
+
+    await connectToDatabase()
+    const order = await Order.findOne({ _id: orderId, accountId, branchId, status: "draft" })
+    if (!order) {
+      return { success: false, message: "Pesanan draft tidak ditemukan atau sudah tidak berstatus draft." }
+    }
+
+    order.items = data.items
+    order.subtotal = data.subtotal
+    order.totalDiscountAmount = data.totalDiscountAmount
+    order.taxes = data.taxes
+    order.appliedPromotions = data.appliedPromotions
+    order.totalAmount = data.totalAmount
+    order.pax = data.pax
+
+    await order.save()
+    return { success: true, data: JSON.parse(JSON.stringify(order)) }
+  } catch (error: any) {
+    return { success: false, message: error.message }
+  }
+}
+
 export async function activateOrderAction(orderId: string, accountId: string, branchId: string) {
   try {
+    const scope = await resolveBranchAccess(accountId, branchId)
+    if (!scope) return { success: false, message: "Sesi tidak valid untuk cabang ini." }
+    accountId = scope.accountId
+    branchId = scope.branchId
+
     await connectToDatabase()
 
     // 1. Ambil order
@@ -98,15 +203,14 @@ export async function activateOrderAction(orderId: string, accountId: string, br
 
     // 4. Potong stok (karena validasi di atas sudah lulus, kita bisa update dengan aman)
     for (const [invId, totalQtyNeeded] of Object.entries(inventoryRequirements)) {
-      const result = await updateStockAction(
-        invId,
+      const result = await applyStockMovement({
+        itemId: invId,
         accountId,
-        'out',
-        totalQtyNeeded,
-        undefined,
-        "penjualan",
-        false
-      );
+        type: "out",
+        amount: Number(totalQtyNeeded),
+        source: "penjualan",
+        isEditable: false,
+      });
       if (!result.success) {
         return { success: false, message: `Gagal memotong stok: ${result.message}` };
       }
@@ -146,6 +250,14 @@ export async function activateOrderAction(orderId: string, accountId: string, br
       })
     }
 
+    // 5b. Tandai meja terisi (hanya untuk dine-in dengan meja)
+    if (order.tableId) {
+      await Table.findOneAndUpdate(
+        { _id: order.tableId, accountId, branchId },
+        { status: "occupied" }
+      )
+    }
+
     // 6. Ubah status order menjadi active
     order.status = "active"
     order.paymentStatus = "unpaid"
@@ -162,8 +274,12 @@ export async function activateOrderAction(orderId: string, accountId: string, br
  */
 export async function initializeSeatPaymentsAction(orderId: string) {
   try {
+    const session = await getStaffContext()
+    if (!session) return { success: false, message: "Sesi tidak valid." }
+    const { branchId, accountId } = session
+
     await connectToDatabase()
-    const order = await Order.findById(orderId)
+    const order = await Order.findOne({ _id: orderId, accountId, branchId })
     if (!order) return { success: false, message: "Order tidak ditemukan" }
 
     if (order.seatPayments.length > 0) {
@@ -171,34 +287,26 @@ export async function initializeSeatPaymentsAction(orderId: string) {
     }
 
     const seatNos: number[] = [...new Set<number>(order.items.map((i: any) => i.seat || 1))]
-    let totalOrderSubtotal = 0;
-    const seatSubtotals: Record<number, number> = {};
+    const allocations = allocateSeatPayments(
+      seatNos.map((seatNo) => {
+        const seatItems = order.items.filter((i: any) => (i.seat || 1) === seatNo)
+        const rawSubtotal = seatItems.reduce((acc: number, i: any) => {
+          const additionalsTotal = (i.additionals || []).reduce((a: number, x: any) => a + x.price, 0)
+          return acc + ((i.price + additionalsTotal) * i.quantity) - (i.discountAmount || 0)
+        }, 0)
+        return { seatNo, rawSubtotal }
+      }),
+      order.totalAmount
+    )
 
-    seatNos.forEach((seatNo: number) => {
-      const seatItems = order.items.filter((i: any) => (i.seat || 1) === seatNo)
-      const sTotal = seatItems.reduce((acc: number, i: any) => {
-        const additionalsTotal = (i.additionals || []).reduce((a: number, x: any) => a + x.price, 0)
-        const itemDiscount = i.discountAmount || 0;
-        return acc + ((i.price + additionalsTotal) * i.quantity) - itemDiscount
-      }, 0)
-      seatSubtotals[seatNo] = sTotal;
-      totalOrderSubtotal += sTotal;
-    })
-
-    let remainingTotal = order.totalAmount;
-    order.seatPayments = seatNos.map((seatNo: number, index: number) => {
-      let finalSeatAmount = 0;
-      if (totalOrderSubtotal > 0) {
-        if (index === seatNos.length - 1) {
-          finalSeatAmount = remainingTotal;
-        } else {
-          const ratio = seatSubtotals[seatNo] / totalOrderSubtotal;
-          finalSeatAmount = Math.round(order.totalAmount * ratio);
-          remainingTotal -= finalSeatAmount;
-        }
-      }
-      return { seatNo, subtotal: finalSeatAmount, status: "unpaid", paidAmount: 0, midtransOrderId: "", paidAt: null }
-    })
+    order.seatPayments = allocations.map((seat) => ({
+      seatNo: seat.seatNo,
+      subtotal: seat.subtotal,
+      status: seat.status,
+      paidAmount: seat.paidAmount,
+      midtransOrderId: "",
+      paidAt: null,
+    }))
     await order.save()
 
     return { success: true, data: JSON.parse(JSON.stringify(order.seatPayments)) }
@@ -217,8 +325,12 @@ export async function recordMidtransOrderIdAction(
   seatNos?: number[]
 ) {
   try {
+    const session = await getStaffContext()
+    if (!session) return { success: false, message: "Sesi tidak valid." }
+    const { branchId, accountId } = session
+
     await connectToDatabase()
-    const order = await Order.findById(orderId)
+    const order = await Order.findOne({ _id: orderId, accountId, branchId })
     if (!order) return { success: false, message: "Order tidak ditemukan" }
 
     if (mode === "all") {
@@ -242,10 +354,9 @@ export async function recordMidtransOrderIdAction(
 
 export async function voidOrderAction(orderId: string, voidReason: string) {
   try {
-    const cookieStore = await cookies()
-    const token = cookieStore.get("staff_session_token")?.value
-    if (!token) return { success: false, message: "Sesi tidak valid." }
-    const [staffId, branchId, accountId] = token.split("|")
+    const session = await getStaffContext()
+    if (!session) return { success: false, message: "Sesi tidak valid." }
+    const { staffId, branchId, accountId } = session
 
     await connectToDatabase()
     const order = await Order.findOne({ _id: orderId, accountId, branchId })
@@ -274,13 +385,13 @@ export async function voidOrderAction(orderId: string, voidReason: string) {
         for (const [invId, totalQtyNeeded] of Object.entries(itemRequirements)) {
           if (!isPreparingOrReady) {
             // Jika belum dimasak (pending), kembalikan ke stok murni
-            await updateStockAction(invId, accountId, 'in', totalQtyNeeded, undefined, "void - dikembalikan", false);
+            await applyStockMovement({ itemId: invId, accountId, type: "in", amount: Number(totalQtyNeeded), source: "void - dikembalikan", isEditable: false });
           } else {
             // Jika sudah/sedang dimasak, catat sebagai waste by cancel.
             // Karena saat aktif sudah dicatat sebagai pengeluaran (penjualan),
             // kita harus kembalikan dulu (koreksi), lalu keluarkan lagi sebagai waste.
-            await updateStockAction(invId, accountId, 'in', totalQtyNeeded, undefined, "koreksi batal pesanan", false);
-            await updateStockAction(invId, accountId, 'out', totalQtyNeeded, undefined, "pembatalan", false);
+            await applyStockMovement({ itemId: invId, accountId, type: "in", amount: Number(totalQtyNeeded), source: "koreksi batal pesanan", isEditable: false });
+            await applyStockMovement({ itemId: invId, accountId, type: "out", amount: Number(totalQtyNeeded), source: "pembatalan", isEditable: false });
           }
         }
       }
@@ -304,14 +415,41 @@ export async function voidOrderAction(orderId: string, voidReason: string) {
       })
     }
 
+    const paidCash = order.payments
+      .filter((p: any) => p.method === "cash")
+      .reduce((sum: number, p: any) => sum + (p.amount || 0), 0)
+
+    if (paidCash > 0) {
+      const shift = await Shift.findOne({ accountId, branchId, staffId, status: "open" })
+      if (!shift) {
+        return { success: false, message: "Tidak bisa membatalkan pesanan yang sudah dibayar tanpa shift kasir terbuka untuk pengembalian uang." }
+      }
+      shift.cashDrawerTransactions.push({
+        type: "out",
+        amount: paidCash,
+        reason: `Pembatalan Order #${order._id.toString().slice(-6).toUpperCase()} - ${voidReason}`,
+      })
+      shift.expectedCash -= paidCash
+      await shift.save()
+
+      order.refunds.push({
+        amount: paidCash,
+        reason: `Pembatalan pesanan: ${voidReason}`,
+        refundedBy: staffId,
+        refundMethod: "cash",
+        refundedAt: new Date(),
+      })
+    }
+
     order.items = []
     order.status = "voided"
+    order.paymentStatus = order.payments.length > 0 ? "refunded" : "unpaid"
     order.subtotal = 0
     order.totalAmount = 0
     order.seatPayments = []
 
     if (order.tableId) {
-      await Table.findByIdAndUpdate(order.tableId, { status: "available" })
+      await Table.findOneAndUpdate({ _id: order.tableId, accountId, branchId }, { status: "available" })
     }
 
     await order.save()
@@ -323,10 +461,9 @@ export async function voidOrderAction(orderId: string, voidReason: string) {
 
 export async function refundOrderAction(orderId: string, reason: string) {
   try {
-    const cookieStore = await cookies()
-    const token = cookieStore.get("staff_session_token")?.value
-    if (!token) return { success: false, message: "Sesi tidak valid." }
-    const [staffId, branchId, accountId] = token.split("|")
+    const session = await getStaffContext()
+    if (!session) return { success: false, message: "Sesi tidak valid." }
+    const { staffId, branchId, accountId } = session
 
     await connectToDatabase()
     const order = await Order.findOne({ _id: orderId, accountId, branchId })
@@ -355,17 +492,19 @@ export async function refundOrderAction(orderId: string, reason: string) {
 
     if (cashRefundAmount > 0) {
       const shift = await Shift.findOne({ accountId, branchId, staffId, status: "open" })
-      if (shift) {
-        shift.cashDrawerTransactions.push({
-          type: "out",
-          amount: cashRefundAmount,
-          reason: `Refund Order #${orderId.slice(-6).toUpperCase()}`
-        })
-        shift.expectedCash -= cashRefundAmount
-        await shift.save()
+      if (!shift) {
+        return { success: false, message: "Buka shift kasir terlebih dahulu untuk mencatat pengembalian uang tunai." }
       }
+      shift.cashDrawerTransactions.push({
+        type: "out",
+        amount: cashRefundAmount,
+        reason: `Refund Order #${orderId.slice(-6).toUpperCase()}`
+      })
+      shift.expectedCash -= cashRefundAmount
+      await shift.save()
     }
 
+    order.paymentStatus = "refunded"
     await order.save()
     return { success: true, message: "Pesanan berhasil di-refund." }
   } catch (error: any) {
@@ -375,10 +514,9 @@ export async function refundOrderAction(orderId: string, reason: string) {
 
 export async function getOrderByIdAction(orderId: string) {
   try {
-    const cookieStore = await cookies()
-    const token = cookieStore.get("staff_session_token")?.value
-    if (!token) return { success: false, message: "Sesi tidak valid." }
-    const [staffId, branchId, accountId] = token.split("|")
+    const session = await getStaffContext()
+    if (!session) return { success: false, message: "Sesi tidak valid." }
+    const { staffId, branchId, accountId } = session
 
     await connectToDatabase()
     const order = await Order.findOne({ _id: orderId, accountId, branchId }).lean()
@@ -400,10 +538,9 @@ export async function getOrderByIdAction(orderId: string) {
  */
 export async function mergeOrdersAction(targetOrderId: string, sourceOrderIds: string[]) {
   try {
-    const cookieStore = await cookies()
-    const token = cookieStore.get("staff_session_token")?.value
-    if (!token) return { success: false, message: "Sesi tidak valid." }
-    const [staffId, branchId, accountId] = token.split("|")
+    const session = await getStaffContext()
+    if (!session) return { success: false, message: "Sesi tidak valid." }
+    const { staffId, branchId, accountId } = session
 
     await connectToDatabase()
 
@@ -564,10 +701,9 @@ export async function mergeOrdersAction(targetOrderId: string, sourceOrderIds: s
  */
 export async function unmergeOrderAction(mergedOrderId: string, mergedFromOrderId: string) {
   try {
-    const cookieStore = await cookies()
-    const token = cookieStore.get("staff_session_token")?.value
-    if (!token) return { success: false, message: "Sesi tidak valid." }
-    const [staffId, branchId, accountId] = token.split("|")
+    const session = await getStaffContext()
+    if (!session) return { success: false, message: "Sesi tidak valid." }
+    const { staffId, branchId, accountId } = session
 
     await connectToDatabase()
 

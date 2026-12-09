@@ -5,7 +5,8 @@ import Order from "@/model/order"
 import Menu from "@/model/menu"
 import Recipe from "@/model/recipe"
 import { inventoryItem } from "@/model/inventory-item"
-import { updateStockAction } from "@/app/actions/manage-inventory"
+import { applyStockMovement } from "@/lib/inventory"
+import { guardBranch, guardRead, UNAUTHORIZED } from "@/lib/action-guard"
 
 export async function getOrdersByStatusAction(
   accountId: string,
@@ -13,6 +14,11 @@ export async function getOrdersByStatusAction(
   status: "draft" | "active" | "completed"
 ) {
   try {
+    const scope = await guardBranch(accountId, branchId)
+    if (!scope) return { ...UNAUTHORIZED, data: [] }
+    accountId = scope.accountId
+    branchId = scope.branchId
+
     await connectToDatabase()
 
     const orders = await Order.aggregate([
@@ -51,6 +57,11 @@ export async function createOrderAction(
   notes: string
 ) {
   try {
+    const scope = await guardBranch(accountId, branchId)
+    if (!scope) return UNAUTHORIZED
+    accountId = scope.accountId
+    branchId = scope.branchId
+
     await connectToDatabase()
     const newOrder = await Order.create({
       accountId,
@@ -77,6 +88,7 @@ export async function updateOrderStatusAction(
   status: "draft" | "active" | "completed"
 ) {
   try {
+    if (!(await guardRead(accountId))) return UNAUTHORIZED
     await connectToDatabase()
     const order = await Order.findOne({ _id: orderId, accountId })
     if (!order) return { success: false, message: "Order tidak ditemukan." }
@@ -124,15 +136,14 @@ export async function updateOrderStatusAction(
 
         // Proceed to deduct stock
         for (const [invId, qtyNeeded] of requiredIngredients.entries()) {
-          const result = await updateStockAction(
-            invId,
+          const result = await applyStockMovement({
+            itemId: invId,
             accountId,
-            'out',
-            qtyNeeded,
-            undefined,
-            "penjualan",
-            false // isEditable = false
-          );
+            type: "out",
+            amount: Number(qtyNeeded),
+            source: "penjualan",
+            isEditable: false,
+          });
           if (!result.success) {
             return { success: false, message: `Gagal memotong stok: ${result.message}` };
           }
@@ -152,6 +163,7 @@ export async function updateOrderStatusAction(
 
 export async function deleteOrderAction(orderId: string, accountId: string) {
   try {
+    if (!(await guardRead(accountId))) return UNAUTHORIZED
     await connectToDatabase()
     const deleted = await Order.findOneAndDelete({ _id: orderId, accountId, status: "draft" })
     if (!deleted) return { success: false, message: "Order tidak ditemukan atau bukan draft." }
@@ -173,6 +185,7 @@ export async function addOrderItemAction(
   }
 ) {
   try {
+    if (!(await guardRead(accountId))) return UNAUTHORIZED
     await connectToDatabase()
     const order = await Order.findOne({ _id: orderId, accountId })
     if (!order) return { success: false, message: "Order tidak ditemukan." }

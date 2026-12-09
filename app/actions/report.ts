@@ -2,7 +2,7 @@
 
 import { connectToDatabase } from "@/lib/mongodb"
 import Order from "@/model/order"
-import mongoose from "mongoose"
+import { guardAdmin, guardBranch, UNAUTHORIZED } from "@/lib/action-guard"
 
 export async function getReportDashboardDataAction(
   accountId: string,
@@ -11,6 +11,11 @@ export async function getReportDashboardDataAction(
   endDateStr: string
 ) {
   try {
+    const scope = await guardBranch(accountId, branchId)
+    if (!scope || !(await guardAdmin(accountId))) return UNAUTHORIZED
+    accountId = scope.accountId
+    branchId = scope.branchId
+
     await connectToDatabase()
     
     const startDate = new Date(startDateStr)
@@ -33,7 +38,11 @@ export async function getReportDashboardDataAction(
         $group: {
           _id: null,
           totalRevenue: { $sum: "$totalAmount" },
-          totalOrders: { $sum: 1 }
+          totalOrders: { $sum: 1 },
+          totalSubtotal: { $sum: "$subtotal" },
+          totalDiscount: { $sum: "$totalDiscountAmount" },
+          totalTax: { $sum: { $sum: "$taxes.amount" } },
+          totalServiceCharge: { $sum: { $sum: "$serviceCharges.amount" } },
         }
       }
     ])
@@ -41,6 +50,32 @@ export async function getReportDashboardDataAction(
     const totalRevenue = summaryAgg.length > 0 ? summaryAgg[0].totalRevenue : 0
     const totalOrders = summaryAgg.length > 0 ? summaryAgg[0].totalOrders : 0
     const averageOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0
+
+    // Pajak dan service charge adalah titipan, bukan pendapatan bersih.
+    const totalTax = summaryAgg.length > 0 ? summaryAgg[0].totalTax : 0
+    const totalServiceCharge = summaryAgg.length > 0 ? summaryAgg[0].totalServiceCharge : 0
+    const totalDiscount = summaryAgg.length > 0 ? summaryAgg[0].totalDiscount : 0
+    const netRevenue = (summaryAgg.length > 0 ? summaryAgg[0].totalSubtotal : 0) - totalDiscount
+
+    // 1b. Rincian metode pembayaran
+    const paymentAgg = await Order.aggregate([
+      { $match: matchQuery },
+      { $unwind: "$payments" },
+      {
+        $group: {
+          _id: "$payments.method",
+          amount: { $sum: "$payments.amount" },
+          count: { $sum: 1 }
+        }
+      },
+      { $sort: { amount: -1 } }
+    ])
+
+    const paymentBreakdown = paymentAgg.map(item => ({
+      method: item._id || "lainnya",
+      amount: item.amount,
+      count: item.count
+    }))
 
     // 2. Revenue Trend (Daily)
     const trendAgg = await Order.aggregate([
@@ -89,9 +124,18 @@ export async function getReportDashboardDataAction(
     return {
       success: true,
       data: {
-        summary: { totalRevenue, totalOrders, averageOrderValue },
+        summary: {
+          totalRevenue,
+          totalOrders,
+          averageOrderValue,
+          netRevenue,
+          totalTax,
+          totalServiceCharge,
+          totalDiscount
+        },
         revenueTrend,
-        topItems
+        topItems,
+        paymentBreakdown
       }
     }
   } catch (error: unknown) {

@@ -3,19 +3,20 @@ import { redirect } from "next/navigation"
 import { Store, LogOut } from "lucide-react"
 import AdminMenuGrid from "./AdminMenuGrid"
 import DashboardHeader from "./DashboardHeader"
+import { getAccountSession, getAdminSession } from "@/lib/auth"
+import { SESSION_COOKIE } from "@/lib/session"
 
 export default async function AdminDashboard() {
-  const cookieStore = await cookies()
-  const token = cookieStore.get("session_token")
-  const adminToken = cookieStore.get("admin_session_token")
+  const account = await getAccountSession()
+  const admin = await getAdminSession()
 
-  if (!token) redirect("/login")
-  if (!adminToken) redirect("/home")
+  if (!account) redirect("/login")
+  if (!admin || admin.accountId !== account.accountId) redirect("/admin-login")
 
   async function logout() {
     "use server"
     const cookieStore = await cookies()
-    cookieStore.delete("admin_session_token")
+    cookieStore.delete(SESSION_COOKIE.admin)
     redirect("/home")
   }
 

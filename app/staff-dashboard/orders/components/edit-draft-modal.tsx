@@ -1,0 +1,363 @@
+"use client"
+
+import { useState } from "react"
+import { X, ShoppingCart, Plus, Minus, Search, Users, Edit3, Trash2 } from "lucide-react"
+import { updateDraftOrderAction } from "@/app/actions/staff-orders"
+import { useRouter } from "next/navigation"
+
+interface EditDraftModalProps {
+  order: any;
+  menus: any[];
+  categories: any[];
+  onClose: () => void;
+}
+
+export function EditDraftModal({ order, menus, categories, onClose }: EditDraftModalProps) {
+  const router = useRouter()
+
+  // Inisialisasi cart dari items order yang sudah ada
+  const initialCart = (order.items || []).map((item: any) => ({
+    menuId: item.menuId,
+    menuName: item.menuName,
+    quantity: item.quantity,
+    price: item.price,
+    taxIncluded: item.taxIncluded ?? false,
+    notes: item.notes || "",
+    discountAmount: item.discountAmount || 0,
+    seat: item.seat || 1,
+    additionals: item.additionals || [],
+  }))
+
+  const [pax, setPax] = useState<number>(order.pax || 1)
+  const [activeSeat, setActiveSeat] = useState<number>(1)
+  const [activeCategoryId, setActiveCategoryId] = useState<string>("all")
+  const [searchQuery, setSearchQuery] = useState("")
+  const [cart, setCart] = useState<any[]>(initialCart)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  // Filter menus
+  const filteredMenus = menus.filter(m => {
+    const matchCategory = activeCategoryId === "all" || m.categoryId?._id === activeCategoryId || m.categoryId === activeCategoryId
+    const matchSearch = m.name.toLowerCase().includes(searchQuery.toLowerCase())
+    return matchCategory && matchSearch
+  })
+
+  const addToCart = (menu: any) => {
+    setCart(prev => {
+      const existing = prev.find(item => item.menuId === menu._id && item.seat === activeSeat)
+      if (existing) {
+        return prev.map(item =>
+          (item.menuId === menu._id && item.seat === activeSeat)
+            ? { ...item, quantity: item.quantity + 1 }
+            : item
+        )
+      }
+      return [
+        ...prev,
+        {
+          menuId: menu._id,
+          menuName: menu.name,
+          quantity: 1,
+          price: menu.price,
+          taxIncluded: menu.taxIncluded ?? false,
+          notes: "",
+          discountAmount: 0,
+          seat: activeSeat,
+          additionals: [],
+        }
+      ]
+    })
+  }
+
+  const updateQuantity = (menuId: string, seat: number, delta: number) => {
+    setCart(prev => prev.map(item => {
+      if (item.menuId === menuId && item.seat === seat) {
+        const newQty = item.quantity + delta
+        return newQty > 0 ? { ...item, quantity: newQty } : item
+      }
+      return item
+    }))
+  }
+
+  const removeItem = (menuId: string, seat: number) => {
+    setCart(prev => prev.filter(item => !(item.menuId === menuId && item.seat === seat)))
+  }
+
+  const updateNotes = (menuId: string, seat: number, notes: string) => {
+    setCart(prev => prev.map(item =>
+      (item.menuId === menuId && item.seat === seat) ? { ...item, notes } : item
+    ))
+  }
+
+  const activeCart = cart.filter(item => item.seat === activeSeat)
+
+  // Hitung total
+  let baseSubtotal = 0
+  cart.forEach(item => { baseSubtotal += item.price * item.quantity })
+  const grandTotal = baseSubtotal
+
+  const handleSaveEdit = async () => {
+    if (cart.length === 0) {
+      alert("Tidak dapat menyimpan pesanan kosong. Jika ingin membatalkan, gunakan tombol Batalkan Pesanan.")
+      return
+    }
+    setIsSubmitting(true)
+
+    const res = await updateDraftOrderAction(order._id, {
+      items: cart,
+      subtotal: baseSubtotal,
+      totalDiscountAmount: 0,
+      taxes: [],
+      appliedPromotions: [],
+      totalAmount: grandTotal,
+      pax,
+    })
+
+    setIsSubmitting(false)
+
+    if (res.success) {
+      alert("Pesanan draft berhasil diperbarui!")
+      onClose()
+      router.refresh()
+    } else {
+      alert("Gagal memperbarui pesanan: " + res.message)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex bg-black/60 backdrop-blur-sm">
+      {/* Menu Selection (Left Side) */}
+      <div className="flex-1 bg-gray-50 flex flex-col h-full">
+        {/* Header */}
+        <div className="p-4 bg-white border-b flex items-center justify-between shadow-sm">
+          <div>
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 bg-amber-100 text-amber-600 rounded-lg flex items-center justify-center">
+                <Edit3 size={16} />
+              </div>
+              <h2 className="text-xl font-bold text-gray-800">Edit Pesanan Draft</h2>
+            </div>
+            <p className="text-sm text-gray-500 mt-0.5">
+              {order.orderType === "take-away" ? "Take Away" : `Meja ${order.tableName}`}
+              {order.orderNumber && ` · #${order.orderNumber}`}
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            {/* Pax adjuster */}
+            <div className="flex items-center gap-2 bg-gray-100 rounded-xl px-3 py-1.5">
+              <Users size={16} className="text-gray-500" />
+              <span className="text-sm font-semibold text-gray-700">Pax:</span>
+              <button
+                onClick={() => setPax(Math.max(1, pax - 1))}
+                className="w-6 h-6 rounded-full bg-white border border-gray-200 flex items-center justify-center hover:bg-red-50 hover:text-red-500 transition-colors shadow-sm"
+              >
+                <Minus size={12} />
+              </button>
+              <span className="w-6 text-center font-bold text-gray-800">{pax}</span>
+              <button
+                onClick={() => setPax(pax + 1)}
+                className="w-6 h-6 rounded-full bg-white border border-gray-200 flex items-center justify-center hover:bg-teal-50 hover:text-teal-600 transition-colors shadow-sm"
+              >
+                <Plus size={12} />
+              </button>
+            </div>
+            {/* Search */}
+            <div className="relative w-56">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+              <input
+                type="text"
+                placeholder="Cari menu..."
+                className="w-full pl-9 pr-4 py-2 border border-gray-200 rounded-xl outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-100 transition-all text-sm"
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Category tabs */}
+        <div className="p-3 flex gap-2 overflow-x-auto border-b bg-white scrollbar-hide">
+          <button
+            onClick={() => setActiveCategoryId("all")}
+            className={`px-4 py-2 rounded-full whitespace-nowrap font-bold text-sm transition-all ${
+              activeCategoryId === "all"
+                ? "bg-amber-500 text-white shadow-md shadow-amber-500/20"
+                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+            }`}
+          >
+            Semua Menu
+          </button>
+          {categories.map(cat => (
+            <button
+              key={cat._id}
+              onClick={() => setActiveCategoryId(cat._id)}
+              className={`px-4 py-2 rounded-full whitespace-nowrap font-bold text-sm transition-all ${
+                activeCategoryId === cat._id
+                  ? "bg-amber-500 text-white shadow-md shadow-amber-500/20"
+                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+              }`}
+            >
+              {cat.name}
+            </button>
+          ))}
+        </div>
+
+        {/* Menu Grid */}
+        <div className="flex-1 p-6 overflow-auto">
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+            {filteredMenus.map(menu => {
+              const inCart = cart.some(i => i.menuId === menu._id && i.seat === activeSeat)
+              return (
+                <div
+                  key={menu._id}
+                  onClick={() => addToCart(menu)}
+                  className={`bg-white p-4 rounded-2xl border cursor-pointer transition-all flex flex-col h-full group shadow-sm ${
+                    inCart
+                      ? "border-amber-300 shadow-md shadow-amber-100 ring-1 ring-amber-200"
+                      : "border-gray-100 hover:shadow-md hover:border-amber-200"
+                  }`}
+                >
+                  <div className="flex-1">
+                    <h3 className={`font-bold transition-colors ${inCart ? "text-amber-600" : "text-gray-800 group-hover:text-amber-600"}`}>
+                      {menu.name}
+                    </h3>
+                    <p className="text-xs text-gray-500 mt-1 line-clamp-2">{menu.categoryId?.name}</p>
+                  </div>
+                  <div className="mt-4 font-black text-teal-600">
+                    Rp {menu.price.toLocaleString("id-ID")}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+          {filteredMenus.length === 0 && (
+            <div className="h-full flex items-center justify-center text-gray-400 font-medium">
+              Tidak ada menu yang ditemukan.
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Cart (Right Side) */}
+      <div className="w-[420px] bg-white h-full flex flex-col shadow-2xl z-10 border-l border-gray-200">
+        {/* Cart Header */}
+        <div className="p-4 border-b flex items-center justify-between bg-amber-500 text-white">
+          <div className="flex items-center gap-2">
+            <ShoppingCart size={20} />
+            <h2 className="font-bold text-lg">Keranjang Edit</h2>
+          </div>
+          <button onClick={onClose} className="p-1 hover:bg-white/20 rounded-full transition-colors">
+            <X size={20} />
+          </button>
+        </div>
+
+        {/* Seat Tabs */}
+        <div className="p-3 border-b bg-gray-50 flex overflow-x-auto gap-2 scrollbar-hide shrink-0">
+          {Array.from({ length: pax }).map((_, i) => {
+            const seatNum = i + 1
+            const isActiveSeat = activeSeat === seatNum
+            const hasItems = cart.some(item => item.seat === seatNum)
+            return (
+              <button
+                key={seatNum}
+                onClick={() => setActiveSeat(seatNum)}
+                className={`px-4 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition-all flex items-center gap-2 ${
+                  isActiveSeat
+                    ? "bg-amber-500 text-white shadow-md shadow-amber-500/20"
+                    : "bg-white text-gray-500 border border-gray-200 hover:bg-gray-100"
+                }`}
+              >
+                Seat {seatNum}
+                {hasItems && <span className={`w-2 h-2 rounded-full ${isActiveSeat ? "bg-white" : "bg-amber-500"}`} />}
+              </button>
+            )
+          })}
+        </div>
+
+        {/* Cart Items */}
+        <div className="flex-1 overflow-auto p-4 flex flex-col gap-4 bg-gray-50/50">
+          {activeCart.length === 0 ? (
+            <div className="h-full flex flex-col items-center justify-center text-gray-400 gap-3">
+              <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center">
+                <ShoppingCart size={24} className="text-gray-300" />
+              </div>
+              <p className="font-medium text-sm text-center">Belum ada pesanan<br />untuk Seat {activeSeat}</p>
+            </div>
+          ) : (
+            activeCart.map(item => (
+              <div key={`${item.menuId}-${item.seat}`} className="bg-white p-3 rounded-2xl border border-gray-100 flex flex-col gap-3 shadow-sm hover:border-amber-100 transition-colors">
+                <div className="flex items-start justify-between">
+                  <div className="flex-1 pr-2">
+                    <h4 className="font-bold text-sm text-gray-800">{item.menuName}</h4>
+                    <p className="text-xs text-teal-600 font-bold mt-0.5">Rp {item.price.toLocaleString("id-ID")}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1 bg-gray-50 rounded-xl border border-gray-100 p-1">
+                      <button
+                        onClick={() => item.quantity > 1 ? updateQuantity(item.menuId, item.seat, -1) : removeItem(item.menuId, item.seat)}
+                        className="w-7 h-7 flex items-center justify-center text-gray-500 hover:text-red-500 hover:bg-white rounded-lg transition-colors"
+                      >
+                        <Minus size={14} />
+                      </button>
+                      <span className="w-6 text-center text-sm font-black text-gray-700">{item.quantity}</span>
+                      <button
+                        onClick={() => updateQuantity(item.menuId, item.seat, 1)}
+                        className="w-7 h-7 flex items-center justify-center text-gray-500 hover:text-amber-600 hover:bg-white rounded-lg transition-colors"
+                      >
+                        <Plus size={14} />
+                      </button>
+                    </div>
+                    <button
+                      onClick={() => removeItem(item.menuId, item.seat)}
+                      className="w-7 h-7 flex items-center justify-center text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Catatan..."
+                    className="flex-1 text-xs px-3 py-2 bg-gray-50 border border-gray-100 rounded-xl outline-none focus:bg-white focus:border-amber-400 transition-colors"
+                    value={item.notes}
+                    onChange={(e) => updateNotes(item.menuId, item.seat, e.target.value)}
+                  />
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Footer Summary */}
+        <div className="border-t bg-white flex flex-col shrink-0 rounded-tl-3xl shadow-[0_-4px_20px_-10px_rgba(0,0,0,0.1)]">
+          <div className="p-4 flex flex-col gap-2 text-sm text-gray-600">
+            <div className="flex items-center justify-between font-medium">
+              <span>Total Item</span>
+              <span>{cart.reduce((acc, i) => acc + i.quantity, 0)} item</span>
+            </div>
+            <div className="flex items-center justify-between font-black text-xl text-gray-800 mt-2 pt-2 border-t border-gray-100">
+              <span>Grand Total</span>
+              <span className="text-teal-600">Rp {Math.round(grandTotal).toLocaleString("id-ID")}</span>
+            </div>
+          </div>
+          <div className="p-4 pt-0 flex flex-col gap-2">
+            <button
+              disabled={cart.length === 0 || isSubmitting}
+              onClick={handleSaveEdit}
+              className="w-full py-3.5 bg-amber-500 hover:bg-amber-600 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white rounded-2xl font-bold transition-all flex items-center justify-center gap-2 shadow-lg shadow-amber-500/30 disabled:shadow-none"
+            >
+              {isSubmitting ? "Menyimpan..." : `Simpan Perubahan (${cart.length} Item)`}
+            </button>
+            <button
+              onClick={onClose}
+              className="w-full py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-2xl font-semibold transition-colors text-sm"
+            >
+              Batal
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

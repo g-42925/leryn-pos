@@ -1,26 +1,26 @@
-import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 import { StaffNavigation } from "./navigation"
 import Staff from "@/model/staff"
 import Branch from "@/model/branch"
 import { connectToDatabase } from "@/lib/mongodb"
+import { getStaffSession } from "@/lib/auth"
 
 import { StaffLayoutContent } from "./LayoutContent"
 
 export default async function StaffDashboardLayout({ children }: { children: React.ReactNode }) {
-  const cookieStore = await cookies()
-  const staffToken = cookieStore.get("staff_session_token")?.value
+  const session = await getStaffSession()
 
-  if (!staffToken) redirect("/staff-login")
-
-  const [staffId, branchId, accountId] = staffToken.split("|")
-  if (!staffId || !branchId || !accountId) {
-    redirect("/staff-login")
-  }
+  if (!session || !session.branchId) redirect("/staff-login")
 
   await connectToDatabase()
-  const staff = await Staff.findById(staffId).select("name role").lean()
-  const branch = await Branch.findById(branchId).select("name").lean()
+  const staff = await Staff.findOne(
+    { _id: session.sub, accountId: session.accountId, branchId: session.branchId },
+    { name: 1, role: 1 }
+  ).lean()
+  const branch = await Branch.findOne(
+    { _id: session.branchId, accountId: session.accountId },
+    { name: 1 }
+  ).lean()
 
   if (!staff || !branch) {
     redirect("/staff-login")
@@ -28,7 +28,7 @@ export default async function StaffDashboardLayout({ children }: { children: Rea
 
   return (
     <StaffLayoutContent
-      navigation={<StaffNavigation name={staff.name} branchName={branch.name} role={staff.role} />}
+      navigation={<StaffNavigation name={staff.name} branchName={branch.name} role={staff.role} module={session.module || "staff"} />}
     >
       {children}
     </StaffLayoutContent>

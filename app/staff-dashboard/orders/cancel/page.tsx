@@ -1,15 +1,13 @@
-import { cookies } from "next/headers"
+import { getStaffSession } from "@/lib/auth"
 import { getOrdersAction } from "@/app/actions/staff-orders"
 import { VoidedOrderCard } from "../components/voided-order-card"
 import { Ban } from "lucide-react"
 
 export default async function CancelledOrdersPage() {
-  const cookieStore = await cookies()
-  const token = cookieStore.get("staff_session_token")?.value
-  if (!token) return null
+  const session = await getStaffSession()
+  if (!session?.branchId) return null
 
-  const [, branchId, accountId] = token.split("|")
-  if (!branchId || !accountId) return null
+  const { branchId, accountId } = session as { branchId: string; accountId: string }
 
   const result = await getOrdersAction(accountId, branchId, "voided")
   const orders = result.data || []

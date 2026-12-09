@@ -121,7 +121,7 @@ export default function ManageStaffPage() {
     e.preventDefault()
     if (!editName.trim() || !editBranchId || !editRole) return
     setEditingSubmitting(true)
-    const result = await editStaffAction(editingStaff._id, editName, editBranchId, editRole)
+    const result = await editStaffAction(editingStaff._id, accountId, editName, editBranchId, editRole)
     if (result.success) {
       setIsEditModalOpen(false)
       loadData()

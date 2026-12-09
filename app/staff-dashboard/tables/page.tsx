@@ -1,4 +1,5 @@
-import { cookies } from "next/headers"
+import { getActiveShiftsForBranchAction } from "@/app/actions/manage-shift"
+import { getStaffSession } from "@/lib/auth"
 import { getTableAreasAction, getBranchTablesAction } from "@/app/actions/manage-table"
 import { getMenusAction, getBranchCategoriesAction } from "@/app/actions/manage-menu"
 import { getTaxesAction } from "@/app/actions/manage-tax"
@@ -7,12 +8,10 @@ import { TableMap } from "./table-map"
 import { LayoutDashboard } from "lucide-react"
 
 export default async function StaffTablesPage() {
-  const cookieStore = await cookies()
-  const token = cookieStore.get("staff_session_token")?.value
-  if (!token) return null
+  const session = await getStaffSession()
+  if (!session?.branchId || !session.staffId) return null
 
-  const [staffId, branchId, accountId] = token.split("|")
-  if (!branchId || !accountId) return null
+  const { staffId, branchId, accountId } = session as { staffId: string; branchId: string; accountId: string }
 
   // Fetch all areas and tables for this branch/account
   const areasRes = await getTableAreasAction(accountId, branchId)
@@ -25,12 +24,16 @@ export default async function StaffTablesPage() {
   const taxesRes = await getTaxesAction(accountId)
   const promosRes = await getPromotionsAction(accountId, branchId)
 
+  // Fetch active shifts for the branch
+  const activeShiftsRes = await getActiveShiftsForBranchAction(accountId, branchId)
+
   const areas = areasRes.data || []
   const tables = tablesRes.data || []
   const allMenus = menusRes.data || []
   const categories = categoriesRes.data || []
   const taxes = taxesRes.data || []
   const promotions = (promosRes.data || []).filter((p: any) => p.isActive)
+  const activeShifts = activeShiftsRes.data || []
   
   // Filter menus by branchId
   const menus = allMenus.filter((m: any) => m.branchId?._id === branchId || m.branchId === branchId)
@@ -56,6 +59,7 @@ export default async function StaffTablesPage() {
           categories={categories}
           taxes={taxes}
           promotions={promotions}
+          activeShifts={activeShifts}
           staffId={staffId}
           branchId={branchId}
           accountId={accountId}

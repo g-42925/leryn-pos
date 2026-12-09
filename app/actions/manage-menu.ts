@@ -5,9 +5,14 @@ import Menu from "@/model/menu"
 import Recipe from "@/model/recipe"
 import MenuCategory from "@/model/menu-category"
 import mongoose from "mongoose"
+import { guardAdmin, guardBranch, guardRead, UNAUTHORIZED } from "@/lib/action-guard"
 
 export async function getMenusAction(accountId: string) {
   try {
+    const scope = await guardRead(accountId)
+    if (!scope) return { ...UNAUTHORIZED, data: [] }
+    accountId = scope
+
     await connectToDatabase()
     const menus = await Menu.find({ accountId })
       .populate('branchId', 'name')
@@ -17,12 +22,17 @@ export async function getMenusAction(accountId: string) {
       .lean()
     return { success: true, data: JSON.parse(JSON.stringify(menus)) }
   } catch (error: any) {
-    return { success: false, message: error.message }
+    return { success: false, message: error.message, data: [] }
   }
 }
 
 export async function getBranchRecipesAction(branchId: string, accountId: string) {
   try {
+    const scope = await guardBranch(accountId, branchId)
+    if (!scope) return { ...UNAUTHORIZED, data: [] }
+    accountId = scope.accountId
+    branchId = scope.branchId
+
     await connectToDatabase()
     if (!mongoose.Types.ObjectId.isValid(branchId)) {
       return { success: true, data: [] }
@@ -33,12 +43,17 @@ export async function getBranchRecipesAction(branchId: string, accountId: string
     }).sort({ name: 1 }).lean()
     return { success: true, data: JSON.parse(JSON.stringify(recipes)) }
   } catch (error: any) {
-    return { success: false, message: error.message }
+    return { success: false, message: error.message, data: [] }
   }
 }
 
 export async function getBranchCategoriesAction(branchId: string, accountId: string) {
   try {
+    const scope = await guardBranch(accountId, branchId)
+    if (!scope) return { ...UNAUTHORIZED, data: [] }
+    accountId = scope.accountId
+    branchId = scope.branchId
+
     await connectToDatabase()
     if (!mongoose.Types.ObjectId.isValid(branchId)) {
       return { success: true, data: [] }
@@ -49,12 +64,17 @@ export async function getBranchCategoriesAction(branchId: string, accountId: str
     }).sort({ name: 1 }).lean()
     return { success: true, data: JSON.parse(JSON.stringify(categories)) }
   } catch (error: any) {
-    return { success: false, message: error.message }
+    return { success: false, message: error.message, data: [] }
   }
 }
 
 export async function addMenuCategoryAction(accountId: string, branchId: string, name: string) {
   try {
+    const scope = await guardBranch(accountId, branchId)
+    if (!scope || !(await guardAdmin(accountId))) return UNAUTHORIZED
+    accountId = scope.accountId
+    branchId = scope.branchId
+
     await connectToDatabase()
 
     const newCategory = await MenuCategory.create({
@@ -75,6 +95,11 @@ export async function addMenuCategoryAction(accountId: string, branchId: string,
 
 export async function addMenuAction(accountId: string, branchId: string, categoryId: string, recipeId: string, name: string, price: number, taxIncluded: boolean = false) {
   try {
+    const scope = await guardBranch(accountId, branchId)
+    if (!scope || !(await guardAdmin(accountId))) return UNAUTHORIZED
+    accountId = scope.accountId
+    branchId = scope.branchId
+
     await connectToDatabase()
 
     if (price < 0) {
@@ -100,17 +125,21 @@ export async function addMenuAction(accountId: string, branchId: string, categor
   }
 }
 
-export async function editMenuAction(menuId: string, name: string, price: number, taxIncluded: boolean, categoryId: string) {
+export async function editMenuAction(menuId: string, accountId: string, name: string, price: number, taxIncluded: boolean, categoryId: string) {
   try {
+    const scope = await guardAdmin(accountId)
+    if (!scope) return UNAUTHORIZED
+    accountId = scope
+
     await connectToDatabase()
 
     if (price < 0) {
       return { success: false, message: "Harga tidak boleh negatif" }
     }
 
-    const updatedMenu = await Menu.findByIdAndUpdate(
-      menuId, 
-      { name, price, taxIncluded, categoryId }, 
+    const updatedMenu = await Menu.findOneAndUpdate(
+      { _id: menuId, accountId },
+      { name, price, taxIncluded, categoryId },
       { new: true }
     )
 
@@ -123,6 +152,26 @@ export async function editMenuAction(menuId: string, name: string, price: number
     if (error.code === 11000) {
       return { success: false, message: "Menu dengan nama tersebut sudah ada di cabang ini" }
     }
+    return { success: false, message: error.message }
+  }
+}
+
+export async function toggleMenuAvailabilityAction(menuId: string, accountId: string, isAvailable: boolean) {
+  try {
+    const scope = await guardAdmin(accountId)
+    if (!scope) return UNAUTHORIZED
+
+    await connectToDatabase()
+
+    const menu = await Menu.findOneAndUpdate(
+      { _id: menuId, accountId: scope },
+      { isAvailable },
+      { new: true }
+    )
+    if (!menu) return { success: false, message: "Menu tidak ditemukan" }
+
+    return { success: true, data: JSON.parse(JSON.stringify(menu)) }
+  } catch (error: any) {
     return { success: false, message: error.message }
   }
 }

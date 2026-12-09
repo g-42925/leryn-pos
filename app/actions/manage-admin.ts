@@ -5,16 +5,12 @@ import { admin } from "@/model/admin"
 import { role } from "@/model/role"
 import { branch } from "@/model/branch"
 import bcrypt from "bcrypt"
+import { guardAdmin, UNAUTHORIZED } from "@/lib/action-guard"
 
 export async function getAdminsAction(accountId: string) {
-  console.log("test")
-
   try {
+    if (!(await guardAdmin(accountId))) return { ...UNAUTHORIZED, data: [] }
     await connectToDatabase()
-
-    console.log("test 2")
-
-    // Attempting to look up roles if possible, or just returning admin data
 
     const adminList = await admin.aggregate([
       {
@@ -62,15 +58,6 @@ export async function getAdminsAction(accountId: string) {
         $sort: {
           createdAt: -1
         }
-      },
-      {
-        $project: {
-          roleData: 0,
-          password: 0 // Do not return password
-        }
-      },
-      {
-        $sort: { createdAt: -1 }
       }
     ])
 
@@ -89,6 +76,9 @@ export async function getAdminsAction(accountId: string) {
 
 export async function addAdminAction(accountId: string, username: string, name: string, passwordRaw: string, roleId: string, branchId: string) {
   try {
+    if (!(await guardAdmin(accountId))) return UNAUTHORIZED
+    if (!username?.trim() || !name?.trim()) return { success: false, message: "Username dan nama wajib diisi." }
+    if (!passwordRaw || passwordRaw.length < 6) return { success: false, message: "Password minimal 6 karakter." }
     await connectToDatabase()
 
     // Check if username exists globally or per account?
@@ -96,7 +86,13 @@ export async function addAdminAction(accountId: string, username: string, name: 
 
     if (existing) return { success: false, message: "Username sudah digunakan!" }
 
-    const _role = await role.findById(roleId)
+    // Role dan cabang harus milik akun yang sama
+    const _role = await role.findOne({ _id: roleId, accountId })
+    if (!_role) return { success: false, message: "Role tidak ditemukan." }
+    if (branchId) {
+      const _branch = await branch.findOne({ _id: branchId, accountId })
+      if (!_branch) return { success: false, message: "Cabang tidak ditemukan." }
+    }
 
     const password = await bcrypt.hash(passwordRaw, 10)
 
@@ -121,9 +117,10 @@ export async function addAdminAction(accountId: string, username: string, name: 
 
 export async function deleteAdminAction(adminId: string, accountId: string) {
   try {
+    if (!(await guardAdmin(accountId))) return UNAUTHORIZED
     await connectToDatabase()
 
-    const result = await admin.deleteOne({ _id: adminId, accountId })
+    const result = await admin.deleteOne({ _id: adminId, accountId, role: { $ne: "superadmin" } })
     if (result.deletedCount === 0) {
       return { success: false, message: "Admin tidak ditemukan atau gagal dihapus." }
     }
@@ -136,13 +133,19 @@ export async function deleteAdminAction(adminId: string, accountId: string) {
 
 export async function editAdminAction(adminId: string, accountId: string, username: string, name: string, passwordRaw: string, roleId: string, branchId: string) {
   try {
+    if (!(await guardAdmin(accountId))) return UNAUTHORIZED
     await connectToDatabase()
 
     const existingUser = await admin.findOne({ username, _id: { $ne: adminId } })
     if (existingUser) return { success: false, message: "Username sudah digunakan!" }
 
-    const _role = await role.findById(roleId)
-    
+    const _role = await role.findOne({ _id: roleId, accountId })
+    if (!_role) return { success: false, message: "Role tidak ditemukan." }
+    if (branchId) {
+      const _branch = await branch.findOne({ _id: branchId, accountId })
+      if (!_branch) return { success: false, message: "Cabang tidak ditemukan." }
+    }
+
     const updateData: any = {
       username,
       name,
@@ -151,11 +154,12 @@ export async function editAdminAction(adminId: string, accountId: string, userna
     }
 
     if (passwordRaw) {
+      if (passwordRaw.length < 6) return { success: false, message: "Password minimal 6 karakter." }
       updateData.password = await bcrypt.hash(passwordRaw, 10)
     }
 
     const updatedAdmin = await admin.findOneAndUpdate(
-      { _id: adminId, accountId },
+      { _id: adminId, accountId, role: { $ne: "superadmin" } },
       updateData,
       { new: true }
     ).select('-password')
@@ -169,24 +173,3 @@ export async function editAdminAction(adminId: string, accountId: string, userna
     return { success: false, message: error.message }
   }
 }
-
-
-
-// export async function getBranchesAction(accountId: string) {
-//   try {
-//     await connectToDatabase()
-
-//     const branches = await branch.find({ accountId })
-
-//     return {
-//       success: true,
-//       data: JSON.parse(JSON.stringify(branches))
-//     }
-//   }
-//   catch (error: any) {
-//     return {
-//       success: false,
-//       message: error.message
-//     }
-//   }
-// }

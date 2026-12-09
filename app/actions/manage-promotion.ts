@@ -2,10 +2,15 @@
 
 import { connectToDatabase } from "@/lib/mongodb"
 import Promotion from "@/model/promotion"
-import { admin as Admin } from "@/model/admin"
+import { guardAdmin, guardBranch, UNAUTHORIZED } from "@/lib/action-guard"
 
 export async function getPromotionsAction(accountId: string, branchId: string) {
   try {
+    const scope = await guardBranch(accountId, branchId)
+    if (!scope) return { ...UNAUTHORIZED, data: [] }
+    accountId = scope.accountId
+    branchId = scope.branchId
+
     await connectToDatabase()
     const promotions = await Promotion.find({ accountId, branchId }).sort({ createdAt: -1 }).lean()
     return { success: true, data: JSON.parse(JSON.stringify(promotions)) }
@@ -29,11 +34,12 @@ export async function addPromotionAction(
   }
 ) {
   try {
+    const scope = await guardBranch(accountId, branchId)
+    if (!scope || !(await guardAdmin(accountId))) return UNAUTHORIZED
+    accountId = scope.accountId
+    branchId = scope.branchId
+
     await connectToDatabase()
-    const admin = await Admin.findOne({ accountId })
-    if (!admin) {
-      return { success: false, message: "Akses ditolak. Silakan login kembali." }
-    }
 
     const newPromotion = await Promotion.create({
       accountId,
@@ -49,11 +55,11 @@ export async function addPromotionAction(
 
 export async function togglePromotionAction(accountId: string, promotionId: string, isActive: boolean) {
   try {
+    const scope = await guardAdmin(accountId)
+    if (!scope) return UNAUTHORIZED
+    accountId = scope
+
     await connectToDatabase()
-    const admin = await Admin.findOne({ accountId })
-    if (!admin) {
-      return { success: false, message: "Akses ditolak." }
-    }
 
     const promotion = await Promotion.findOneAndUpdate(
       { _id: promotionId, accountId },
@@ -73,11 +79,11 @@ export async function togglePromotionAction(accountId: string, promotionId: stri
 
 export async function deletePromotionAction(accountId: string, promotionId: string) {
   try {
+    const scope = await guardAdmin(accountId)
+    if (!scope) return UNAUTHORIZED
+    accountId = scope
+
     await connectToDatabase()
-    const admin = await Admin.findOne({ accountId })
-    if (!admin) {
-      return { success: false, message: "Akses ditolak." }
-    }
 
     await Promotion.findOneAndDelete({ _id: promotionId, accountId })
     return { success: true }

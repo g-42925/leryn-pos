@@ -65,7 +65,7 @@ export function OrderDetailsModal({ order, onClose }: { order: any, onClose: () 
             </div>
             <div>
               <h2 className="text-xl font-black text-gray-800">Detail Pesanan</h2>
-              <p className="text-sm font-medium text-gray-500">#{order._id.slice(-6).toUpperCase()}</p>
+              <p className="text-sm font-medium text-gray-500">#{order.orderNumber ? order.orderNumber : order._id.slice(-6).toUpperCase()}</p>
             </div>
           </div>
           <button onClick={onClose} className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors">
@@ -101,7 +101,7 @@ export function OrderDetailsModal({ order, onClose }: { order: any, onClose: () 
                             </p>
                           )}
                           {item.notes && (
-                            <p className="text-xs text-amber-600 italic mt-0.5">"{item.notes}"</p>
+                            <p className="text-xs text-amber-600 italic mt-0.5">{`"${item.notes}"`}</p>
                           )}
                         </div>
                       </div>

@@ -1,21 +1,79 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Search, ShoppingBag, Receipt, LogOut, ArrowLeft, GitMerge, Scissors } from "lucide-react"
+import { Search, ShoppingBag, Receipt, LogOut, ArrowLeft, GitMerge, Scissors, LayoutDashboard } from "lucide-react"
 import { PaymentModal } from "@/app/staff-dashboard/orders/components/payment-modal"
 import { MergeOrderModal } from "./components/MergeOrderModal"
 import { UnmergeOrderModal } from "./components/UnmergeOrderModal"
+import { StartShiftModal } from "./components/StartShiftModal"
+import { CloseShiftModal } from "./components/CloseShiftModal"
+import { CashManagementModal } from "./components/CashManagementModal"
 import { useRouter } from "next/navigation"
 import useGlobalState from "@/store/global"
+import { offlineDB } from "@/lib/offline-db"
+import { saveRelayedOrderToLocal } from "@/lib/offline-sync"
 
-export function CashierClient({ activeOrders }: { activeOrders: any[] }) {
+interface CashierClientProps {
+  activeOrders: any[]
+  activeShift: any | null
+}
+
+export function CashierClient({ activeOrders, activeShift: initialShift }: CashierClientProps) {
+  const [offlineOrders, setOfflineOrders] = useState<any[]>([])
+
+  // SSE Listener: terima pesanan real-time dari waitress via local relay
+  useEffect(() => {
+    const eventSource = new EventSource("/api/offline-relay/listen")
+    eventSource.onmessage = async (event) => {
+      try {
+        const payload = JSON.parse(event.data)
+        if (payload.type === "new_order" && payload.order) {
+          await saveRelayedOrderToLocal(payload.order)
+        }
+      } catch (err) {
+        // ignore heartbeat / non-json
+      }
+    }
+    return () => {
+      eventSource.close()
+    }
+  }, [])
+
+  useEffect(() => {
+    const loadOfflineOrders = async () => {
+      try {
+        const offList = await offlineDB.orders.where("status").equals("active").filter(o => o.syncStatus !== "synced").toArray()
+        // Format agar cocok dengan format order di CashierClient
+        const mapped = offList.map(o => ({
+          ...o,
+          _id: o.serverOrderId || o.clientOrderId,
+          isOffline: true,
+          tableId: { name: o.tableName || "Take Away" }
+        }))
+        setOfflineOrders(mapped)
+      } catch (e) {
+        console.error("Gagal load order offline", e)
+      }
+    }
+    loadOfflineOrders()
+    const timer = setInterval(loadOfflineOrders, 4000)
+    return () => clearInterval(timer)
+  }, [])
   const router = useRouter()
   const staffLogout = useGlobalState((s) => s.staffLogout)
+  const [currentShift, setCurrentShift] = useState<any | null>(initialShift)
   const [search, setSearch] = useState("")
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null)
   const [showPaymentModal, setShowPaymentModal] = useState(false)
   const [showMergeModal, setShowMergeModal] = useState(false)
   const [showUnmergeModal, setShowUnmergeModal] = useState(false)
+  const [showCloseShiftModal, setShowCloseShiftModal] = useState(false)
+  const [showCashModal, setShowCashModal] = useState(false)
+
+  // Sync currentShift with updated activeShift data from server
+  useEffect(() => {
+    setCurrentShift(initialShift)
+  }, [initialShift])
 
   // Polling for new/updated orders
   useEffect(() => {
@@ -25,10 +83,16 @@ export function CashierClient({ activeOrders }: { activeOrders: any[] }) {
     return () => clearInterval(interval)
   }, [router])
 
-  // Sync selectedOrder with updated activeOrders data
+  // Gabungkan pesanan server dan pesanan offline
+  const combinedOrders = [
+    ...activeOrders,
+    ...offlineOrders.filter(off => !activeOrders.some(on => on._id === off.serverOrderId || on._id === off.clientOrderId))
+  ]
+
+  // Sync selectedOrder dengan combinedOrders
   useEffect(() => {
     if (selectedOrder) {
-      const updatedOrder = activeOrders.find(o => o._id === selectedOrder._id)
+      const updatedOrder = combinedOrders.find(o => o._id === selectedOrder._id || (o.clientOrderId && o.clientOrderId === selectedOrder.clientOrderId))
       if (updatedOrder) {
         setSelectedOrder(updatedOrder)
       } else {
@@ -37,9 +101,9 @@ export function CashierClient({ activeOrders }: { activeOrders: any[] }) {
         setShowPaymentModal(false)
       }
     }
-  }, [activeOrders])
+  }, [combinedOrders])
 
-  const filteredOrders = activeOrders.filter((o) => {
+  const filteredOrders = combinedOrders.filter((o) => {
     if (!search) return true
     const searchLower = search.toLowerCase()
     const isTableMatch = o.tableName?.toLowerCase().includes(searchLower)
@@ -70,37 +134,52 @@ export function CashierClient({ activeOrders }: { activeOrders: any[] }) {
 
   return (
     <>
+      {/* Blokir akses kasir jika shift belum dibuka */}
+      {!currentShift && (
+        <StartShiftModal onShiftOpened={(shift) => setCurrentShift(shift)} />
+      )}
       <header className="flex items-center justify-between px-6 py-4 bg-white border-b shadow-sm sticky top-0 z-10 shrink-0">
         <div className="flex items-center gap-4">
           <a href="/staff-login" title="Ganti Mode Kerja" className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-500 transition-colors">
             <ArrowLeft size={20} />
           </a>
-          <div>
-            <h1 className="text-xl font-bold text-slate-800">Kasir Utama</h1>
-            <p className="text-xs font-medium text-slate-500">Pilih pesanan untuk dibayar</p>
-          </div>
         </div>
-        
+
         <div className="flex flex-1 max-w-md mx-6">
           <div className="relative w-full">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
               <Search size={18} className="text-slate-400" />
             </div>
-            <input 
-              type="text" 
-              placeholder="Cari pesanan (No Meja / ID)..." 
+            <input
+              type="text"
+              placeholder="Cari pesanan (No Meja / ID)..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full pl-10 pr-4 py-2.5 bg-slate-100 border-none rounded-xl text-sm focus:ring-2 focus:ring-blue-500 transition-all outline-none"
             />
           </div>
         </div>
-        
+
         <div className="flex items-center gap-3">
-          <div className="px-4 py-2 bg-blue-50 text-blue-700 rounded-xl font-bold text-sm flex items-center gap-2">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg> 
-            Mode Kasir
-          </div>
+          {currentShift && (
+            <>
+              <button
+                onClick={() => setShowCashModal(true)}
+                className="px-4 py-2 bg-indigo-50 text-indigo-700 rounded-xl font-bold text-sm flex items-center gap-2 hover:bg-indigo-100 border border-indigo-200 transition-colors"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="20" height="12" x="2" y="6" rx="2" /><circle cx="12" cy="12" r="2" /><path d="M6 12h.01M18 12h.01" /></svg>
+                Manajemen Kas
+              </button>
+              <button
+                id="btn-close-shift"
+                onClick={() => setShowCloseShiftModal(true)}
+                className="px-4 py-2 bg-amber-50 text-amber-700 rounded-xl font-bold text-sm flex items-center gap-2 hover:bg-amber-100 border border-amber-200 transition-colors"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
+                Tutup Shift
+              </button>
+            </>
+          )}
           <button onClick={handleLogout} className="px-4 py-2 bg-red-50 text-red-600 rounded-xl font-bold text-sm flex items-center gap-2 hover:bg-red-100 transition-colors">
             <LogOut size={16} /> Keluar
           </button>
@@ -125,12 +204,11 @@ export function CashierClient({ activeOrders }: { activeOrders: any[] }) {
               {filteredOrders.map((order: any) => {
                 const isSelected = selectedOrder?._id === order._id
                 return (
-                  <div 
-                    key={order._id} 
+                  <div
+                    key={order._id}
                     onClick={() => setSelectedOrder(order)}
-                    className={`bg-white rounded-2xl p-5 border transition-all cursor-pointer group flex flex-col justify-between ${
-                      isSelected ? "border-blue-500 shadow-md ring-2 ring-blue-500/20" : "shadow-sm hover:shadow-md hover:border-blue-300"
-                    }`}
+                    className={`bg-white rounded-2xl p-5 border transition-all cursor-pointer group flex flex-col justify-between ${isSelected ? "border-blue-500 shadow-md ring-2 ring-blue-500/20" : "shadow-sm hover:shadow-md hover:border-blue-300"
+                      }`}
                   >
                     <div>
                       <div className="flex justify-between items-start mb-3">
@@ -138,13 +216,13 @@ export function CashierClient({ activeOrders }: { activeOrders: any[] }) {
                           <h3 className={`font-bold text-lg transition-colors ${isSelected ? "text-blue-700" : "text-slate-800 group-hover:text-blue-600"}`}>
                             {order.tableId ? order.tableName : (order.orderType === "take-away" ? "Bungkus/Takeaway" : "Tanpa Meja")}
                           </h3>
-                          <p className="text-xs text-slate-500 mt-0.5 font-mono">#{order._id.slice(-6).toUpperCase()}</p>
+                          <p className="text-xs text-slate-500 mt-0.5 font-mono">#{order.orderNumber ? order.orderNumber : order._id.slice(-6).toUpperCase()}</p>
                         </div>
                         <span className={`px-2.5 py-1 rounded-lg text-xs font-bold ${order.status === "partially_paid" ? "bg-blue-100 text-blue-700" : "bg-amber-100 text-amber-700"}`}>
                           {order.status === "partially_paid" ? "Bayar Sebagian" : "Belum Dibayar"}
                         </span>
                       </div>
-                      
+
                       <div className="flex items-center gap-2 text-sm text-slate-600 mb-4">
                         <ShoppingBag size={14} /> {order.items?.length || 0} Item Menu ({order.pax} Pax)
                       </div>
@@ -178,7 +256,7 @@ export function CashierClient({ activeOrders }: { activeOrders: any[] }) {
                   <h2 className="text-xl font-bold text-slate-800">
                     {selectedOrder.tableId ? selectedOrder.tableName : (selectedOrder.orderType === "take-away" ? "Takeaway" : "Order")}
                   </h2>
-                  <span className="text-sm font-mono text-slate-500">#{selectedOrder._id.slice(-6).toUpperCase()}</span>
+                  <span className="text-sm font-mono text-slate-500">#{selectedOrder.orderNumber ? selectedOrder.orderNumber : selectedOrder._id.slice(-6).toUpperCase()}</span>
                 </div>
                 <p className="text-sm text-slate-500 flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
@@ -236,7 +314,7 @@ export function CashierClient({ activeOrders }: { activeOrders: any[] }) {
                   </div>
                 </div>
 
-                <button 
+                <button
                   onClick={() => setShowPaymentModal(true)}
                   className="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold shadow-lg shadow-blue-600/20 transition-all flex items-center justify-center gap-2"
                 >
@@ -296,6 +374,26 @@ export function CashierClient({ activeOrders }: { activeOrders: any[] }) {
           onSuccess={(updatedOrder) => {
             setSelectedOrder(updatedOrder)
           }}
+        />
+      )}
+
+      {showCloseShiftModal && currentShift && (
+        <CloseShiftModal
+          shift={currentShift}
+          onClose={() => setShowCloseShiftModal(false)}
+          onShiftClosed={() => {
+            setCurrentShift(null)
+            setShowCloseShiftModal(false)
+            setSelectedOrder(null)
+            setShowPaymentModal(false)
+          }}
+        />
+      )}
+
+      {showCashModal && currentShift && (
+        <CashManagementModal
+          shiftId={currentShift._id}
+          onClose={() => setShowCashModal(false)}
         />
       )}
     </>

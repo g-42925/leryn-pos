@@ -2,13 +2,15 @@
 
 import { connectToDatabase } from "@/lib/mongodb"
 import { permission } from "@/model/permission"
+import { guardAdmin, UNAUTHORIZED } from "@/lib/action-guard"
 
 export async function getPermissionsAction(accountId: string) {
   try {
+    if (!(await guardAdmin(accountId))) return { ...UNAUTHORIZED, data: [] }
     await connectToDatabase()
 
     // Fetch all permissions for this account
-    const docs = await permission.find().sort({ createdAt: -1 })
+    const docs = await permission.find({ accountId }).sort({ createdAt: -1 })
 
     return { success: true, data: JSON.parse(JSON.stringify(docs)) }
   } catch (error) {
@@ -19,6 +21,8 @@ export async function getPermissionsAction(accountId: string) {
 
 export async function addPermissionAction(accountId: string, name: string, description: string) {
   try {
+    if (!(await guardAdmin(accountId))) return UNAUTHORIZED
+    if (!name?.trim()) return { success: false as const, message: "Nama permission wajib diisi." }
     await connectToDatabase()
 
     // Check if permission name already exists for this account
@@ -29,7 +33,7 @@ export async function addPermissionAction(accountId: string, name: string, descr
 
     const newDoc = await permission.create({
       accountId,
-      name,
+      name: name.trim(),
       description
     })
 
@@ -42,6 +46,7 @@ export async function addPermissionAction(accountId: string, name: string, descr
 
 export async function deletePermissionAction(permissionId: string, accountId: string) {
   try {
+    if (!(await guardAdmin(accountId))) return UNAUTHORIZED
     await connectToDatabase()
     const result = await permission.findOneAndDelete({ _id: permissionId, accountId })
     if (!result) return { success: false, message: "Permission tidak ditemukan" }

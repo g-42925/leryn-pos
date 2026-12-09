@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation"
 import {
   X, CreditCard, CheckCircle2, Circle, Loader2, BadgeCheck,
   AlertCircle, Banknote, QrCode, Smartphone,
-  ChevronRight, ArrowLeft, Wallet, Plus, Minus, Armchair, ShoppingBasket
+  ChevronRight, ArrowLeft, Wallet, Plus, Minus, Armchair, ShoppingBasket, Printer
 } from "lucide-react"
 import { processCashPaymentAction, recordNonCashPaymentToShiftAction, updateOrderCheckoutAction } from "@/app/actions/process-payment"
+import { recordOfflinePayment } from "@/lib/offline-sync" 
 import { getPromotionsAction } from "@/app/actions/manage-promotion"
 import { getTaxesAction } from "@/app/actions/manage-tax"
 
@@ -35,7 +36,7 @@ declare global { interface Window { snap: any } }
 export function PaymentModal({ order, onClose }: PaymentModalProps) {
   const router = useRouter()
 
-  const isReviewable = order.status === "active"
+  const isReviewable = order.status === "active" && navigator.onLine && !order.isOffline && !String(order._id).startsWith("offline-")
   const [step, setStep] = useState<Step>(isReviewable ? "review_order" : "select_scope")
   const [splitMode, setSplitMode] = useState<SplitMode>(null)
   const [selectedSeats, setSelectedSeats] = useState<number[]>([])
@@ -53,6 +54,10 @@ export function PaymentModal({ order, onClose }: PaymentModalProps) {
   // Cash flow
   const [cashTendered, setCashTendered] = useState<number | "">("")
   const [cashSuccess, setCashSuccess] = useState<{ change: number; isCompleted: boolean } | null>(null)
+
+  // Non-cash manual (transfer/debit) — butuh nomor referensi untuk jejak audit
+  const [manualMethod, setManualMethod] = useState("transfer")
+  const [manualRef, setManualRef] = useState("")
 
   // Split item selection state
   const [selectedItemsState, setSelectedItemsState] = useState<
@@ -143,14 +148,21 @@ export function PaymentModal({ order, onClose }: PaymentModalProps) {
     }
   }, [step])
 
-  // ── Load Midtrans Snap ─────────────────────────────────────────────────
+  // ── Load Midtrans Snap (hanya jika online dan internet tersedia) ────────
   useEffect(() => {
     if (window.snap) { setSnapReady(true); return }
+    if (!navigator.onLine) {
+      // Sedang offline, tidak perlu load snap dan jangan set error merah
+      return
+    }
     const s = document.createElement("script")
     s.src = "https://app.sandbox.midtrans.com/snap/snap.js"
     s.dataset.clientKey = process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY || ""
     s.onload = () => setSnapReady(true)
-    s.onerror = () => setError("Gagal memuat Midtrans Snap.")
+    s.onerror = () => {
+      // Jangan timbulkan pesan error yang memblokir kasir tunai
+      console.warn("Midtrans Snap tidak dapat dimuat (mode offline atau jaringan dibatasi).")
+    }
     document.body.appendChild(s)
   }, [])
 
@@ -224,10 +236,58 @@ export function PaymentModal({ order, onClose }: PaymentModalProps) {
   const handleCashPayment = async () => {
     if (cashTendered === "" || Number(cashTendered) <= 0) { setError("Jumlah pembayaran tidak valid."); return }
     setIsLoading(true); setError(null)
-    const res = await processCashPaymentAction(activeOrder._id, buildTarget() as any, Number(cashTendered))
-    setIsLoading(false)
-    if (res.success) setCashSuccess({ change: res.cashChange ?? 0, isCompleted: res.isCompleted ?? false })
-    else setError(res.message || "Pembayaran gagal.")
+
+    // Jika sedang offline atau order adalah order lokal
+    if (!navigator.onLine || activeOrder.isOffline || (activeOrder._id && String(activeOrder._id).startsWith("offline-"))) {
+      try {
+        const tendered = Number(cashTendered)
+        const due = currentBillAmount || activeOrder.totalAmount || 0
+        const change = Math.max(0, tendered - due)
+        
+        await recordOfflinePayment({
+          clientPaymentId: "pay-" + Date.now() + "-" + Math.random().toString(36).substring(2, 6),
+          clientOrderId: activeOrder.clientOrderId || activeOrder._id,
+          serverOrderId: activeOrder.serverOrderId || (activeOrder.isOffline ? undefined : activeOrder._id),
+          method: "cash",
+          target: buildTarget() as any,
+          amountPaid: tendered,
+          change: change,
+        })
+
+        setIsLoading(false)
+        setCashSuccess({ change, isCompleted: true })
+        return
+      } catch (err: any) {
+        setIsLoading(false)
+        setError("Gagal menyimpan pembayaran offline: " + err.message)
+        return
+      }
+    }
+
+    try {
+      const res = await processCashPaymentAction(activeOrder._id, buildTarget() as any, Number(cashTendered))
+      setIsLoading(false)
+      if (res.success) {
+        const data = "data" in res ? res.data : undefined
+        setCashSuccess({ change: data?.change ?? 0, isCompleted: data?.isCompleted ?? false })
+      } else setError(res.message || "Pembayaran gagal.")
+    } catch (err: any) {
+      // Fallback jika koneksi putus tiba-tiba
+      const tendered = Number(cashTendered)
+      const due = currentBillAmount || activeOrder.totalAmount || 0
+      const change = Math.max(0, tendered - due)
+      await recordOfflinePayment({
+        clientPaymentId: "pay-" + Date.now() + "-" + Math.random().toString(36).substring(2, 6),
+        clientOrderId: activeOrder.clientOrderId || activeOrder._id,
+        serverOrderId: activeOrder._id,
+        method: "cash",
+        target: buildTarget() as any,
+        amountPaid: tendered,
+        change: change,
+      })
+      setIsLoading(false)
+      setCashSuccess({ change, isCompleted: true })
+    }
   }
 
   // ── Non-cash (Midtrans) ─────────────────────────────────────────────
@@ -246,7 +306,19 @@ export function PaymentModal({ order, onClose }: PaymentModalProps) {
 
       window.snap.pay(data.token, {
         onSuccess: async () => {
-          await recordNonCashPaymentToShiftAction(activeOrder._id, currentBillAmount, "qris", buildTarget() as any)
+          // referenceId = order_id Midtrans supaya webhook tidak mencatat pembayaran yang sama dua kali
+          const res = await recordNonCashPaymentToShiftAction(
+            activeOrder._id,
+            currentBillAmount,
+            "qris",
+            buildTarget() as any,
+            `midtrans:${data.midtransOrderId}`
+          )
+          if (!res.success) {
+            setError(res.message || "Pembayaran diterima, tetapi gagal dicatat ke shift.")
+            setIsLoading(false)
+            return
+          }
           onClose(); setTimeout(() => router.refresh(), 300)
         },
         onPending: () => { onClose(); setTimeout(() => router.refresh(), 500) },
@@ -259,11 +331,48 @@ export function PaymentModal({ order, onClose }: PaymentModalProps) {
   }, [snapReady, activeOrder._id, currentBillAmount, buildTarget, onClose, router])
 
   const forceCompleteMidtrans = async () => {
-    setIsLoading(true)
+    setIsLoading(true); setError(null)
     try {
-      await recordNonCashPaymentToShiftAction(activeOrder._id, currentBillAmount, "qris", buildTarget() as any)
+      const res = await recordNonCashPaymentToShiftAction(
+        activeOrder._id,
+        currentBillAmount,
+        "qris",
+        buildTarget() as any,
+        `dev-force:${activeOrder._id}`
+      )
+      if (!res.success) {
+        setError(res.message || "Force complete gagal.")
+        setIsLoading(false)
+        return
+      }
       onClose(); setTimeout(() => router.refresh(), 300)
-    } catch { setError("Force complete failed"); setIsLoading(false) }
+    } catch (err: any) {
+      setError(err?.message || "Force complete gagal")
+      setIsLoading(false)
+    }
+  }
+
+  const recordManualNonCash = async () => {
+    if (!manualRef.trim()) { setError("Nomor referensi wajib diisi."); return }
+    setIsLoading(true); setError(null)
+    try {
+      const res = await recordNonCashPaymentToShiftAction(
+        activeOrder._id,
+        currentBillAmount,
+        manualMethod,
+        buildTarget() as any,
+        manualRef.trim()
+      )
+      if (!res.success) {
+        setError(res.message || "Gagal mencatat pembayaran.")
+        setIsLoading(false)
+        return
+      }
+      onClose(); setTimeout(() => router.refresh(), 300)
+    } catch (err: any) {
+      setError(err?.message || "Gagal mencatat pembayaran.")
+      setIsLoading(false)
+    }
   }
 
   // ── Cash success ───────────────────────────────────────────────────
@@ -304,7 +413,13 @@ export function PaymentModal({ order, onClose }: PaymentModalProps) {
               </div>
             )}
             <button
-              onClick={() => { onClose(); router.refresh() }}
+              onClick={() => window.open(`/staff-dashboard/print/receipt/${activeOrder._id}`, "_blank", "width=380,height=650")}
+              className="w-full py-3 border-2 border-slate-200 text-slate-700 font-bold rounded-2xl hover:bg-slate-50 transition-colors flex items-center justify-center gap-2"
+            >
+              <Printer size={18} /> Cetak Struk Pelanggan
+            </button>
+            <button
+              onClick={() => { onClose(); if (navigator.onLine) { router.refresh(); } }}
               className="w-full py-4 bg-gradient-to-r from-teal-500 to-emerald-500 text-white font-bold rounded-2xl shadow-lg"
             >Tutup</button>
           </div>
@@ -339,7 +454,7 @@ export function PaymentModal({ order, onClose }: PaymentModalProps) {
           </div>
           <p className="text-teal-100 text-sm pl-1">
             Meja <span className="font-bold text-white">{activeOrder.tableName || "Take Away"}</span>
-            {" · "}<span className="font-mono">#{activeOrder._id.slice(-6).toUpperCase()}</span>
+            {" · "}<span className="font-mono">#{activeOrder.orderNumber ? activeOrder.orderNumber : activeOrder._id.slice(-6).toUpperCase()}</span>
           </p>
           <div className="mt-3 bg-white/15 rounded-2xl p-3 flex items-center justify-between">
             <div>
@@ -421,11 +536,21 @@ export function PaymentModal({ order, onClose }: PaymentModalProps) {
               )}
               <button
                 onClick={async () => {
+                  if (!navigator.onLine || activeOrder.isOffline || String(activeOrder._id).startsWith("offline-")) {
+                    // Mode offline: langsung lanjut ke pemilihan tagihan tanpa server action
+                    setStep("select_scope")
+                    return
+                  }
                   setIsLoading(true); setError(null)
-                  const res = await updateOrderCheckoutAction(activeOrder._id, itemDiscounts, selectedPromoId)
-                  setIsLoading(false)
-                  if (res.success) { setActiveOrder(res.data); setStep("select_scope") }
-                  else setError("Gagal memperbarui tagihan: " + res.message)
+                  try {
+                    const res = await updateOrderCheckoutAction(activeOrder._id, itemDiscounts, selectedPromoId)
+                    setIsLoading(false)
+                    if (res.success) { setActiveOrder(res.data); setStep("select_scope") }
+                    else setError("Gagal memperbarui tagihan: " + res.message)
+                  } catch (e: any) {
+                    setIsLoading(false)
+                    setStep("select_scope")
+                  }
                 }}
                 disabled={isLoading || isFetchingData}
                 className="w-full py-3.5 bg-gradient-to-r from-teal-500 to-emerald-500 text-white font-bold rounded-2xl shadow-lg flex items-center justify-center gap-2"
@@ -632,23 +757,76 @@ export function PaymentModal({ order, onClose }: PaymentModalProps) {
                 <ChevronRight size={20} className="text-emerald-400" />
               </button>
 
+              {/* Midtrans Online Payment */}
               <button
                 onClick={processMidtrans}
-                disabled={!snapReady || isLoading}
-                className="w-full group flex items-center gap-4 p-4 rounded-2xl border-2 border-transparent bg-violet-50 hover:border-violet-400 transition-all disabled:opacity-60"
+                disabled={!snapReady || isLoading || !navigator.onLine}
+                className="w-full group flex items-center gap-4 p-4 rounded-2xl border-2 border-transparent bg-violet-50 hover:border-violet-400 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-white flex items-center justify-center group-hover:scale-110 transition-transform shadow-lg shadow-violet-500/30">
                   {isLoading ? <Loader2 size={20} className="animate-spin" /> : <QrCode size={22} />}
                 </div>
                 <div className="text-left flex-1">
-                  <p className="font-bold text-slate-900">QRIS / Transfer / Kartu</p>
-                  <p className="text-slate-500 text-sm">{!snapReady ? "Memuat..." : isLoading ? "Membuka Midtrans..." : "Dibayar via Midtrans"}</p>
+                  <div className="flex items-center gap-2">
+                    <p className="font-bold text-slate-900">QRIS / Transfer / Kartu</p>
+                    {(!snapReady || !navigator.onLine) && (
+                      <span className="text-[10px] font-semibold bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full">
+                        Hanya Online
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-slate-500 text-sm">
+                    {!navigator.onLine
+                      ? "Tidak tersedia saat offline (gunakan Tunai)"
+                      : !snapReady
+                      ? "Menghubungkan Midtrans..."
+                      : isLoading
+                      ? "Membuka Midtrans..."
+                      : "Dibayar via Midtrans"}
+                  </p>
                 </div>
                 <div className="flex items-center gap-1">
                   <Smartphone size={14} className="text-violet-400" />
                   <ChevronRight size={20} className="text-violet-400" />
                 </div>
               </button>
+
+              {/* Non-cash manual: transfer / kartu debit-kredit di EDC */}
+              <details className="rounded-2xl border border-slate-200 bg-slate-50 open:bg-white">
+                <summary className="cursor-pointer list-none px-4 py-3 text-sm font-bold text-slate-700 flex items-center gap-2">
+                  <CreditCard size={16} className="text-slate-400" />
+                  Catat Transfer / Kartu Manual
+                  <ChevronRight size={16} className="ml-auto text-slate-400" />
+                </summary>
+                <div className="px-4 pb-4 space-y-2">
+                  <select
+                    value={manualMethod}
+                    onChange={(e) => setManualMethod(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700"
+                  >
+                    <option value="transfer">Transfer Bank</option>
+                    <option value="debit">Kartu Debit (EDC)</option>
+                    <option value="credit">Kartu Kredit (EDC)</option>
+                    <option value="ewallet">E-Wallet</option>
+                  </select>
+                  <input
+                    value={manualRef}
+                    onChange={(e) => setManualRef(e.target.value)}
+                    placeholder="No. referensi / approval code"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700"
+                  />
+                  <button
+                    onClick={recordManualNonCash}
+                    disabled={isLoading || !manualRef.trim()}
+                    className="w-full py-3 rounded-xl bg-slate-900 text-white text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-800 transition-colors"
+                  >
+                    {isLoading ? "Menyimpan..." : `Tandai Lunas ${fmt(currentBillAmount)}`}
+                  </button>
+                  <p className="text-[11px] text-slate-500">
+                    Nomor referensi wajib diisi dan dipakai untuk mencegah pencatatan ganda.
+                  </p>
+                </div>
+              </details>
 
               {process.env.NODE_ENV === "development" && (
                 <button onClick={forceCompleteMidtrans} disabled={isLoading}

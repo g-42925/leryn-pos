@@ -103,6 +103,14 @@ const ShiftSchema = new Schema(
       type: Date,
       default: null,
     },
+    shiftSummary: {
+      type: Object,
+      default: null, // Will be populated when shift is closed
+    },
+    orderCounter: {
+      type: Number,
+      default: 0,
+    },
   },
   {
     timestamps: true,

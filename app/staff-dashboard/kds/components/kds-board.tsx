@@ -63,7 +63,7 @@ export function KdsBoard({ orders, onUpdateItem, readOnly = false }: { orders: a
             <div className={`p-4 border-b flex justify-between items-center text-white ${isLate ? "bg-red-500" : isWarning ? "bg-amber-500" : "bg-teal-700"}`}>
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="font-black text-xl">#{order._id.slice(-4).toUpperCase()}</h3>
+                  <h3 className="font-black text-xl">#{order.orderNumber ? order.orderNumber : order._id.slice(-6).toUpperCase()}</h3>
                   {!readOnly && (
                     <button
                       onClick={() => window.open(`/staff-dashboard/print/kitchen/${order._id}`, '_blank', 'width=400,height=600')}
@@ -125,7 +125,7 @@ export function KdsBoard({ orders, onUpdateItem, readOnly = false }: { orders: a
                       {/* Catatan per item */}
                       {item.notes && (
                         <div className="ml-10 mt-1 text-xs text-rose-500 font-medium italic">
-                          "{item.notes}"
+                          {`"${item.notes}"`}
                         </div>
                       )}
                     </div>

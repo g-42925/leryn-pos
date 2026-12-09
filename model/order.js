@@ -205,6 +205,19 @@ const OrderSchema = new Schema(
       required: true,
       trim: true,
     },
+    shiftId: {
+      type: String,
+      default: "",
+    },
+    clientOrderId: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    orderNumber: {
+      type: String,
+      default: "",
+    },
     pax: {
       type: Number,
       default: 1,
@@ -293,6 +306,13 @@ const OrderSchema = new Schema(
       type: Number,
       default: 0,
     },
+    pendingNonCash: {
+      referenceId: { type: String, default: "" },
+      staffId: { type: String, default: "" },
+      shiftId: { type: String, default: "" },
+      amount: { type: Number, default: 0 },
+      createdAt: { type: Date, default: null },
+    },
     notes: {
       type: String,
       default: "",
@@ -302,6 +322,7 @@ const OrderSchema = new Schema(
 );
 
 OrderSchema.index({ accountId: 1, branchId: 1, status: 1 });
+OrderSchema.index({ clientOrderId: 1 }, { sparse: true, unique: false });
 OrderSchema.index({ accountId: 1, branchId: 1, tableId: 1, status: 1 });
 
 export default models.Order || model("Order", OrderSchema);

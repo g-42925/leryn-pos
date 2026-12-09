@@ -3,9 +3,14 @@
 import { connectToDatabase } from "@/lib/mongodb"
 import AdditionalMenu from "@/model/additional-menu"
 import Menu from "@/model/menu"
+import { guardAdmin, guardBranch, guardRead, UNAUTHORIZED } from "@/lib/action-guard"
 
 export async function getAdditionalMenusAction(accountId: string) {
   try {
+    const scope = await guardRead(accountId)
+    if (!scope) return { ...UNAUTHORIZED, data: [] }
+    accountId = scope
+
     await connectToDatabase()
     const additionalMenus = await AdditionalMenu.find({ accountId })
       .populate('branchId', 'name')
@@ -24,6 +29,11 @@ export async function getAdditionalMenusAction(accountId: string) {
 
 export async function getBranchMenusAction(branchId: string, accountId: string) {
   try {
+    const scope = await guardBranch(accountId, branchId)
+    if (!scope) return { ...UNAUTHORIZED, data: [] }
+    accountId = scope.accountId
+    branchId = scope.branchId
+
     await connectToDatabase()
     const menus = await Menu.find({ branchId, accountId }).sort({ name: 1 }).lean()
     
@@ -40,6 +50,14 @@ export async function addAdditionalMenuAction(accountId: string, branchId: strin
     if (price < 0) {
       return { success: false, message: "Harga tidak boleh negatif" }
     }
+
+    const scope = await guardBranch(accountId, branchId)
+    if (!scope || !(await guardAdmin(accountId))) return UNAUTHORIZED
+    accountId = scope.accountId
+    branchId = scope.branchId
+
+    const menuDoc = await Menu.findOne({ _id: menuId, accountId, branchId })
+    if (!menuDoc) return { success: false, message: "Menu tidak ditemukan di cabang ini" }
 
     const newAdditionalMenu = await AdditionalMenu.create({
       accountId,
@@ -63,16 +81,20 @@ export async function addAdditionalMenuAction(accountId: string, branchId: strin
   }
 }
 
-export async function editAdditionalMenuAction(additionalMenuId: string, name: string, price: number) {
+export async function editAdditionalMenuAction(additionalMenuId: string, accountId: string, name: string, price: number) {
   try {
+    const scope = await guardAdmin(accountId)
+    if (!scope) return UNAUTHORIZED
+    accountId = scope
+
     await connectToDatabase()
 
     if (price < 0) {
       return { success: false, message: "Harga tidak boleh negatif" }
     }
 
-    const updatedAdditionalMenu = await AdditionalMenu.findByIdAndUpdate(
-      additionalMenuId,
+    const updatedAdditionalMenu = await AdditionalMenu.findOneAndUpdate(
+      { _id: additionalMenuId, accountId },
       { name, price },
       { new: true }
     )

@@ -1,7 +1,5 @@
 "use client"
 
-import useGlobalStore from "@/store/global"
-
 import { useEffect, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { staffLoginAction, getStaffListAction, getBranchesForAccountAction, StaffLoginResponse, setModuleCookieAction } from "@/app/actions/staff-login"
@@ -12,9 +10,8 @@ interface BranchEntry { _id: string; name: string }
 
 type Step = "branch" | "staff" | "pin" | "module"
 
-function StaffLoginForm() {
+function StaffLoginForm({ accountId }: { accountId: string }) {
   const router = useRouter()
-  const accountId = useGlobalStore((s) => s.accountId)
 
   const [step, setStep] = useState<Step>("branch")
   const [branchList, setBranchList] = useState<BranchEntry[]>([])
@@ -30,13 +27,6 @@ function StaffLoginForm() {
 
   useEffect(() => {
     setMounted(true)
-    // Jika sudah ada sesi staff aktif, langsung ke step pilih modul
-    const hasCookie = document.cookie.includes("staff_session_token")
-    if (hasCookie) {
-      // Ambil nama dari cookie jika ada, atau tampilkan sebagai "Staff"
-      setStep("module")
-      setIsLoadingBranches(false)
-    }
   }, [])
 
   // Fetch branches automatically upon load (hanya jika belum di step module)
@@ -109,7 +99,7 @@ function StaffLoginForm() {
       )
       if (result.success && result.result) {
         setStaffName(result.result.name)
-        setStep("module") // Lanjut ke step pemilihan modul
+        router.push("/staff-dashboard") // Langsung ke dashboard, module ditentukan di backend
       } else {
         setError(result.message)
         setPin("")
@@ -352,75 +342,7 @@ function StaffLoginForm() {
             </>
           )}
 
-          {/* ── STEP: MODULE ── */}
-          {step === "module" && (
-            <div className="space-y-3">
-              <p className="text-teal-200/80 text-xs text-center mb-4">Pilih tampilan yang sesuai dengan tugas Anda hari ini.</p>
 
-              {/* Staff Dashboard (kasir, waitress, manager) */}
-              <button
-                type="button"
-                onClick={() => handleModuleSelect("staff")}
-                disabled={isPending}
-                className="w-full flex items-center gap-4 p-5 rounded-2xl bg-white/10 hover:bg-teal-500/30 ring-1 ring-white/15 hover:ring-teal-400/50 transition-all text-left group active:scale-[0.98] disabled:opacity-50"
-              >
-                <div className="w-14 h-14 rounded-2xl bg-teal-400/20 flex items-center justify-center shrink-0 group-hover:bg-teal-400/30 transition-colors">
-                  <Package size={26} className="text-teal-300" />
-                </div>
-                <div>
-                  <div className="font-bold text-white text-base">Staff Dashboard</div>
-                  <div className="text-teal-300 text-xs mt-1">Menerima orderan, manajemen meja & shift</div>
-                </div>
-              </button>
-
-              {/* Kasir Khusus */}
-              <button
-                type="button"
-                onClick={() => handleModuleSelect("cashier")}
-                disabled={isPending}
-                className="w-full flex items-center gap-4 p-5 rounded-2xl bg-white/10 hover:bg-blue-500/30 ring-1 ring-white/15 hover:ring-blue-400/50 transition-all text-left group active:scale-[0.98] disabled:opacity-50"
-              >
-                <div className="w-14 h-14 rounded-2xl bg-blue-400/20 flex items-center justify-center shrink-0 group-hover:bg-blue-400/30 transition-colors">
-                  <Wallet size={26} className="text-blue-300" />
-                </div>
-                <div>
-                  <div className="font-bold text-white text-base">Kasir (Pembayaran)</div>
-                  <div className="text-teal-300 text-xs mt-1">Layar khusus pembayaran, struk, dan transaksi</div>
-                </div>
-              </button>
-
-              {/* Dapur KDS interaktif */}
-              <button
-                type="button"
-                onClick={() => handleModuleSelect("kitchen")}
-                disabled={isPending}
-                className="w-full flex items-center gap-4 p-5 rounded-2xl bg-white/10 hover:bg-amber-500/30 ring-1 ring-white/15 hover:ring-amber-400/50 transition-all text-left group active:scale-[0.98] disabled:opacity-50"
-              >
-                <div className="w-14 h-14 rounded-2xl bg-amber-400/20 flex items-center justify-center shrink-0 group-hover:bg-amber-400/30 transition-colors">
-                  <CookingPot size={26} className="text-amber-300" />
-                </div>
-                <div>
-                  <div className="font-bold text-white text-base">Dapur (KDS)</div>
-                  <div className="text-teal-300 text-xs mt-1">Tampilan khusus koki — tandai pesanan yang dimasak</div>
-                </div>
-              </button>
-
-              {isPending && (
-                <p className="text-center text-teal-300 text-sm animate-pulse pt-2">Membuka aplikasi...</p>
-              )}
-
-              {/* Opsi ganti staff */}
-              <div className="pt-2 border-t border-white/10 mt-2">
-                <button
-                  type="button"
-                  onClick={() => { setStep("branch"); setStaffName(""); setPin(""); setError("") }}
-                  className="w-full text-center text-teal-300 hover:text-white text-xs font-medium transition-colors py-2"
-                >
-                  Login sebagai staff lain →
-                </button>
-              </div>
-            </div>
-          )}
 
           {/* Error */}
           {error && (

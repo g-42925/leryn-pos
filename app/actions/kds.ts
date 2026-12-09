@@ -2,26 +2,64 @@
 
 import { connectToDatabase } from "@/lib/mongodb"
 import Order from "@/model/order"
-import { cookies } from "next/headers"
+import Shift from "@/model/shift"
+import Staff from "@/model/staff"
+import { getStaffSession as getVerifiedStaffSession } from "@/lib/auth"
 
 /**
  * Helper: Ambil session token staff
  */
 async function getStaffSession() {
-  const cookieStore = await cookies()
-  const token = cookieStore.get("staff_session_token")?.value
-  if (!token) return null
-  const [staffId, branchId, accountId] = token.split("|")
-  if (!staffId || !branchId || !accountId) return null
-  return { staffId, branchId, accountId }
+  const session = await getVerifiedStaffSession()
+  if (!session || !session.branchId) return null
+  return { staffId: session.sub, branchId: session.branchId, accountId: session.accountId }
+}
+
+/**
+ * Ambil semua shift yang sedang OPEN di branch ini.
+ * Digunakan KDS untuk menampilkan pilihan shift kasir.
+ */
+export async function getOpenShiftsAction() {
+  try {
+    const session = await getStaffSession()
+    if (!session) return { success: false, message: "Sesi tidak valid.", data: [] }
+
+    await connectToDatabase()
+    const { branchId, accountId } = session
+
+    const shifts = await Shift.find({ accountId, branchId, status: "open" })
+      .sort({ openedAt: 1 })
+      .lean()
+
+    // Enrich with staff name for display
+    const staffIds = [...new Set(shifts.map((s: any) => s.staffId))]
+    const staffList = await Staff.find({ _id: { $in: staffIds } }).lean()
+    const staffMap: Record<string, string> = {}
+    staffList.forEach((s: any) => {
+      staffMap[s._id.toString()] = s.name || s.username || s._id.toString()
+    })
+
+    const enriched = shifts.map((s: any) => ({
+      _id: s._id.toString(),
+      staffId: s.staffId,
+      staffName: staffMap[s.staffId] || "Kasir",
+      openedAt: s.openedAt,
+      orderCounter: s.orderCounter ?? 0,
+    }))
+
+    return { success: true, data: enriched }
+  } catch (error: any) {
+    return { success: false, message: error.message, data: [] }
+  }
 }
 
 /**
  * Mengambil semua order yang belum dihidangkan sepenuhnya.
  * Target order: status = active atau partially_paid.
  * Target items: status = pending, preparing, atau ready.
+ * Optional: filter by shiftId untuk dapur melihat hanya pesanan shift tertentu.
  */
-export async function getKdsOrdersAction() {
+export async function getKdsOrdersAction(shiftId?: string) {
   try {
     const session = await getStaffSession()
     if (!session) return { success: false, message: "Sesi tidak valid." }
@@ -29,16 +67,20 @@ export async function getKdsOrdersAction() {
     await connectToDatabase()
     const { branchId, accountId } = session
 
-    const orders = await Order.find({
+    const query: any = {
       accountId,
       branchId,
       status: { $in: ["active", "partially_paid"] },
-      "items.status": { $in: ["pending", "preparing", "ready"] }
-    }).sort({ createdAt: 1 }).lean()
+      "items.status": { $in: ["pending", "preparing", "ready"] },
+    }
 
-    // Kita hanya mengambil items yang masuk kriteria KDS, tapi untuk 
-    // tampilan order, lebih baik kirim semua lalu difilter di frontend.
-    // Atau filter di sini agar payload lebih ringan.
+    // Jika shiftId dipilih, filter hanya pesanan dari shift tersebut
+    if (shiftId) {
+      query.shiftId = shiftId
+    }
+
+    const orders = await Order.find(query).sort({ createdAt: 1 }).lean()
+
     const filteredOrders = orders.map((order: any) => {
       return {
         ...order,

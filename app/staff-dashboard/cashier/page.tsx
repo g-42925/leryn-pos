@@ -1,30 +1,28 @@
 export const dynamic = "force-dynamic"
 
-import { ArrowLeft, CreditCard, Search, ShoppingBag } from "lucide-react"
-import Link from "next/link"
-import { cookies } from "next/headers"
+import { getStaffSession } from "@/lib/auth"
 import { redirect } from "next/navigation"
 import { getOrdersAction } from "@/app/actions/staff-orders"
+import { getActiveShiftAction } from "@/app/actions/manage-shift"
 import { CashierClient } from "./CashierClient"
 
 export default async function CashierPage() {
-  const cookieStore = await cookies()
-  const staffToken = cookieStore.get("staff_session_token")?.value
+  const session = await getStaffSession()
+  if (!session?.staffId || !session.branchId) redirect("/staff-login")
 
-  if (!staffToken) redirect("/staff-login")
+  const { branchId, accountId } = session as { branchId: string; accountId: string }
 
-  const [staffId, branchId, accountId] = staffToken.split("|")
-  if (!staffId || !branchId || !accountId) {
-    redirect("/staff-login")
-  }
+  // Cek apakah kasir sudah punya shift yang terbuka
+  const shiftRes = await getActiveShiftAction()
+  const activeShift = shiftRes.success ? shiftRes.data : null
 
   // Fetch active orders (yang sudah diaktifkan oleh waitress)
   const res = await getOrdersAction(accountId, branchId, "active")
   const activeOrders = res.success ? res.data : []
 
   return (
-    <div className="flex flex-col h-screen bg-slate-50">
-      <CashierClient activeOrders={activeOrders} />
+    <div className="flex flex-col h-full bg-slate-50 relative">
+      <CashierClient activeOrders={activeOrders} activeShift={activeShift} />
     </div>
   )
 }

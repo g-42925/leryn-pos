@@ -1,27 +1,95 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { CookingPot, RefreshCw, Loader2, AlertCircle, LogOut } from "lucide-react"
-import { useRouter } from "next/navigation"
-import { getKdsOrdersAction, updateOrderItemStatusAction } from "@/app/actions/kds"
+import { CookingPot, RefreshCw, Loader2, AlertCircle, LogOut, Users, ChevronDown } from "lucide-react"
+import { getKdsOrdersAction, getOpenShiftsAction, updateOrderItemStatusAction } from "@/app/actions/kds"
 import { staffLogoutAction } from "@/app/actions/staff-logout"
 import { KdsBoard } from "./components/kds-board"
 
+interface ShiftOption {
+  _id: string
+  staffName: string
+  openedAt: string
+  orderCounter: number
+}
+
 export default function KdsPage() {
-  const router = useRouter()
   const [orders, setOrders] = useState<any[]>([])
+  const [offlineRelayOrders, setOfflineRelayOrders] = useState<any[]>([])
+
+  // SSE Listener untuk menerima order offline yang dilempar waitress via LAN
+  useEffect(() => {
+    const eventSource = new EventSource("/api/offline-relay/listen")
+    eventSource.onmessage = (event) => {
+      try {
+        const payload = JSON.parse(event.data)
+        if (payload.type === "new_order" && payload.order) {
+          const ord = payload.order
+          setOfflineRelayOrders((prev) => {
+            if (prev.some((x) => x.clientOrderId === ord.clientOrderId || x._id === ord.clientOrderId)) {
+              return prev
+            }
+            return [
+              ...prev,
+              {
+                ...ord,
+                _id: ord.clientOrderId,
+                isOffline: true,
+                orderNumber: ord.clientOrderId.slice(-4).toUpperCase(),
+                items: ord.items.map((it: any, idx: number) => ({
+                  ...it,
+                  _id: it._id || `item-${idx}`,
+                  menuName: it.menuName || it.name,
+                  status: it.status || "pending",
+                })),
+              },
+            ]
+          })
+        }
+      } catch (err) {}
+    }
+
+
+  return () => {
+      eventSource.close()
+    }
+  }, [])
   const [loading, setLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  // Fitur auto-refresh toggle
   const [autoRefresh, setAutoRefresh] = useState(true)
+
+  // Shift selector state
+  const [openShifts, setOpenShifts] = useState<ShiftOption[]>([])
+  const [selectedShiftId, setSelectedShiftId] = useState<string>("") // "" = semua shift
+  const [shiftsLoading, setShiftsLoading] = useState(true)
+
+  // Load open shifts list (refresh every 30s)
+  const loadShifts = useCallback(async () => {
+    setShiftsLoading(true)
+    const res = await getOpenShiftsAction()
+    if (res.success) {
+      const shifts = res.data || []
+      setOpenShifts(shifts)
+      // Jika hanya ada 1 shift dan belum ada pilihan, auto-pilih
+      if (shifts.length === 1) {
+        setSelectedShiftId((prev: string) => prev || shifts[0]._id)
+      }
+    }
+    setShiftsLoading(false)
+  }, [])
+
+  useEffect(() => {
+    loadShifts()
+    const id = setInterval(loadShifts, 30000)
+    return () => clearInterval(id)
+  }, [loadShifts])
 
   const loadData = useCallback(async (isSilent = false) => {
     if (!isSilent) setLoading(true)
     setIsRefreshing(true)
     try {
-      const res = await getKdsOrdersAction()
+      const res = await getKdsOrdersAction(selectedShiftId || undefined)
       if (res.success) {
         setOrders(res.data || [])
         setError(null)
@@ -34,9 +102,9 @@ export default function KdsPage() {
       if (!isSilent) setLoading(false)
       setIsRefreshing(false)
     }
-  }, [])
+  }, [selectedShiftId])
 
-  // Initial load
+  // Reload orders whenever selected shift changes
   useEffect(() => {
     loadData()
   }, [loadData])
@@ -46,14 +114,13 @@ export default function KdsPage() {
     if (!autoRefresh) return
     const intervalId = setInterval(() => {
       loadData(true)
-    }, 5000) // 5 detik
+    }, 5000)
     return () => clearInterval(intervalId)
   }, [autoRefresh, loadData])
 
   const handleUpdateItem = async (orderId: string, itemId: string, newStatus: string) => {
     const res = await updateOrderItemStatusAction(orderId, itemId, newStatus)
     if (res.success) {
-      // Optimistic update locally
       setOrders(prev => prev.map(o => {
         if (o._id !== orderId) return o
         return {
@@ -66,16 +133,27 @@ export default function KdsPage() {
     }
   }
 
-  // Hitung statistik singkat
+  // Statistik
   const allItems = orders.flatMap(o => o.items.filter((i: any) => ["pending", "preparing", "ready"].includes(i.status)))
   const totalPending = allItems.filter(i => i.status === "pending").length
   const totalPreparing = allItems.filter(i => i.status === "preparing").length
   const totalReady = allItems.filter(i => i.status === "ready").length
 
+  const selectedShift = openShifts.find(s => s._id === selectedShiftId)
+  const formatTime = (dt: string) =>
+    new Date(dt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
+
+  const combinedOrders = [
+    ...orders,
+    ...offlineRelayOrders.filter(
+      (off) => !orders.some((on) => on.clientOrderId === off.clientOrderId || on._id === off.clientOrderId)
+    ),
+  ]
+
   return (
     <div className="min-h-screen bg-slate-100 p-6 sm:p-8">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
         <div>
           <div className="flex items-center gap-3 text-teal-700 mb-2">
             <CookingPot size={28} />
@@ -113,6 +191,69 @@ export default function KdsPage() {
         </div>
       </div>
 
+      {/* Shift Selector */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 mb-6">
+        <div className="flex items-center gap-3 mb-3">
+          <Users size={18} className="text-teal-600" />
+          <span className="font-bold text-slate-700 text-sm">Filter Shift Kasir</span>
+          {shiftsLoading && <Loader2 size={14} className="animate-spin text-slate-400" />}
+        </div>
+
+        {openShifts.length === 0 && !shiftsLoading ? (
+          <p className="text-sm text-slate-400 italic">Belum ada shift kasir yang aktif.</p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => setSelectedShiftId("")}
+              className={`px-4 py-2 rounded-xl text-sm font-bold border transition-all ${
+                selectedShiftId === ""
+                  ? "bg-teal-600 text-white border-teal-600 shadow-md shadow-teal-200"
+                  : "bg-slate-50 text-slate-600 border-slate-200 hover:border-teal-400 hover:text-teal-600"
+              }`}
+            >
+              Semua Shift
+              <span className={`ml-1.5 text-xs px-1.5 py-0.5 rounded-md ${selectedShiftId === "" ? "bg-white/30" : "bg-slate-200"}`}>
+                {orders.length} pesanan
+              </span>
+            </button>
+
+            {openShifts.map((shift) => (
+              <button
+                key={shift._id}
+                onClick={() => setSelectedShiftId(shift._id)}
+                className={`px-4 py-2 rounded-xl text-sm font-bold border transition-all flex items-center gap-2 ${
+                  selectedShiftId === shift._id
+                    ? "bg-teal-600 text-white border-teal-600 shadow-md shadow-teal-200"
+                    : "bg-slate-50 text-slate-600 border-slate-200 hover:border-teal-400 hover:text-teal-600"
+                }`}
+              >
+                <span className={`w-2 h-2 rounded-full shrink-0 ${selectedShiftId === shift._id ? "bg-white" : "bg-emerald-400"}`} />
+                {shift.staffName}
+                <span className={`text-xs px-1.5 py-0.5 rounded-md font-mono ${selectedShiftId === shift._id ? "bg-white/30" : "bg-slate-200"}`}>
+                  sejak {formatTime(shift.openedAt)}
+                </span>
+                <span className={`text-xs px-1.5 py-0.5 rounded-md ${selectedShiftId === shift._id ? "bg-white/30 text-white" : "bg-teal-50 text-teal-700"}`}>
+                  #{shift.orderCounter} order
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {selectedShift && (
+          <p className="mt-3 text-xs text-slate-500 flex items-center gap-1.5">
+            <ChevronDown size={12} />
+            Menampilkan pesanan dari shift kasir <strong>{selectedShift.staffName}</strong> yang dibuka sejak pukul {formatTime(selectedShift.openedAt)}.
+          </p>
+        )}
+        {!selectedShiftId && openShifts.length > 0 && (
+          <p className="mt-3 text-xs text-slate-500 flex items-center gap-1.5">
+            <ChevronDown size={12} />
+            Menampilkan pesanan dari <strong>semua shift</strong> yang sedang aktif.
+          </p>
+        )}
+      </div>
+
       {/* Statistik */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
         <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
@@ -141,7 +282,7 @@ export default function KdsPage() {
           <p className="font-bold">Memuat antrean dapur...</p>
         </div>
       ) : (
-        <KdsBoard orders={orders} onUpdateItem={handleUpdateItem} />
+        <KdsBoard orders={combinedOrders} onUpdateItem={handleUpdateItem} />
       )}
     </div>
   )

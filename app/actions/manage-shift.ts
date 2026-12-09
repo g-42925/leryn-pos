@@ -2,18 +2,15 @@
 
 import { connectToDatabase } from "@/lib/mongodb"
 import Shift from "@/model/shift"
-import { cookies } from "next/headers"
+import { getStaffSession as getVerifiedStaffSession } from "@/lib/auth"
 
 /**
  * Helper: Ambil session token kasir
  */
 async function getStaffSession() {
-  const cookieStore = await cookies()
-  const token = cookieStore.get("staff_session_token")?.value
-  if (!token) return null
-  const [staffId, branchId, accountId] = token.split("|")
-  if (!staffId || !branchId || !accountId) return null
-  return { staffId, branchId, accountId }
+  const session = await getVerifiedStaffSession()
+  if (!session || !session.branchId) return null
+  return { staffId: session.sub, branchId: session.branchId, accountId: session.accountId }
 }
 
 /**
@@ -36,6 +33,28 @@ export async function getActiveShiftAction() {
     }).lean()
 
     return { success: true, data: shift ? JSON.parse(JSON.stringify(shift)) : null }
+  } catch (error: any) {
+    return { success: false, message: error.message }
+  }
+}
+
+/**
+ * Ambil semua shift yang sedang aktif di cabang ini (untuk waitress memilih shift)
+ */
+export async function getActiveShiftsForBranchAction(accountId: string, branchId: string) {
+  try {
+    await connectToDatabase()
+    
+    // Populate staff details so we can show cashier name
+    const shifts = await Shift.find({
+      accountId,
+      branchId,
+      status: "open",
+    }).lean()
+
+    // Since we don't have populate setup easily if staff is another collection, we can just return it.
+    // Or we can manually look up staff names if needed. Let's just return shifts for now.
+    return { success: true, data: JSON.parse(JSON.stringify(shifts)) }
   } catch (error: any) {
     return { success: false, message: error.message }
   }
@@ -83,9 +102,18 @@ export async function addCashDrawerTransactionAction(
   reason: string
 ) {
   try {
+    const session = await getStaffSession()
+    if (!session) return { success: false, message: "Sesi tidak valid." }
+
     await connectToDatabase()
 
-    const shift = await Shift.findOne({ _id: shiftId, status: "open" })
+    const shift = await Shift.findOne({
+      _id: shiftId,
+      accountId: session.accountId,
+      branchId: session.branchId,
+      staffId: session.staffId,
+      status: "open",
+    })
     if (!shift) return { success: false, message: "Shift aktif tidak ditemukan." }
 
     // Tambahkan transaksi ke history
@@ -111,15 +139,81 @@ export async function addCashDrawerTransactionAction(
  */
 export async function closeShiftAction(shiftId: string, actualCash: number) {
   try {
+    const session = await getStaffSession()
+    if (!session) return { success: false, message: "Sesi tidak valid." }
+
     await connectToDatabase()
 
-    const shift = await Shift.findOne({ _id: shiftId, status: "open" })
+    const shift = await Shift.findOne({
+      _id: shiftId,
+      accountId: session.accountId,
+      branchId: session.branchId,
+      staffId: session.staffId,
+      status: "open",
+    })
     if (!shift) return { success: false, message: "Shift aktif tidak ditemukan." }
 
     shift.actualCash = actualCash
     shift.difference = actualCash - shift.expectedCash
     shift.status = "closed"
     shift.closedAt = new Date()
+
+    // ─── Generate Shift Summary ──────────────────────────────────────────────
+    try {
+      const Order = (await import("@/model/order")).default
+      
+      const orders = await Order.find({
+        accountId: shift.accountId,
+        branchId: shift.branchId,
+        status: { $in: ["completed", "partially_paid", "refunded"] },
+        "payments.createdAt": { $gte: shift.openedAt, $lte: shift.closedAt },
+      }).lean()
+
+      const paymentBreakdown: Record<string, number> = {}
+      let totalOrderRevenue = 0
+      const orderDetails = []
+      let orderCount = 0
+
+      for (const order of orders as any[]) {
+        const shiftPayments = (order.payments || []).filter(
+          (p: any) =>
+            p.createdAt &&
+            new Date(p.createdAt) >= new Date(shift.openedAt) &&
+            new Date(p.createdAt) <= new Date(shift.closedAt)
+        )
+        if (shiftPayments.length === 0) continue
+        orderCount++
+        orderDetails.push({
+          orderId: order._id.toString(),
+          receiptNumber: order._id.toString().slice(-6).toUpperCase(),
+          totalAmount: order.totalAmount,
+          status: order.status,
+          payments: shiftPayments,
+          itemsCount: order.items?.length || 0,
+        })
+        for (const payment of shiftPayments) {
+          const method: string = payment.method || "other"
+          paymentBreakdown[method] = (paymentBreakdown[method] || 0) + payment.amount
+          totalOrderRevenue += payment.amount
+        }
+      }
+
+      shift.shiftSummary = {
+        orderCount,
+        totalRevenue: totalOrderRevenue,
+        paymentBreakdown,
+        orders: orderDetails,
+        cashIn: shift.cashDrawerTransactions.filter((t: any) => t.type === "in").reduce((a: number, b: any) => a + b.amount, 0),
+        cashOut: shift.cashDrawerTransactions.filter((t: any) => t.type === "out").reduce((a: number, b: any) => a + b.amount, 0),
+        expectedCash: shift.expectedCash,
+        actualCash: shift.actualCash,
+        difference: shift.difference,
+        closedByStaffId: shift.staffId,
+      }
+    } catch (summaryError) {
+      console.error("Error generating shift summary:", summaryError)
+      // Continue saving shift even if summary fails
+    }
 
     await shift.save()
     return { success: true, data: JSON.parse(JSON.stringify(shift)) }

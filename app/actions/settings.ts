@@ -2,9 +2,15 @@
 
 import { connectToDatabase } from "@/lib/mongodb"
 import Staff from "@/model/staff"
+import bcrypt from "bcrypt"
+import { guardAdmin, guardRead, UNAUTHORIZED } from "@/lib/action-guard"
 
 export async function getStaffListAction(accountId: string) {
   try {
+    const scope = await guardRead(accountId)
+    if (!scope) return { ...UNAUTHORIZED, data: [] }
+    accountId = scope
+
     await connectToDatabase()
     const staffList = await Staff.find({ accountId })
       .select("_id name role branchId")
@@ -23,6 +29,10 @@ export async function changeStaffPasswordAction(
   newPin: string
 ) {
   try {
+    const scope = await guardAdmin(accountId)
+    if (!scope) return UNAUTHORIZED
+    accountId = scope
+
     await connectToDatabase()
 
     if (!newPin || newPin.length < 4) {
@@ -34,7 +44,7 @@ export async function changeStaffPasswordAction(
       return { success: false, message: "Staff tidak ditemukan." }
     }
 
-    staff.pin = newPin
+    staff.pin = await bcrypt.hash(newPin, 10)
     await staff.save()
 
     return { success: true, message: "Password/PIN staff berhasil diperbarui." }

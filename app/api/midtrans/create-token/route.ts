@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { connectToDatabase } from "@/lib/mongodb"
 import Order from "@/model/order"
 import MidtransClient from "midtrans-client"
+import { getStaffSession } from "@/lib/auth"
 
 const snap = new MidtransClient.Snap({
   isProduction: false,
@@ -11,6 +12,12 @@ const snap = new MidtransClient.Snap({
 
 export async function POST(req: NextRequest) {
   try {
+    // Hanya kasir/staff yang login dan berhak atas order ini yang boleh membuat token.
+    const session = await getStaffSession()
+    if (!session) {
+      return NextResponse.json({ success: false, message: "Tidak terautentikasi" }, { status: 401 })
+    }
+
     const body = await req.json()
     const { orderId, mode, seatNos } = body
 
@@ -22,6 +29,13 @@ export async function POST(req: NextRequest) {
     const order = await Order.findById(orderId).lean() as any
     if (!order) {
       return NextResponse.json({ success: false, message: "Order tidak ditemukan" }, { status: 404 })
+    }
+
+    if (order.accountId !== session.accountId) {
+      return NextResponse.json({ success: false, message: "Order tidak ditemukan" }, { status: 404 })
+    }
+    if (session.branchId && order.branchId !== session.branchId) {
+      return NextResponse.json({ success: false, message: "Order bukan milik cabang Anda" }, { status: 403 })
     }
 
     if (!order.seatPayments || order.seatPayments.length === 0) {
@@ -50,26 +64,27 @@ export async function POST(req: NextRequest) {
             id: item.menuId,
             price: Math.round(item.price + additionalsTotal),
             quantity: item.quantity,
-            name: item.menuName.substring(0, 50),
+            name: (item.menuName || "Item").substring(0, 50),
           }
         })
     } else if (mode === "split") {
-      if (!seatNos || !Array.isArray(seatNos) || seatNos.length === 0) {
+      const requestedSeats: number[] = Array.isArray(seatNos) ? seatNos.map(Number).filter(Number.isFinite) : []
+      if (requestedSeats.length === 0) {
         return NextResponse.json({ success: false, message: "seatNos diperlukan untuk mode split" }, { status: 400 })
       }
 
       const selectedSeats = order.seatPayments.filter(
-        (sp: any) => seatNos.includes(sp.seatNo) && sp.status === "unpaid"
+        (sp: any) => requestedSeats.includes(sp.seatNo) && sp.status === "unpaid"
       )
       if (selectedSeats.length === 0) {
         return NextResponse.json({ success: false, message: "Seat yang dipilih sudah terbayar atau tidak valid" }, { status: 400 })
       }
 
-      midtransOrderId = `${orderId}-SEAT-${seatNos.sort((a: number, b: number) => a - b).join(",")}`
+      midtransOrderId = `${orderId}-SEAT-${requestedSeats.sort((a, b) => a - b).join(",")}`
       grossAmount = selectedSeats.reduce((acc: number, sp: any) => acc + sp.subtotal, 0)
 
       itemDetails = []
-      for (const seatNo of seatNos) {
+      for (const seatNo of requestedSeats) {
         const seatItems = order.items.filter((item: any) => (item.seat || 1) === seatNo)
         for (const item of seatItems) {
           const additionalsTotal = (item.additionals || []).reduce((a: number, x: any) => a + x.price, 0)

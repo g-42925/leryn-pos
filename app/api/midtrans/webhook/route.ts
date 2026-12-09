@@ -18,7 +18,22 @@ function verifySignature(
 ): boolean {
   const input = orderId + statusCode + grossAmount + serverKey
   const computed = crypto.createHash("sha512").update(input).digest("hex")
-  return computed === incomingSignature
+  if (!incomingSignature || incomingSignature.length !== computed.length) return false
+  return crypto.timingSafeEqual(Buffer.from(computed), Buffer.from(incomingSignature))
+}
+
+const settle = (
+  order: any,
+  predicate: (sp: any) => boolean
+) => {
+  const now = new Date()
+  order.seatPayments.forEach((sp: any) => {
+    if (predicate(sp)) {
+      sp.status = "paid"
+      sp.paidAt = now
+    }
+  })
+  order.markModified("seatPayments")
 }
 
 export async function POST(req: NextRequest) {
@@ -34,11 +49,18 @@ export async function POST(req: NextRequest) {
       fraud_status,
     } = body
 
-    console.log("[Midtrans Webhook] Received:", { order_id, transaction_status, fraud_status })
+    if (typeof order_id !== "string" || typeof signature_key !== "string") {
+      return NextResponse.json({ message: "Bad request" }, { status: 400 })
+    }
 
     // --- 1. Verifikasi signature ---
     const serverKey = process.env.MIDTRANS_SERVER_KEY || ""
-    const isValid = verifySignature(order_id, status_code, gross_amount, serverKey, signature_key)
+    if (!serverKey) {
+      console.error("[Midtrans Webhook] MIDTRANS_SERVER_KEY belum diset")
+      return NextResponse.json({ message: "Webhook not configured" }, { status: 500 })
+    }
+
+    const isValid = verifySignature(order_id, String(status_code), String(gross_amount), serverKey, signature_key)
     if (!isValid) {
       console.warn("[Midtrans Webhook] Invalid signature for order:", order_id)
       return NextResponse.json({ message: "Invalid signature" }, { status: 403 })
@@ -50,7 +72,6 @@ export async function POST(req: NextRequest) {
       (transaction_status === "capture" && fraud_status === "accept")
 
     if (!isSettled) {
-      console.log("[Midtrans Webhook] Non-settlement status, skip:", transaction_status)
       return NextResponse.json({ message: "OK - not settled" }, { status: 200 })
     }
 
@@ -60,75 +81,67 @@ export async function POST(req: NextRequest) {
 
     const allPattern = /^(.+)-ALL$/
     const seatPattern = /^(.+)-SEAT-(.+)$/
+    const paidAmount = parseFloat(gross_amount)
+
+    if (!Number.isFinite(paidAmount)) {
+      return NextResponse.json({ message: "Bad gross_amount" }, { status: 400 })
+    }
+
+    let mongoId: string | null = null
+    let targetSeats: number[] | null = null
 
     if (allPattern.test(order_id)) {
-      // Mode ALL: lunaskan semua seat, ubah status completed
-      const mongoId = order_id.match(allPattern)![1]
-      const order = await Order.findById(mongoId)
-      if (!order) {
-        return NextResponse.json({ message: "Order not found" }, { status: 404 })
-      }
+      mongoId = order_id.match(allPattern)![1]
+    } else if (seatPattern.test(order_id)) {
+      const matches = order_id.match(seatPattern)!
+      mongoId = matches[1]
+      targetSeats = matches[2].split(",").map(Number).filter(Number.isFinite)
+    } else {
+      console.warn("[Midtrans Webhook] Unrecognized order_id format:", order_id)
+      return NextResponse.json({ message: "Unrecognized order id" }, { status: 400 })
+    }
 
-      // Update semua seatPayments → paid
-      order.seatPayments.forEach((sp: any) => {
-        sp.status = "paid"
-        sp.paidAt = new Date()
-      })
-      order.markModified("seatPayments")
+    const order = await Order.findById(mongoId)
+    if (!order) {
+      return NextResponse.json({ message: "Order not found" }, { status: 404 })
+    }
+
+    // Amount yang dibayar harus sama dengan subtotal seat yang dilunaskan.
+    const expected = (order.seatPayments || [])
+      .filter((sp: any) => (targetSeats === null ? sp.status !== "paid" : targetSeats!.includes(sp.seatNo)))
+      .reduce((acc: number, sp: any) => acc + (sp.subtotal || 0), 0)
+
+    if (Math.abs(Math.round(expected) - Math.round(paidAmount)) > 1) {
+      console.warn("[Midtrans Webhook] Amount mismatch", { order_id, expected, paidAmount })
+      return NextResponse.json({ message: "Amount mismatch" }, { status: 400 })
+    }
+
+    if (targetSeats === null) {
+      settle(order, () => true)
       order.paymentStatus = "paid"
       order.status = "completed"
-      await order.save()
-
-      // Bebaskan meja
-      if (order.tableId) {
-        await Table.findByIdAndUpdate(order.tableId, { status: "available" })
-      }
-
-      await recordNonCashToShiftByOrder(mongoId, parseFloat(gross_amount), "qris")
-
-      console.log("[Midtrans Webhook] Order completed (ALL):", mongoId)
-    } else if (seatPattern.test(order_id)) {
-      // Mode SPLIT BILL: lunaskan seat tertentu
-      const matches = order_id.match(seatPattern)!
-      const mongoId = matches[1]
-      const seatNos = matches[2].split(",").map(Number)
-
-      const order = await Order.findById(mongoId)
-      if (!order) {
-        return NextResponse.json({ message: "Order not found" }, { status: 404 })
-      }
-
-      // Tandai seat yang dibayar sebagai 'paid'
-      order.seatPayments.forEach((sp: any) => {
-        if (seatNos.includes(sp.seatNo)) {
-          sp.status = "paid"
-          sp.paidAt = new Date()
-        }
-      })
-      order.markModified("seatPayments")
-
-      // Cek apakah semua seat sudah 'paid'
+    } else {
+      settle(order, (sp) => targetSeats!.includes(sp.seatNo))
       const allPaid = order.seatPayments.every((sp: any) => sp.status === "paid")
-
       if (allPaid) {
         order.paymentStatus = "paid"
         order.status = "completed"
-        if (order.tableId) {
-          await Table.findByIdAndUpdate(order.tableId, { status: "available" })
-        }
-        await recordNonCashToShiftByOrder(mongoId, parseFloat(gross_amount), "qris")
-        console.log("[Midtrans Webhook] Order completed (SPLIT - all seats paid):", mongoId)
       } else {
         order.paymentStatus = "partial"
         order.status = "partially_paid"
-        console.log("[Midtrans Webhook] Order partially paid, seats done:", seatNos, "order:", mongoId)
       }
-
-      await order.save()
-    } else {
-      console.warn("[Midtrans Webhook] Unrecognized order_id format:", order_id)
     }
 
+    await order.save()
+
+    if (order.status === "completed" && order.tableId) {
+      await Table.findByIdAndUpdate(order.tableId, { status: "available" })
+    }
+
+    // Catat ke shift kasir (idempoten berdasarkan referenceId = order_id Midtrans).
+    await recordNonCashToShiftByOrder(mongoId, paidAmount, "qris", `midtrans:${order_id}`)
+
+    console.log("[Midtrans Webhook] Payment recorded:", { order_id, targetSeats, paidAmount })
     return NextResponse.json({ message: "OK" }, { status: 200 })
   } catch (error: any) {
     console.error("[Midtrans Webhook] Error:", error?.message)

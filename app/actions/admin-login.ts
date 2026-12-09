@@ -7,6 +7,8 @@ import { admin } from "@/model/admin"
 import { connectToDatabase } from "@/lib/mongodb"
 import { permission } from "@/model/permission"
 import { role } from "@/model/role"
+import { getAccountSession } from "@/lib/auth"
+import { signSession, SESSION_COOKIE } from "@/lib/session"
 
 export interface FormState<T> {
   success: boolean
@@ -17,9 +19,11 @@ export interface FormState<T> {
 export interface LoginResponse {
   _id: string
   accountId: string
-  role: string,
-  branch: string,
-  permissions: []
+  name: string
+  username: string
+  role: string
+  branch: string
+  permissions: string[]
 }
 
 async function adminLoginAction<T>(prevState: FormState<T>, formData: FormData): Promise<FormState<T>> {
@@ -27,16 +31,19 @@ async function adminLoginAction<T>(prevState: FormState<T>, formData: FormData):
     await connectToDatabase()
 
     const uname = formData.get("username") as string
-    const accountId = formData.get("accountId") as string
     const password = formData.get("password") as string
+    const accountSession = await getAccountSession()
 
+    if (!accountSession) {
+      return { success: false, message: "Sesi akun tidak valid. Silakan login ulang." }
+    }
 
     if (!uname || !password) return {
       success: false,
       message: "Credential tidak boleh kosong",
     }
 
-    const r = await admin.findOne({ username: uname }).lean()
+    const r = await admin.findOne({ username: uname.trim(), accountId: accountSession.accountId }).lean()
 
     if (!r) return {
       success: false,
@@ -50,40 +57,51 @@ async function adminLoginAction<T>(prevState: FormState<T>, formData: FormData):
       message: "Password salah!",
     }
 
-    const defaultPermissions = await permission.find().lean()
+    let permissionNames: string[] = []
 
-    const nonDefaultPermissions = await role.aggregate([
+    if (r.role === "superadmin") {
+      const allPermissions = await permission.find().lean()
+      permissionNames = allPermissions.map((p: { name: string }) => p.name)
+    } else {
+      const roleDoc = await role
+        .findOne({ accountId: accountSession.accountId, name: r.role })
+        .populate("permissions")
+        .lean()
+      const rolePermissions = (roleDoc as { permissions?: { name?: string }[] } | null)?.permissions || []
+      permissionNames = rolePermissions
+        .map((p) => p?.name)
+        .filter((name): name is string => typeof name === "string")
+    }
+
+    const token = await signSession(
       {
-        $match: {
-          accountId: accountId,
-          name: r.role
-        },
+        kind: "admin",
+        sub: r._id.toString(),
+        accountId: accountSession.accountId,
+        role: r.role,
+        branchId: r.branch ? r.branch.toString() : undefined,
+        permissions: permissionNames,
       },
-      {
-        $lookup: {
-          from: "permissions",
-          localField: "permissions",
-          foreignField: "_id",
-          as: "permissions"
-        }
-      }
-    ])
-
-    const permissions = r.role === "superadmin" ? defaultPermissions.map((p: { name: string }) => p.name) : nonDefaultPermissions[0].permissions.map((p: { name: string }) => p.name)
+      60 * 60 * 24
+    )
 
     const cookieStore = await cookies()
-    cookieStore.set("admin_session_token", "contoh-token-jwt-rahasia", {
-      httpOnly: true, // Ambil dari server saja, aman dari XSS
+    cookieStore.set(SESSION_COOKIE.admin, token, {
+      httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      maxAge: 60 * 60 * 24, // 1 hari
+      sameSite: "lax",
+      maxAge: 60 * 60 * 24,
       path: "/",
     })
 
-
-    const result = {
-      ...r,
+    const result: LoginResponse = {
       _id: r._id.toString(),
-      permissions: permissions
+      accountId: accountSession.accountId,
+      name: r.name,
+      username: r.username,
+      role: r.role,
+      branch: r.branch ? r.branch.toString() : "",
+      permissions: permissionNames,
     }
 
     return {

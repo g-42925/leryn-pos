@@ -2,9 +2,14 @@
 
 import { connectToDatabase } from "@/lib/mongodb"
 import { role } from "@/model/role"
+import { guardAdmin, guardSuperadmin, UNAUTHORIZED } from "@/lib/action-guard"
 
 export async function getRolesAction(accountId: string) {
   try {
+    const scope = await guardAdmin(accountId)
+    if (!scope) return { ...UNAUTHORIZED, data: [] }
+    accountId = scope
+
     await connectToDatabase()
 
     // Fetch all roles for this account
@@ -19,19 +24,24 @@ export async function getRolesAction(accountId: string) {
 
 export async function addRoleAction(accountId: string, name: string, permissions: string[]) {
   try {
+    const scope = await guardSuperadmin(accountId)
+    if (!scope) return UNAUTHORIZED
+    accountId = scope
+
     await connectToDatabase()
 
-    // Check if role name already exists for this account
     const existing = await role.findOne({ accountId, name: { $regex: new RegExp(`^${name}$`, "i") } })
-
     if (existing) {
       return { success: false, message: "Nama peran (Role) ini sudah ada." }
     }
 
+    // permissions[0] is the accessType (kasir/dapur/waitress)
+    const accessType = permissions[0] || "kasir"
     const newRole = await role.create({
       accountId,
       name,
-      permissions
+      permissions: [], // kept for legacy compatibility
+      accessType,
     })
 
     return { success: true, data: JSON.parse(JSON.stringify(newRole)) }
@@ -57,15 +67,16 @@ export async function editRoleAction(roleId: string, accountId: string, name: st
   try {
     await connectToDatabase()
     
-    // Check if another role exists with the same name
     const existing = await role.findOne({ _id: { $ne: roleId }, accountId, name: { $regex: new RegExp(`^${name}$`, "i") } })
     if (existing) {
       return { success: false, message: "Nama peran (Role) ini sudah ada." }
     }
 
+    // permissions[0] is the accessType (kasir/dapur/waitress)
+    const accessType = permissions[0] || "kasir"
     const updatedRole = await role.findOneAndUpdate(
       { _id: roleId, accountId },
-      { name, permissions },
+      { name, accessType },
       { new: true }
     )
 

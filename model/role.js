@@ -15,6 +15,11 @@ const RoleSchema = new Schema(
       type: [Schema.Types.ObjectId],
       required: true,
       default: [],
+    },
+    accessType: {
+      type: String,
+      enum: ["kasir", "dapur", "waitress"],
+      default: "kasir",
     }
   },
   { timestamps: true }

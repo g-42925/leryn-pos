@@ -35,6 +35,10 @@ const MenuSchema = new Schema(
     taxIncluded: {
       type: Boolean,
       default: false,
+    },
+    isAvailable: {
+      type: Boolean,
+      default: true,
     }
   },
   {

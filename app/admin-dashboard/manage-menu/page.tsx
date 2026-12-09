@@ -5,7 +5,7 @@ import Link from "next/link"
 import { Utensils, Plus, Loader2, RefreshCw, BookOpen, Edit, X } from "lucide-react"
 import useGlobalState from "@/store/global"
 import { getBranchesAction } from "@/app/actions/manage-branch"
-import { getMenusAction, getBranchRecipesAction, addMenuAction, getBranchCategoriesAction, addMenuCategoryAction, editMenuAction } from "@/app/actions/manage-menu"
+import { getMenusAction, getBranchRecipesAction, addMenuAction, getBranchCategoriesAction, addMenuCategoryAction, editMenuAction, toggleMenuAvailabilityAction } from "@/app/actions/manage-menu"
 
 export default function ManageMenuPage() {
   const { accountId, role, branch: userBranch, hasHydrated, permission } = useGlobalState()
@@ -167,8 +167,18 @@ export default function ManageMenuPage() {
     setSubmitting(false)
   }
 
-  const handleOpenEdit = async (menu: any) => {
-    setEditingMenu(menu)
+  const handleToggleAvailability = async (menu: any) => {
+    if (!canEditMenu) return
+    const next = menu.isAvailable === false
+    setMenus(prev => prev.map(m => (m._id === menu._id ? { ...m, isAvailable: next } : m)))
+    const res = await toggleMenuAvailabilityAction(menu._id, accountId, next)
+    if (!res.success) {
+      setMenus(prev => prev.map(m => (m._id === menu._id ? { ...m, isAvailable: !next } : m)))
+      setError(res.message || "Gagal mengubah ketersediaan menu.")
+    }
+  }
+
+  const handleOpenEdit = async (menu: any) => {    setEditingMenu(menu)
     setEditName(menu.name)
     setEditPrice(menu.price)
     setEditTaxIncluded(menu.taxIncluded || false)
@@ -191,7 +201,7 @@ export default function ManageMenuPage() {
        return
     }
     setEditingSubmitting(true)
-    const result = await editMenuAction(editingMenu._id, editName, Number(editPrice), editTaxIncluded, editCategoryId)
+    const result = await editMenuAction(editingMenu._id, accountId, editName, Number(editPrice), editTaxIncluded, editCategoryId)
     if (result.success) {
        setIsEditModalOpen(false)
        loadData()
@@ -445,6 +455,29 @@ export default function ManageMenuPage() {
                   <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400 mb-4">
                     Cabang: {menu.branchId?.name || "Unknown Branch"}
                   </p>
+
+                  <button
+                    type="button"
+                    onClick={() => handleToggleAvailability(menu)}
+                    disabled={!canEditMenu}
+                    aria-pressed={menu.isAvailable !== false}
+                    title={canEditMenu ? "Tandai menu habis atau tersedia" : "Anda tidak memiliki izin edit"}
+                    className={`w-full min-h-[44px] mb-2 rounded-xl border px-4 text-sm font-bold flex items-center justify-between transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                      menu.isAvailable !== false
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300"
+                        : "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900 dark:bg-rose-900/20 dark:text-rose-300"
+                    }`}
+                  >
+                    <span>{menu.isAvailable !== false ? "Tersedia" : "Habis"}</span>
+                    <span
+                      aria-hidden="true"
+                      className={`h-5 w-9 rounded-full p-0.5 transition-colors ${menu.isAvailable !== false ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-600"}`}
+                    >
+                      <span
+                        className={`block h-4 w-4 rounded-full bg-white transition-transform ${menu.isAvailable !== false ? "translate-x-4" : "translate-x-0"}`}
+                      />
+                    </span>
+                  </button>
 
                   <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl flex items-center gap-2 mt-4">
                     <BookOpen size={16} className="text-slate-400 shrink-0" />

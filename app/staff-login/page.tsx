@@ -1,15 +1,14 @@
-import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
+import { getAccountSession } from "@/lib/auth"
 import { StaffLoginForm } from "./form"
 
 export default async function StaffLoginPage() {
-  const cookieStore = await cookies()
-  const sessionToken = cookieStore.get("session_token")
+  const session = await getAccountSession()
 
   // Must be logged in as account first
-  if (!sessionToken) redirect("/login")
+  if (!session) redirect("/login")
 
   // Selalu tampilkan form agar staff bisa memilih modul (KDS atau Staff Dashboard)
   // bahkan jika sudah login sebelumnya
-  return <StaffLoginForm />
+  return <StaffLoginForm accountId={session.accountId} />
 }

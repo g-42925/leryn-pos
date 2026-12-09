@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
-import { PieChart, Loader2, ArrowUpRight, TrendingUp, DollarSign, ShoppingBag, Store } from "lucide-react"
+import { PieChart, Loader2, ArrowUpRight, TrendingUp, DollarSign, ShoppingBag, Store, Receipt } from "lucide-react"
 import useGlobalState from "@/store/global"
 import { getBranchesAction } from "@/app/actions/manage-branch"
 import { getReportDashboardDataAction } from "@/app/actions/report"
@@ -200,6 +200,56 @@ export default function ReportDashboardPage() {
                   Rp {Math.round(reportData.summary.averageOrderValue).toLocaleString('id-ID')}
                 </h3>
               </div>
+            </div>
+
+            {/* Rincian tagihan: pajak & service charge bukan pendapatan bersih */}
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+              <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
+                <Receipt size={20} className="text-indigo-500" />
+                Rincian Tagihan
+              </h2>
+              <dl className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div>
+                  <dt className="text-sm font-semibold text-slate-500 dark:text-slate-400">Penjualan Bersih</dt>
+                  <dd className="text-xl font-extrabold tabular-nums text-slate-900 dark:text-white mt-1">
+                    Rp {Math.round(reportData.summary.netRevenue).toLocaleString('id-ID')}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-sm font-semibold text-slate-500 dark:text-slate-400">Diskon</dt>
+                  <dd className="text-xl font-extrabold tabular-nums text-rose-600 dark:text-rose-400 mt-1">
+                    - Rp {Math.round(reportData.summary.totalDiscount).toLocaleString('id-ID')}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-sm font-semibold text-slate-500 dark:text-slate-400">Pajak</dt>
+                  <dd className="text-xl font-extrabold tabular-nums text-slate-900 dark:text-white mt-1">
+                    Rp {Math.round(reportData.summary.totalTax).toLocaleString('id-ID')}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-sm font-semibold text-slate-500 dark:text-slate-400">Service Charge</dt>
+                  <dd className="text-xl font-extrabold tabular-nums text-slate-900 dark:text-white mt-1">
+                    Rp {Math.round(reportData.summary.totalServiceCharge).toLocaleString('id-ID')}
+                  </dd>
+                </div>
+              </dl>
+
+              {reportData.paymentBreakdown?.length > 0 && (
+                <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800">
+                  <p className="text-sm font-semibold text-slate-500 dark:text-slate-400 mb-3">Metode Pembayaran</p>
+                  <ul className="flex flex-wrap gap-2">
+                    {reportData.paymentBreakdown.map((p: { method: string; amount: number; count: number }) => (
+                      <li key={p.method} className="rounded-xl bg-slate-50 dark:bg-slate-800/60 px-3 py-2 text-sm">
+                        <span className="font-semibold capitalize text-slate-700 dark:text-slate-200">{p.method}</span>
+                        <span className="ml-2 tabular-nums text-slate-500 dark:text-slate-400">
+                          Rp {Math.round(p.amount).toLocaleString('id-ID')} · {p.count} trx
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">

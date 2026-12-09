@@ -3,7 +3,12 @@
 import { useState } from "react"
 import { X, ShoppingCart, Plus, Minus, Search, Users } from "lucide-react"
 import { createDraftOrderAction } from "@/app/actions/staff-orders"
+import { saveOfflineOrder } from "@/lib/offline-sync" 
 import { useRouter } from "next/navigation"
+
+function newClientOrderId() {
+  return "offline-" + Date.now() + "-" + Math.random().toString(36).substring(2, 7)
+}
 
 interface OrderModalProps {
   table: any;
@@ -12,6 +17,7 @@ interface OrderModalProps {
   categories: any[];
   taxes: any[];
   promotions: any[];
+  shiftId: string;  // Sudah dipilih di level halaman
   staffId: string;
   branchId: string;
   accountId: string;
@@ -19,11 +25,11 @@ interface OrderModalProps {
   orderType?: "dine-in" | "take-away";
 }
 
-export function OrderModal({ table, area, menus, categories, taxes, promotions, staffId, branchId, accountId, onClose, orderType = "dine-in" }: OrderModalProps) {
+export function OrderModal({ table, area, menus, categories, taxes, promotions, shiftId, staffId, branchId, accountId, onClose, orderType = "dine-in" }: OrderModalProps) {
   const router = useRouter()
   const [pax, setPax] = useState<number | null>(orderType === "take-away" ? 1 : null)
   const [tempPax, setTempPax] = useState<number>(table.capacity || 1)
-  
+
   const [activeSeat, setActiveSeat] = useState<number>(1)
   const [activeCategoryId, setActiveCategoryId] = useState<string>("all")
   const [searchQuery, setSearchQuery] = useState("")
@@ -42,31 +48,32 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
           <p className="text-gray-500 text-center text-sm mb-8">
             Meja {table.name} • Kapasitas {table.capacity}
           </p>
-          
+
           <div className="flex items-center justify-center gap-6 mb-8">
-            <button 
+            <button
               onClick={() => setTempPax(Math.max(1, tempPax - 1))}
               className="w-14 h-14 rounded-full bg-gray-50 border border-gray-200 flex items-center justify-center text-gray-600 hover:bg-red-50 hover:text-red-500 hover:border-red-200 transition-all shadow-sm"
             >
               <Minus size={24} />
             </button>
             <span className="text-5xl font-black text-gray-800 w-20 text-center">{tempPax}</span>
-            <button 
+            <button
+              disabled={tempPax === table.capacity}
               onClick={() => setTempPax(tempPax + 1)}
               className="w-14 h-14 rounded-full bg-gray-50 border border-gray-200 flex items-center justify-center text-gray-600 hover:bg-teal-50 hover:text-teal-600 hover:border-teal-200 transition-all shadow-sm"
             >
               <Plus size={24} />
             </button>
           </div>
-          
+
           <div className="flex gap-4">
-            <button 
+            <button
               onClick={onClose}
               className="flex-1 py-3.5 bg-white border-2 border-gray-200 text-gray-600 font-bold rounded-2xl hover:bg-gray-50 hover:text-gray-800 transition-colors"
             >
               Batal
             </button>
-            <button 
+            <button
               onClick={() => setPax(tempPax)}
               className="flex-1 py-3.5 bg-teal-500 text-white font-bold rounded-2xl hover:bg-teal-600 transition-all shadow-lg shadow-teal-500/30"
             >
@@ -79,7 +86,6 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
   }
 
   // -- 2. ORDERING SCREEN --
-
   const filteredMenus = menus.filter(m => {
     const matchCategory = activeCategoryId === "all" || m.categoryId?._id === activeCategoryId || m.categoryId === activeCategoryId;
     const matchSearch = m.name.toLowerCase().includes(searchQuery.toLowerCase());
@@ -97,15 +103,13 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
   }
 
   const updateQuantity = (menuId: string, seat: number, delta: number) => {
-    setCart(prev => {
-      return prev.map(item => {
-        if (item.menuId === menuId && item.seat === seat) {
-          const newQty = item.quantity + delta;
-          return newQty > 0 ? { ...item, quantity: newQty } : item;
-        }
-        return item;
-      })
-    })
+    setCart(prev => prev.map(item => {
+      if (item.menuId === menuId && item.seat === seat) {
+        const newQty = item.quantity + delta;
+        return newQty > 0 ? { ...item, quantity: newQty } : item;
+      }
+      return item;
+    }))
   }
 
   const removeItem = (menuId: string, seat: number) => {
@@ -117,13 +121,10 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
   }
 
   const activeCart = cart.filter(item => item.seat === activeSeat)
-  
+
   // -- Calculations --
   let baseSubtotal = 0;
-  cart.forEach(item => {
-    baseSubtotal += (item.price * item.quantity);
-  });
-
+  cart.forEach(item => { baseSubtotal += (item.price * item.quantity); });
   const grandTotal = baseSubtotal;
 
   const handleSaveDraft = async () => {
@@ -144,18 +145,92 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
       totalDiscountAmount: 0,
       taxes: [],
       appliedPromotions: [],
-      totalAmount: grandTotal
+      totalAmount: grandTotal,
+      shiftId,  // dikirim langsung dari shift yang sudah dipilih di level halaman
     }
 
-    const res = await createDraftOrderAction(payload)
-    setIsSubmitting(false)
+    try {
+      if (!navigator.onLine) {
+        // Mode Offline: Simpan pesanan ke IndexedDB
+        const clientOrderId = newClientOrderId()
+        await saveOfflineOrder({
+          clientOrderId,
+          accountId: accountId || area?.accountId || "",
+          branchId: branchId || area?.branchId || "",
+          staffId: staffId || "offline-staff",
+          shiftId,
+          tableId: table ? table._id : undefined,
+          tableName: table ? table.name : "Take Away",
+          tableAreaId: area ? area._id : undefined,
+          areaName: area ? area.name : undefined,
+          pax: pax || 1,
+          orderType,
+          status: "draft",
+          items: cart.map((c: any) => ({
+            menuId: c.menuId,
+            name: c.menuName || c.name || "Menu",
+            menuName: c.menuName || c.name || "Menu",
+            price: c.price,
+            quantity: c.quantity,
+            seat: c.seat || 1,
+            notes: c.notes || "",
+            paidQuantity: 0,
+          })),
+          subtotal: baseSubtotal,
+          taxAmount: 0,
+          discountAmount: 0,
+          totalAmount: grandTotal,
+        })
+        setIsSubmitting(false)
+        alert("Mode Offline: Pesanan tersimpan sebagai Draft lokal. Buka halaman Pesanan > Draft untuk mengaktifkannya.")
+        onClose()
+        return
+      }
 
-    if (res.success) {
-      alert("Pesanan draft berhasil dibuat!")
+      const res = await createDraftOrderAction(payload)
+      setIsSubmitting(false)
+
+      if (res.success) {
+        alert("Pesanan draft berhasil dibuat!")
+        onClose()
+        router.refresh()
+      } else {
+        alert("Gagal membuat pesanan: " + res.message)
+      }
+    } catch (err: any) {
+      // Jika terjadi gangguan jaringan saat request ke server
+      const clientOrderId = newClientOrderId()
+      await saveOfflineOrder({
+        clientOrderId,
+        accountId: accountId || area?.accountId || "",
+        branchId: branchId || area?.branchId || "",
+        staffId: staffId || "offline-staff",
+        shiftId,
+        tableId: table ? table._id : undefined,
+        tableName: table ? table.name : "Take Away",
+        tableAreaId: area ? area._id : undefined,
+        areaName: area ? area.name : undefined,
+        pax: pax || 1,
+        orderType,
+        status: "active",
+        items: cart.map((c: any) => ({
+          menuId: c.menuId,
+          name: c.menuName || c.name || "Menu",
+          menuName: c.menuName || c.name || "Menu",
+          price: c.price,
+          quantity: c.quantity,
+          seat: c.seat || 1,
+          notes: c.notes || "",
+          paidQuantity: 0,
+        })),
+        subtotal: baseSubtotal,
+        taxAmount: 0,
+        discountAmount: 0,
+        totalAmount: grandTotal,
+      })
+      setIsSubmitting(false)
+      alert("Koneksi terputus: Pesanan tersimpan sebagai Draft offline. Buka halaman Pesanan > Draft untuk mengaktifkannya.")
       onClose()
-      router.refresh()
-    } else {
-      alert("Gagal membuat pesanan: " + res.message)
     }
   }
 
@@ -172,8 +247,8 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
           </div>
           <div className="relative w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-            <input 
-              type="text" 
+            <input
+              type="text"
               placeholder="Cari menu..."
               className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-xl outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100 transition-all"
               value={searchQuery}
@@ -202,17 +277,31 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
 
         <div className="flex-1 p-6 overflow-auto">
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
-            {filteredMenus.map(menu => (
-              <div key={menu._id} onClick={() => addToCart(menu)} className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 cursor-pointer hover:shadow-md hover:border-teal-200 transition-all flex flex-col h-full group">
+            {filteredMenus.map(menu => {
+              const soldOut = menu.isAvailable === false
+              return (
+              <button
+                key={menu._id}
+                type="button"
+                onClick={() => addToCart(menu)}
+                disabled={soldOut}
+                className={`bg-white p-4 rounded-2xl shadow-sm border text-left transition-all flex flex-col h-full group ${soldOut ? "border-gray-200 opacity-60 cursor-not-allowed" : "border-gray-100 cursor-pointer hover:shadow-md hover:border-teal-200"}`}
+              >
                 <div className="flex-1">
-                  <h3 className="font-bold text-gray-800 group-hover:text-teal-600 transition-colors">{menu.name}</h3>
+                  <h3 className={`font-bold transition-colors ${soldOut ? "text-gray-500" : "text-gray-800 group-hover:text-teal-600"}`}>{menu.name}</h3>
                   <p className="text-xs text-gray-500 mt-1 line-clamp-2">{menu.categoryId?.name}</p>
                 </div>
-                <div className="mt-4 font-black text-teal-600">
+                <div className={`mt-4 font-black ${soldOut ? "text-gray-400" : "text-teal-600"}`}>
                   Rp {menu.price.toLocaleString("id-ID")}
                 </div>
-              </div>
-            ))}
+                {soldOut && (
+                  <span className="mt-2 inline-flex w-fit items-center rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-600">
+                    Habis
+                  </span>
+                )}
+              </button>
+              )
+            })}
           </div>
           {filteredMenus.length === 0 && (
             <div className="h-full flex items-center justify-center text-gray-400 font-medium">
@@ -239,23 +328,17 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
           {Array.from({ length: pax }).map((_, i) => {
             const seatNum = i + 1;
             const isActive = activeSeat === seatNum;
-            // check if seat has items
             const hasItems = cart.some(item => item.seat === seatNum);
-            
             return (
-              <button 
+              <button
                 key={seatNum}
                 onClick={() => setActiveSeat(seatNum)}
                 className={`px-4 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition-all flex items-center gap-2 ${
-                  isActive 
-                    ? "bg-teal-500 text-white shadow-md shadow-teal-500/20" 
-                    : "bg-white text-gray-500 border border-gray-200 hover:bg-gray-100"
+                  isActive ? "bg-teal-500 text-white shadow-md shadow-teal-500/20" : "bg-white text-gray-500 border border-gray-200 hover:bg-gray-100"
                 }`}
               >
                 Seat {seatNum}
-                {hasItems && (
-                  <span className={`w-2 h-2 rounded-full ${isActive ? 'bg-white' : 'bg-teal-500'}`} />
-                )}
+                {hasItems && <span className={`w-2 h-2 rounded-full ${isActive ? "bg-white" : "bg-teal-500"}`} />}
               </button>
             )
           })}
@@ -267,7 +350,7 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
               <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center">
                 <ShoppingCart size={24} className="text-gray-300" />
               </div>
-              <p className="font-medium text-sm text-center">Belum ada pesanan<br/>untuk Seat {activeSeat}</p>
+              <p className="font-medium text-sm text-center">Belum ada pesanan<br />untuk Seat {activeSeat}</p>
             </div>
           ) : (
             activeCart.map(item => (
@@ -288,9 +371,9 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
                   </div>
                 </div>
                 <div className="flex gap-2">
-                  <input 
-                    type="text" 
-                    placeholder="Catatan..." 
+                  <input
+                    type="text"
+                    placeholder="Catatan..."
                     className="flex-1 text-xs px-3 py-2 bg-gray-50 border border-gray-100 rounded-xl outline-none focus:bg-white focus:border-teal-500 transition-colors"
                     value={item.notes}
                     onChange={(e) => updateNotes(item.menuId, item.seat, e.target.value)}
@@ -307,14 +390,13 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
               <span>Subtotal Barang</span>
               <span>Rp {baseSubtotal.toLocaleString("id-ID")}</span>
             </div>
-
             <div className="flex items-center justify-between font-black text-xl text-gray-800 mt-2 pt-2 border-t border-gray-100">
               <span>Grand Total</span>
               <span className="text-teal-600">Rp {Math.round(grandTotal).toLocaleString("id-ID")}</span>
             </div>
           </div>
           <div className="p-4 pt-0">
-            <button 
+            <button
               disabled={cart.length === 0 || isSubmitting}
               onClick={handleSaveDraft}
               className="w-full py-3.5 bg-teal-500 hover:bg-teal-600 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white rounded-2xl font-bold transition-all flex items-center justify-center gap-2 shadow-lg shadow-teal-500/30 disabled:shadow-none"

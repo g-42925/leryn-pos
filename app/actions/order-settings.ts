@@ -2,11 +2,13 @@
 
 import { connectToDatabase } from "@/lib/mongodb"
 import OrderSettings from "@/model/order-settings"
+import { guardAdmin, guardBranch, UNAUTHORIZED } from "@/lib/action-guard"
 
 // ─── GET ────────────────────────────────────────────────────────────────────
 
 export async function getOrderSettingsAction(accountId: string, branchId: string) {
   try {
+    if (!(await guardAdmin(accountId))) return UNAUTHORIZED
     await connectToDatabase()
     let settings = await OrderSettings.findOne({ accountId, branchId }).lean()
 
@@ -27,7 +29,7 @@ export async function getOrderSettingsAction(accountId: string, branchId: string
   }
 }
 
-// ─── TOGGLE ENABLE/DISABLE ──────────────────────────────────────────────────
+// Service charge menentukan total pembayaran, jadi hanya admin yang boleh mengubahnya.
 
 export async function toggleOrderTypeAction(
   accountId: string,
@@ -36,6 +38,7 @@ export async function toggleOrderTypeAction(
   enabled: boolean
 ) {
   try {
+    if (!(await guardAdmin(accountId)) || !(await guardBranch(accountId, branchId))) return UNAUTHORIZED
     await connectToDatabase()
     const update = { [`${orderType}.enabled`]: enabled }
     await OrderSettings.findOneAndUpdate(
@@ -59,10 +62,11 @@ export async function addServiceChargeAction(
   percentage: number
 ) {
   try {
+    if (!(await guardAdmin(accountId)) || !(await guardBranch(accountId, branchId))) return UNAUTHORIZED
     await connectToDatabase()
 
     if (!name.trim()) return { success: false, message: "Nama service charge wajib diisi." }
-    if (percentage < 0) return { success: false, message: "Persentase tidak boleh negatif." }
+    if (!Number.isFinite(percentage) || percentage < 0) return { success: false, message: "Persentase tidak boleh negatif." }
 
     const update = { $push: { [`${orderType}.serviceCharges`]: { name: name.trim(), percentage } } }
     await OrderSettings.findOneAndUpdate(
@@ -86,6 +90,7 @@ export async function deleteServiceChargeAction(
   chargeId: string
 ) {
   try {
+    if (!(await guardAdmin(accountId)) || !(await guardBranch(accountId, branchId))) return UNAUTHORIZED
     await connectToDatabase()
 
     const update = { $pull: { [`${orderType}.serviceCharges`]: { _id: chargeId } } }
