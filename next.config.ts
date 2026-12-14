@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  allowedDevOrigins: ["*.vercel.run"],
   output: "standalone",
   /* config options here */
   experimental: {

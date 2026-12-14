@@ -76,10 +76,13 @@ function Form() {
             </div>
           </div>
 
-          <button type="submit" className="group p-4 mt-4 rounded-xl bg-blue-600 hover:bg-blue-700 shadow-xl shadow-blue-600/30 text-white font-bold transition-all w-full flex justify-center items-center gap-2 active:scale-[0.98]">
-            Sign Into POS
+          <button type="submit" disabled={_login.isPending} className="group p-4 mt-4 rounded-xl bg-blue-600 hover:bg-blue-700 shadow-xl shadow-blue-600/30 text-white font-bold transition-all w-full flex justify-center items-center gap-2 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed">
+            {_login.isPending ? "Signing In..." : "Sign Into POS"}
             <svg className="w-5 h-5 transition-transform group-hover:translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
           </button>
+          {!_login.state.success && _login.state.message && (
+            <p role="alert" className="text-sm text-red-600 font-medium text-center">{_login.state.message}</p>
+          )}
         </div>
       </div>
     </form>
