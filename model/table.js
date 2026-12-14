@@ -33,6 +33,11 @@ const TableSchema = new Schema(
       default: "available",
       required: true,
     },
+    // Token publik untuk QR self-order pelanggan
+    qrToken: {
+      type: String,
+      default: "",
+    },
     x: {
       type: Number,
       required: true,
@@ -48,5 +53,6 @@ const TableSchema = new Schema(
 );
 
 TableSchema.index({ accountId: 1, branchId: 1, tableAreaId: 1 });
+TableSchema.index({ qrToken: 1 }, { sparse: true });
 
 export default models.Table || model("Table", TableSchema);

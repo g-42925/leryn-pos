@@ -3,6 +3,8 @@ import crypto from "crypto"
 import { connectToDatabase } from "@/lib/mongodb"
 import Order from "@/model/order"
 import Table from "@/model/table"
+import { awardPointsForOrder } from "@/lib/loyalty-service"
+import { logAudit } from "@/lib/audit"
 import { recordNonCashToShiftByOrder } from "@/app/actions/process-payment"
 
 /**
@@ -30,6 +32,7 @@ const settle = (
   order.seatPayments.forEach((sp: any) => {
     if (predicate(sp)) {
       sp.status = "paid"
+      sp.midtransStatus = "settled"
       sp.paidAt = now
     }
   })
@@ -66,10 +69,49 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ message: "Invalid signature" }, { status: 403 })
     }
 
-    // --- 2. Hanya proses pembayaran yang berhasil ---
+    // --- 2. Verifikasi status ---
     const isSettled =
       transaction_status === "settlement" ||
       (transaction_status === "capture" && fraud_status === "accept")
+
+    const isFailed =
+      transaction_status === "expire" ||
+      transaction_status === "deny" ||
+      transaction_status === "cancel"
+
+    if (isFailed) {
+      await connectToDatabase()
+
+      const allPatternFail = /^(.+)-ALL$/
+      const seatPatternFail = /^(.+)-SEAT-(.+)$/
+      const matchAll = order_id.match(allPatternFail)
+      const matchSeat = order_id.match(seatPatternFail)
+      const failedMongoId = matchAll ? matchAll[1] : matchSeat ? matchSeat[1] : null
+
+      if (failedMongoId) {
+        const failedOrder = await Order.findById(failedMongoId)
+        if (failedOrder) {
+          const reason = transaction_status === "expire"
+            ? "Pembayaran QRIS kedaluwarsa"
+            : transaction_status === "deny"
+              ? "Pembayaran QRIS ditolak (fraud)"
+              : "Pembayaran QRIS dibatalkan"
+
+          failedOrder.seatPayments.forEach((sp: any) => {
+            // Hanya tandai seat yang belum lunas sebagai gagal
+            if (sp.status === "unpaid") {
+              sp.midtransStatus = "failed"
+              sp.failedReason = reason
+            }
+          })
+          failedOrder.markModified("seatPayments")
+          await failedOrder.save()
+          console.log("[Midtrans Webhook] Payment failed:", { order_id, transaction_status })
+        }
+      }
+
+      return NextResponse.json({ message: "OK - payment failed" }, { status: 200 })
+    }
 
     if (!isSettled) {
       return NextResponse.json({ message: "OK - not settled" }, { status: 200 })
@@ -140,6 +182,28 @@ export async function POST(req: NextRequest) {
 
     // Catat ke shift kasir (idempoten berdasarkan referenceId = order_id Midtrans).
     await recordNonCashToShiftByOrder(mongoId, paidAmount, "qris", `midtrans:${order_id}`)
+
+    if (order.status === "completed" && order.customerPhone) {
+      await awardPointsForOrder({
+        accountId: order.accountId,
+        branchId: String(order.branchId),
+        orderId: String(order._id),
+        totalAmount: order.totalAmount || 0,
+        customerPhone: order.customerPhone,
+        customerName: order.customerName,
+      }).catch((err) => console.error("[Loyalty] award failed:", err?.message))
+    }
+
+    await logAudit({
+      accountId: order.accountId,
+      branchId: String(order.branchId),
+      actorType: "system",
+      actorName: "Midtrans webhook",
+      action: "payment.qris_settled",
+      entity: "order",
+      entityId: String(order._id),
+      details: { order_id, paidAmount },
+    })
 
     console.log("[Midtrans Webhook] Payment recorded:", { order_id, targetSeats, paidAmount })
     return NextResponse.json({ message: "OK" }, { status: 200 })

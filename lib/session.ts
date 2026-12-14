@@ -43,7 +43,20 @@ function base64UrlDecode(value: string): Uint8Array<ArrayBuffer> | null {
 }
 
 function getSecret(): string {
-  return process.env.SESSION_SECRET || "leryn-pos-dev-secret-ganti-di-produksi"
+  const secret = process.env.SESSION_SECRET
+  if (secret && secret.length >= 16) return secret
+
+  // Di produksi, token tanpa secret kuat bisa dipalsukan siapa pun.
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "SESSION_SECRET belum diset (minimal 16 karakter). Set di .env sebelum deploy produksi."
+    )
+  }
+
+  console.warn(
+    "[session] SESSION_SECRET belum diset; memakai secret pengembangan. Jangan dipakai di produksi."
+  )
+  return "leryn-pos-dev-secret-ganti-di-produksi"
 }
 
 let cachedKey: Promise<CryptoKey> | null = null

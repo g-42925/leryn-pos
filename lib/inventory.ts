@@ -2,6 +2,8 @@ import { connectToDatabase } from "@/lib/mongodb"
 import { inventoryItem } from "@/model/inventory-item"
 import { inventoryBatch } from "@/model/inventory-batch"
 import { inventoryTransaction } from "@/model/inventory-transaction"
+import Menu from "@/model/menu"
+import Recipe from "@/model/recipe"
 
 export interface StockMovementInput {
   itemId: string
@@ -112,4 +114,136 @@ export async function applyStockMovement({
   } catch (error: unknown) {
     return { success: false as const, message: error instanceof Error ? error.message : "Gagal memproses stok" }
   }
+}
+
+/**
+ * Potong stok secara atomik untuk kebutuhan pesanan.
+ * Syarat kecukupan stok ada di dalam query update, sehingga aman dari
+ * race condition antar kasir tanpa memerlukan replica set (transaksi).
+ */
+export async function deductStockAtomic({
+  itemId,
+  accountId,
+  amount,
+  source = "penjualan",
+}: {
+  itemId: string
+  accountId: string
+  amount: number
+  source?: string
+}): Promise<{ success: true } | { success: false; message: string }> {
+  await connectToDatabase()
+  if (amount <= 0) return { success: false, message: "Jumlah harus lebih dari 0" }
+
+  const updated = await inventoryItem.findOneAndUpdate(
+    { _id: itemId, accountId, usageQty: { $gte: amount } },
+    { $inc: { usageQty: -amount } },
+    { new: true }
+  )
+  if (!updated) return { success: false, message: "Stok tidak mencukupi" }
+
+  if (updated.hasExpiry !== false) {
+    const batches = await inventoryBatch
+      .find({ inventoryItemId: updated._id, accountId, status: "active" })
+      .sort({ expirationDate: 1 })
+      .lean()
+    let remaining = amount
+    for (const batch of batches as any[]) {
+      if (remaining <= 0) break
+      const take = Math.min(batch.currentUsageQty, remaining)
+      remaining -= take
+      const nextQty = batch.currentUsageQty - take
+      await inventoryBatch.updateOne(
+        { _id: batch._id },
+        { $set: { currentUsageQty: nextQty, status: nextQty <= 0 ? "depleted" : "active" } }
+      )
+    }
+  }
+
+  await inventoryItem.updateOne(
+    { _id: updated._id },
+    { $set: { stockQty: updated.usageQty / (updated.conversionValue || 1) } }
+  )
+
+  await inventoryTransaction.create({
+    inventoryItemId: updated._id,
+    inventoryBatchId: null,
+    accountId,
+    branchId: updated.branchId,
+    type: "out",
+    amount,
+    source,
+    isEditable: false,
+  })
+
+  return { success: true }
+}
+
+/** Kembalikan stok yang sudah dipotong (mis. aktivasi order gagal). */
+export async function restoreStockAtomic({
+  itemId,
+  accountId,
+  amount,
+  source = "pembatalan",
+}: {
+  itemId: string
+  accountId: string
+  amount: number
+  source?: string
+}): Promise<void> {
+  await connectToDatabase()
+  if (amount <= 0) return
+  const updated = await inventoryItem.findOneAndUpdate(
+    { _id: itemId, accountId },
+    { $inc: { usageQty: amount } },
+    { new: true }
+  )
+  if (!updated) return
+  await inventoryItem.updateOne(
+    { _id: updated._id },
+    { $set: { stockQty: updated.usageQty / (updated.conversionValue || 1) } }
+  )
+  await inventoryTransaction.create({
+    inventoryItemId: updated._id,
+    inventoryBatchId: null,
+    accountId,
+    branchId: updated.branchId,
+    type: "in",
+    amount,
+    source,
+    isEditable: false,
+  })
+}
+
+/**
+ * Tandai menu yang bahan bakunya habis agar tidak bisa dipesan.
+ * Hanya mengubah ke tidak-tersedia; mengaktifkan kembali dilakukan admin
+ * supaya toggle manual admin tidak tertimpa otomatis.
+ */
+export async function refreshMenuAvailability(
+  accountId: string,
+  branchId: string,
+  inventoryItemIds: string[]
+): Promise<void> {
+  if (!inventoryItemIds.length) return
+  await connectToDatabase()
+
+  const depleted = await inventoryItem.find({
+    _id: { $in: inventoryItemIds },
+    accountId,
+    usageQty: { $lte: 0 },
+  }).lean()
+  if (!depleted.length) return
+
+  const recipes = await Recipe.find({
+    accountId,
+    branchId,
+    "ingredients.inventoryItemId": { $in: depleted.map((d: any) => d._id) },
+  }).lean()
+  if (!recipes.length) return
+
+  await Menu.updateMany(
+    { accountId, branchId, recipeId: { $in: recipes.map((r: any) => r._id) } },
+    { $set: { isAvailable: false } }
+  )
 }

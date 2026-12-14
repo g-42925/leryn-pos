@@ -14,7 +14,8 @@ const CustomerSchema = new Schema(
     },
     email: {
       type: String,
-      required: true,
+      required: false,
+      default: "",
       trim: true,
     },
     phone: {
@@ -24,8 +25,14 @@ const CustomerSchema = new Schema(
     },
     address: {
       type: String,
-      required: true,
+      required: false,
+      default: "",
       trim: true,
+    },
+    loyaltyPoints: {
+      type: Number,
+      default: 0,
+      min: 0,
     },
     active: {
       type: String,
@@ -36,5 +43,7 @@ const CustomerSchema = new Schema(
     timestamps: true,
   }
 );
+
+CustomerSchema.index({ accountId: 1, branchId: 1, phone: 1 });
 
 export default models.Customer || model("Customer", CustomerSchema);

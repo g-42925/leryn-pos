@@ -53,6 +53,19 @@ const InventoryItemSchema = new Schema(
       type: Boolean,
       default: false,
     },
+    // Harga pokok per satuan pakai (usageUnit). Dipakai untuk laporan HPP.
+    costPerUsageUnit: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    // Batas minimum (dalam usageUnit). Selama usageQty <= reorderPoint,
+    // bahan muncul di peringatan stok menipis. 0 berarti belum diatur.
+    reorderPoint: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
   },
   {
     timestamps: true,

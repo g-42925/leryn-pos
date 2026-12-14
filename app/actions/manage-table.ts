@@ -1,5 +1,6 @@
 "use server"
 
+import crypto from "crypto"
 import { connectToDatabase } from "@/lib/mongodb"
 import TableArea from "@/model/table-area"
 import Table from "@/model/table"
@@ -93,6 +94,7 @@ export async function addTableAction(accountId: string, branchId: string, tableA
       tableAreaId,
       name,
       capacity,
+      qrToken: crypto.randomBytes(16).toString("hex"),
     })
 
     return { success: true, data: JSON.parse(JSON.stringify(newTable)) }
@@ -119,6 +121,54 @@ export async function updateTablePositionAction(accountId: string, tableId: stri
       return { success: false, message: "Meja tidak ditemukan" }
     }
     return { success: true, data: JSON.parse(JSON.stringify(updatedTable)) }
+  } catch (error: unknown) {
+    return { success: false, message: (error as Error).message }
+  }
+}
+
+/**
+ * Pastikan meja punya QR token publik (untuk self-order pelanggan).
+ * Token lama tidak dirotasi kecuali diminta lewat resetQrTokenAction.
+ */
+export async function ensureQrTokenAction(tableId: string) {
+  try {
+    await connectToDatabase()
+    const table = await Table.findById(tableId)
+    if (!table) return { success: false, message: "Meja tidak ditemukan" }
+
+    const scope = await guardAdmin(table.accountId)
+    if (!scope) return UNAUTHORIZED
+
+    if (!table.qrToken) {
+      table.qrToken = crypto.randomBytes(16).toString("hex")
+      await table.save()
+    }
+
+    return {
+      success: true,
+      data: { tableId: String(table._id), name: table.name, qrToken: table.qrToken },
+    }
+  } catch (error: unknown) {
+    return { success: false, message: (error as Error).message }
+  }
+}
+
+export async function resetQrTokenAction(tableId: string) {
+  try {
+    await connectToDatabase()
+    const table = await Table.findById(tableId)
+    if (!table) return { success: false, message: "Meja tidak ditemukan" }
+
+    const scope = await guardAdmin(table.accountId)
+    if (!scope) return UNAUTHORIZED
+
+    table.qrToken = crypto.randomBytes(16).toString("hex")
+    await table.save()
+
+    return {
+      success: true,
+      data: { tableId: String(table._id), name: table.name, qrToken: table.qrToken },
+    }
   } catch (error: unknown) {
     return { success: false, message: (error as Error).message }
   }

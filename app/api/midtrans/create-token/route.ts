@@ -5,7 +5,7 @@ import MidtransClient from "midtrans-client"
 import { getStaffSession } from "@/lib/auth"
 
 const snap = new MidtransClient.Snap({
-  isProduction: false,
+  isProduction: process.env.MIDTRANS_IS_PRODUCTION === "true",
   serverKey: process.env.MIDTRANS_SERVER_KEY || "",
   clientKey: process.env.MIDTRANS_CLIENT_KEY || "",
 })
@@ -119,6 +119,17 @@ export async function POST(req: NextRequest) {
     }
 
     const transaction = await snap.createTransaction(parameter)
+
+    // Tandai seat yang menunggu pembayaran QRIS
+    order.seatPayments.forEach((sp: any) => {
+      if (sp.status === "unpaid") {
+        sp.midtransOrderId = midtransOrderId
+        sp.midtransStatus = "pending"
+        sp.failedReason = ""
+      }
+    })
+    order.markModified("seatPayments")
+    await order.save()
 
     return NextResponse.json({
       success: true,

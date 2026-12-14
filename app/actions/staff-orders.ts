@@ -8,7 +8,10 @@ import Menu from "@/model/menu"
 import Recipe from "@/model/recipe"
 import { inventoryItem } from "@/model/inventory-item"
 import Table from "@/model/table"
-import { applyStockMovement } from "@/lib/inventory"
+import { deductStockAtomic, refreshMenuAvailability, restoreStockAtomic } from "@/lib/inventory"
+import { priceOrderInput, totalsForExistingItems } from "@/lib/order-pricing"
+import { refundMidtransTransaction } from "@/app/actions/midtrans"
+import { assertCapability } from "@/lib/staff-permission"
 import Shift from "@/model/shift"
 
 async function getStaffContext() {
@@ -63,9 +66,9 @@ export async function createDraftOrderAction(data: {
   try {
     const session = await getStaffContext()
     if (!session) return { success: false, message: "Sesi tidak valid." }
-    data.accountId = session.accountId
-    data.branchId = session.branchId
-    data.staffId = session.staffId
+    const accountId = session.accountId
+    const branchId = session.branchId
+    const staffId = session.staffId
 
     await connectToDatabase()
 
@@ -73,44 +76,74 @@ export async function createDraftOrderAction(data: {
     if (data.clientOrderId) {
       const existing = await Order.findOne({
         clientOrderId: data.clientOrderId,
-        accountId: data.accountId,
-        branchId: data.branchId,
+        accountId,
+        branchId,
       }).lean()
       if (existing) {
         return { success: true, data: JSON.parse(JSON.stringify(existing)), deduplicated: true }
       }
     }
 
+    // Harga & total SELALU dihitung ulang dari master menu.
+    // Harga klien tidak dipercaya (data.items klien hanya menuId/qty/seat/tambahan/notes).
+    let priced
+    try {
+      const wantsDiscount = (data.items || []).some(
+        (item: any) => (Number(item.discountAmount) || 0) > 0
+      ) || (data.appliedPromotions || []).length > 0
+      if (wantsDiscount) {
+        const discountPermission = await assertCapability("apply_discount")
+        if (!discountPermission.ok) return { success: false, message: discountPermission.message }
+      }
+      priced = await priceOrderInput({
+        accountId,
+        branchId,
+        items: data.items || [],
+        orderType: data.orderType,
+      })
+    } catch (pricingError: any) {
+      return { success: false, message: pricingError.message }
+    }
+
+    // Shift wajib ada: pesanan tanpa shift membuat laporan kas dan nomor
+    // antrean hilang. Jangan diam-diam menyimpan orderNumber kosong.
     let shiftIdToUse = data.shiftId || "";
-    let generatedOrderNumber = "";
-
-    // Fallback: jika shiftId tidak dikirim, cari shift open di branch
-    if (!shiftIdToUse) {
-      const activeShift = await Shift.findOne({ accountId: data.accountId, branchId: data.branchId, status: "open" }).lean();
-      if (activeShift) {
-        shiftIdToUse = (activeShift as any)._id.toString();
-      }
+    const activeShift = await Shift.findOne({
+      ...(shiftIdToUse ? { _id: shiftIdToUse } : {}),
+      accountId,
+      branchId,
+      status: "open",
+    }).lean();
+    if (!activeShift) {
+      return { success: false, message: "Tidak ada shift kasir yang terbuka. Buka shift terlebih dahulu sebelum membuat pesanan." }
     }
+    shiftIdToUse = (activeShift as any)._id.toString();
 
-    // Atomic increment: gunakan findOneAndUpdate agar tidak ada race condition
-    // ketika dua pesanan dibuat hampir bersamaan
-    if (shiftIdToUse) {
-      const updatedShift = await Shift.findOneAndUpdate(
-        { _id: shiftIdToUse, status: "open" },
-        { $inc: { orderCounter: 1 } },
-        { new: true }  // kembalikan dokumen SETELAH diupdate
-      );
-      if (updatedShift) {
-        // Format 3 digit: 001, 002, ..., 999
-        generatedOrderNumber = updatedShift.orderCounter.toString().padStart(3, "0");
-      }
-    }
+    const updatedShift = await Shift.findOneAndUpdate(
+      { _id: shiftIdToUse, status: "open" },
+      { $inc: { orderCounter: 1 } },
+      { new: true }  // kembalikan dokumen SETELAH diupdate
+    );
+    const generatedOrderNumber = (updatedShift?.orderCounter || 0).toString().padStart(3, "0");
 
     const newOrder = await Order.create({
-      ...data,
+      accountId,
+      branchId,
+      staffId,
+      tableId: data.tableId || "",
+      tableName: data.tableName || "",
+      tableAreaId: data.tableAreaId || "",
+      pax: data.pax || 1,
+      orderType: data.orderType || "dine-in",
+      items: priced.items,
+      subtotal: priced.subtotal,
+      totalDiscountAmount: priced.totalDiscountAmount,
+      taxes: priced.taxes,
+      serviceCharges: priced.serviceCharges,
+      appliedPromotions: priced.appliedPromotions,
+      totalAmount: priced.totalAmount,
       shiftId: shiftIdToUse,
       orderNumber: generatedOrderNumber,
-      orderType: data.orderType || "dine-in",
       clientOrderId: data.clientOrderId || "",
       status: "draft",
     })
@@ -143,13 +176,41 @@ export async function updateDraftOrderAction(
       return { success: false, message: "Pesanan draft tidak ditemukan atau sudah tidak berstatus draft." }
     }
 
-    order.items = data.items
-    order.subtotal = data.subtotal
-    order.totalDiscountAmount = data.totalDiscountAmount
-    order.taxes = data.taxes
-    order.appliedPromotions = data.appliedPromotions
-    order.totalAmount = data.totalAmount
-    order.pax = data.pax
+    // Hitung ulang harga dari master menu; diskon manual dan promo dibawa
+    // ulang lewat parameter tervalidasi, bukan dari angka klien.
+    let priced
+    try {
+      const wantsDiscount = (data.items || []).some(
+        (item: any) => (Number(item.discountAmount) || 0) > 0
+      )
+      if (wantsDiscount) {
+        const discountPermission = await assertCapability("apply_discount")
+        if (!discountPermission.ok) return { success: false, message: discountPermission.message }
+      }
+      priced = await priceOrderInput({
+        accountId,
+        branchId,
+        items: data.items || [],
+        orderType: order.orderType,
+        itemDiscounts: (data.items || []).map((item: any) => ({
+          menuId: String(item.menuId),
+          seat: Math.max(1, Math.floor(Number(item.seat) || 1)),
+          discountAmount: Number(item.discountAmount) || 0,
+        })),
+        promoId: order.appliedPromotions?.[0]?.promotionId,
+      })
+    } catch (pricingError: any) {
+      return { success: false, message: pricingError.message }
+    }
+
+    order.items = priced.items as any
+    order.subtotal = priced.subtotal
+    order.totalDiscountAmount = priced.totalDiscountAmount
+    order.taxes = priced.taxes as any
+    order.serviceCharges = priced.serviceCharges as any
+    order.appliedPromotions = priced.appliedPromotions as any
+    order.totalAmount = priced.totalAmount
+    order.pax = data.pax || order.pax
 
     await order.save()
     return { success: true, data: JSON.parse(JSON.stringify(order)) }
@@ -190,30 +251,25 @@ export async function activateOrderAction(orderId: string, accountId: string, br
       }
     }
 
-    // 3. Validasi stok semua bahan baku
+    // 3. Potong stok secara ATOMIK, dengan kompensasi bila ada yang gagal.
+    const deducted: { itemId: string; amount: number }[] = []
     for (const [invId, totalQtyNeeded] of Object.entries(inventoryRequirements)) {
-      const item = await inventoryItem.findOne({ _id: invId, accountId, branchId })
-      if (!item) {
-        return { success: false, message: `Bahan baku dengan ID ${invId} tidak ditemukan.` }
-      }
-      if (item.usageQty < totalQtyNeeded) {
-        return { success: false, message: `Stok bahan baku '${item.name}' tidak mencukupi. (Butuh: ${totalQtyNeeded}, Tersedia: ${item.usageQty})` }
-      }
-    }
-
-    // 4. Potong stok (karena validasi di atas sudah lulus, kita bisa update dengan aman)
-    for (const [invId, totalQtyNeeded] of Object.entries(inventoryRequirements)) {
-      const result = await applyStockMovement({
+      const result = await deductStockAtomic({
         itemId: invId,
         accountId,
-        type: "out",
         amount: Number(totalQtyNeeded),
-        source: "penjualan",
-        isEditable: false,
-      });
+      })
       if (!result.success) {
-        return { success: false, message: `Gagal memotong stok: ${result.message}` };
+        for (const d of deducted) {
+          await restoreStockAtomic({ itemId: d.itemId, accountId, amount: d.amount })
+        }
+        const missing = await inventoryItem.findOne({ _id: invId, accountId, branchId }, { name: 1 }).lean()
+        return {
+          success: false,
+          message: `Stok bahan baku '${(missing as any)?.name || invId}' tidak mencukupi. (Butuh: ${totalQtyNeeded})`,
+        }
       }
+      deducted.push({ itemId: invId, amount: Number(totalQtyNeeded) })
     }
 
     // 5. Inisialisasi seatPayments jika belum ada
@@ -261,9 +317,195 @@ export async function activateOrderAction(orderId: string, accountId: string, br
     // 6. Ubah status order menjadi active
     order.status = "active"
     order.paymentStatus = "unpaid"
-    await order.save()
+    try {
+      await order.save()
+    } catch (saveError: any) {
+      // Simpan gagal: kembalikan seluruh potongan stok agar tidak ada
+      // stok yang hilang tanpa transaksi.
+      for (const d of deducted) {
+        await restoreStockAtomic({ itemId: d.itemId, accountId, amount: d.amount })
+      }
+      return { success: false, message: `Gagal mengaktifkan pesanan: ${saveError.message}` }
+    }
+
+    // 7. Menu yang bahannya habis otomatis tidak bisa dipesan lagi.
+    try {
+      await refreshMenuAvailability(accountId, branchId, deducted.map((d) => d.itemId))
+    } catch (availabilityError) {
+      console.error("Gagal memperbarui ketersediaan menu:", availabilityError)
+    }
 
     return { success: true, message: "Pesanan berhasil diaktifkan dan stok telah dipotong." }
+  } catch (error: any) {
+    return { success: false, message: error.message }
+  }
+}
+
+/**
+ * Tambah item ke pesanan yang sudah aktif (pesanan susulan / second round).
+ * Harga dihitung server, stok dipotong untuk item baru saja, lalu tagihan
+ * dan pembagian per seat dihitung ulang tanpa mengubah seat yang sudah dibayar.
+ */
+export async function addItemsToActiveOrderAction(
+  orderId: string,
+  rawItems: any[],
+  seat?: number
+) {
+  try {
+    const session = await getStaffContext()
+    if (!session) return { success: false, message: "Sesi tidak valid." }
+    const { accountId, branchId } = session
+
+    if (!Array.isArray(rawItems) || rawItems.length === 0) {
+      return { success: false, message: "Tidak ada item yang ditambahkan." }
+    }
+
+    await connectToDatabase()
+
+    const order = await Order.findOne({
+      _id: orderId,
+      accountId,
+      branchId,
+      status: { $in: ["active", "partially_paid"] },
+    })
+    if (!order) {
+      return { success: false, message: "Pesanan aktif tidak ditemukan." }
+    }
+    if (order.paymentStatus === "paid") {
+      return { success: false, message: "Pesanan sudah lunas dan tidak bisa ditambah." }
+    }
+
+    let priced
+    try {
+      priced = await priceOrderInput({
+        accountId,
+        branchId,
+        items: rawItems,
+        orderType: order.orderType,
+      })
+    } catch (pricingError: any) {
+      return { success: false, message: pricingError.message }
+    }
+
+    const targetSeat = Math.max(
+      1,
+      Math.floor(Number(seat) || Math.max(...order.items.map((i: any) => i.seat || 1), 1))
+    )
+    const newItems = priced.items.map((item) => ({ ...item, seat: targetSeat, status: "pending" }))
+
+    // Potong stok hanya untuk item yang baru ditambahkan.
+    const requirements: Record<string, number> = {}
+    for (const item of newItems) {
+      const menu = await Menu.findOne({ _id: item.menuId, accountId, branchId }).lean()
+      if (!menu || !(menu as any).recipeId) continue
+      const recipe = await Recipe.findOne({ _id: (menu as any).recipeId, accountId, branchId }).lean()
+      if (!recipe) continue
+      for (const ingredient of (recipe as any).ingredients) {
+        const invId = ingredient.inventoryItemId.toString()
+        requirements[invId] = (requirements[invId] || 0) + ingredient.quantity * item.quantity
+      }
+    }
+
+    const deducted: { itemId: string; amount: number }[] = []
+    for (const [invId, amount] of Object.entries(requirements)) {
+      const result = await deductStockAtomic({ itemId: invId, accountId, amount })
+      if (!result.success) {
+        for (const d of deducted) {
+          await restoreStockAtomic({ itemId: d.itemId, accountId, amount: d.amount })
+        }
+        const missing = await inventoryItem.findOne({ _id: invId, accountId }, { name: 1 }).lean()
+        return {
+          success: false,
+          message: `Stok bahan baku '${(missing as any)?.name || invId}' tidak mencukupi.`,
+        }
+      }
+      deducted.push({ itemId: invId, amount })
+    }
+
+    order.items = [...order.items, ...newItems] as any
+
+    const promoDiscount = (order.appliedPromotions || []).reduce(
+      (sum: number, p: any) => sum + (p.amountDeducted || 0),
+      0
+    )
+    const totals = totalsForExistingItems({
+      items: order.items,
+      taxes: order.taxes as any,
+      serviceCharges: order.serviceCharges as any,
+      promoDiscount,
+    })
+
+    order.subtotal = totals.baseSubtotal
+    order.totalDiscountAmount = totals.totalDiscountAmount
+    order.taxes = totals.taxes as any
+    order.serviceCharges = totals.serviceCharges as any
+    order.totalAmount = totals.grandTotal
+
+    // Bagi ulang tagihan per seat. Seat yang sudah dibayar tidak diubah.
+    const seats = ([...new Set((order.items as any[]).map((i: any) => i.seat || 1))] as number[]).sort((a, b) => a - b)
+    const paidBySeat = new Map<number, { status: string; paidAmount: number; midtransOrderId: string; paidAt: any }>()
+    for (const sp of (order.seatPayments as any[]) || []) {
+      if (sp.status === "paid") {
+        paidBySeat.set(sp.seatNo, {
+          status: sp.status,
+          paidAmount: sp.paidAmount,
+          midtransOrderId: sp.midtransOrderId || "",
+          paidAt: sp.paidAt,
+        })
+      }
+    }
+
+    const unpaidSeats = seats.filter((s) => !paidBySeat.has(s))
+    const paidTotal = [...paidBySeat.values()].reduce((sum, v) => sum + v.paidAmount, 0)
+    const remaining = Math.max(0, order.totalAmount - paidTotal)
+
+    order.seatPayments = seats.map((seatNo: number) => {
+      const paid = paidBySeat.get(seatNo)
+      if (paid) {
+        return { seatNo, subtotal: paid.paidAmount, ...paid }
+      }
+      const seatTotal = order.items
+        .filter((i: any) => (i.seat || 1) === seatNo)
+        .reduce((acc: number, i: any) => {
+          const addTotal = (i.additionals || []).reduce((a: number, x: any) => a + x.price, 0)
+          return acc + (i.price + addTotal) * i.quantity - (i.discountAmount || 0)
+        }, 0)
+      const seatSubtotalAll = order.items.reduce((acc: number, i: any) => {
+        const addTotal = (i.additionals || []).reduce((a: number, x: any) => a + x.price, 0)
+        return acc + (i.price + addTotal) * i.quantity - (i.discountAmount || 0)
+      }, 0)
+      const ratio = seatSubtotalAll > 0 ? seatTotal / seatSubtotalAll : 0
+      const amount = Math.round(order.totalAmount * ratio)
+      return {
+        seatNo,
+        subtotal: amount,
+        status: "unpaid",
+        paidAmount: 0,
+        midtransOrderId: "",
+        paidAt: null,
+      }
+    })
+
+    // Selisih pembulatan dimasukkan ke seat belum-bayar terakhir.
+    const assigned = order.seatPayments.reduce((sum: number, sp: any) => sum + sp.subtotal, 0)
+    if (unpaidSeats.length > 0 && assigned !== order.totalAmount) {
+      const lastUnpaid = order.seatPayments.filter((sp: any) => sp.status === "unpaid").pop()
+      if (lastUnpaid) lastUnpaid.subtotal += order.totalAmount - assigned
+    }
+
+    if (order.status === "partially_paid") {
+      order.paymentStatus = "partial"
+    }
+
+    await order.save()
+
+    try {
+      await refreshMenuAvailability(accountId, branchId, deducted.map((d) => d.itemId))
+    } catch (availabilityError) {
+      console.error("Gagal memperbarui ketersediaan menu:", availabilityError)
+    }
+
+    return { success: true, data: JSON.parse(JSON.stringify(order)) }
   } catch (error: any) {
     return { success: false, message: error.message }
   }
@@ -354,6 +596,9 @@ export async function recordMidtransOrderIdAction(
 
 export async function voidOrderAction(orderId: string, voidReason: string) {
   try {
+    const permission = await assertCapability("void_order")
+    if (!permission.ok) return { success: false, message: permission.message }
+
     const session = await getStaffContext()
     if (!session) return { success: false, message: "Sesi tidak valid." }
     const { staffId, branchId, accountId } = session
@@ -385,13 +630,13 @@ export async function voidOrderAction(orderId: string, voidReason: string) {
         for (const [invId, totalQtyNeeded] of Object.entries(itemRequirements)) {
           if (!isPreparingOrReady) {
             // Jika belum dimasak (pending), kembalikan ke stok murni
-            await applyStockMovement({ itemId: invId, accountId, type: "in", amount: Number(totalQtyNeeded), source: "void - dikembalikan", isEditable: false });
+            await restoreStockAtomic({ itemId: invId, accountId, amount: Number(totalQtyNeeded), source: "void - dikembalikan" });
           } else {
             // Jika sudah/sedang dimasak, catat sebagai waste by cancel.
             // Karena saat aktif sudah dicatat sebagai pengeluaran (penjualan),
             // kita harus kembalikan dulu (koreksi), lalu keluarkan lagi sebagai waste.
-            await applyStockMovement({ itemId: invId, accountId, type: "in", amount: Number(totalQtyNeeded), source: "koreksi batal pesanan", isEditable: false });
-            await applyStockMovement({ itemId: invId, accountId, type: "out", amount: Number(totalQtyNeeded), source: "pembatalan", isEditable: false });
+            await restoreStockAtomic({ itemId: invId, accountId, amount: Number(totalQtyNeeded), source: "koreksi batal pesanan" });
+            await deductStockAtomic({ itemId: invId, accountId, amount: Number(totalQtyNeeded), source: "pembatalan" });
           }
         }
       }
@@ -419,6 +664,36 @@ export async function voidOrderAction(orderId: string, voidReason: string) {
       .filter((p: any) => p.method === "cash")
       .reduce((sum: number, p: any) => sum + (p.amount || 0), 0)
 
+    // 1) Refund non-tunai dulu lewat Midtrans. Kalau gagal, pesanan tidak
+    // dibatalkan supaya tidak ada uang pelanggan yang "hilang" tanpa jejak.
+    if (order.refunds.length === 0) {
+      const nonCashPayments = order.payments.filter((p: any) => p.method !== "cash" && (p.amount || 0) > 0)
+      for (const payment of nonCashPayments) {
+        const seatRef =
+          order.seatPayments.find((sp: any) => sp.midtransOrderId)?.midtransOrderId || ""
+        const reference = payment.referenceId || seatRef
+        const result = await refundMidtransTransaction({
+          midtransOrderId: reference,
+          amount: payment.amount,
+          reason: `Pembatalan pesanan: ${voidReason}`,
+        })
+        if (!result.success) {
+          return {
+            success: false,
+            message: `Refund non-tunai (${payment.method}) gagal: ${result.message}. Pesanan belum dibatalkan.`,
+          }
+        }
+        order.refunds.push({
+          amount: payment.amount,
+          reason: `Pembatalan pesanan: ${voidReason}`,
+          refundedBy: staffId,
+          refundMethod: payment.method,
+          refundedAt: new Date(),
+        })
+      }
+    }
+
+    // 2) Refund tunai lewat laci kas shift yang sedang terbuka.
     if (paidCash > 0) {
       const shift = await Shift.findOne({ accountId, branchId, staffId, status: "open" })
       if (!shift) {
@@ -459,8 +734,11 @@ export async function voidOrderAction(orderId: string, voidReason: string) {
   }
 }
 
-export async function refundOrderAction(orderId: string, reason: string) {
+export async function refundOrderAction(orderId: string, reason: string, requestedAmount?: number) {
   try {
+    const permission = await assertCapability("refund_order")
+    if (!permission.ok) return { success: false, message: permission.message }
+
     const session = await getStaffContext()
     if (!session) return { success: false, message: "Sesi tidak valid." }
     const { staffId, branchId, accountId } = session
@@ -469,46 +747,128 @@ export async function refundOrderAction(orderId: string, reason: string) {
     const order = await Order.findOne({ _id: orderId, accountId, branchId })
     if (!order) return { success: false, message: "Pesanan tidak ditemukan." }
 
-    if (order.status !== "completed") {
+    if (order.status !== "completed" && order.status !== "refunded") {
       return { success: false, message: "Hanya pesanan yang sudah selesai yang dapat direfund." }
     }
 
-    order.refunds.push({
-      amount: order.totalAmount,
-      reason,
-      refundedBy: staffId,
-      refundMethod: "cash",
-      refundedAt: new Date()
-    })
+    const paidCash = order.payments
+      .filter((p: any) => p.method === "cash")
+      .reduce((sum: number, p: any) => sum + (p.amount || 0), 0)
+    const paidNonCash = order.payments
+      .filter((p: any) => p.method !== "cash")
+      .reduce((sum: number, p: any) => sum + (p.amount || 0), 0)
 
-    order.status = "refunded"
+    const cashRefunded = order.refunds
+      .filter((r: any) => (r.refundMethod || "cash") === "cash")
+      .reduce((sum: number, r: any) => sum + (r.amount || 0), 0)
+    const nonCashRefunded = order.refunds
+      .filter((r: any) => (r.refundMethod || "cash") !== "cash")
+      .reduce((sum: number, r: any) => sum + (r.amount || 0), 0)
 
-    let cashRefundAmount = 0;
-    for (const p of order.payments) {
-      if (p.method === "cash") {
-        cashRefundAmount += p.amount;
+    const remainingCash = Math.max(0, paidCash - cashRefunded)
+    const remainingNonCash = Math.max(0, paidNonCash - nonCashRefunded)
+    const available = remainingCash + remainingNonCash
+
+    if (available <= 0) {
+      return { success: false, message: "Pesanan ini sudah direfund seluruhnya." }
+    }
+
+    // Jumlah refund tidak boleh melebihi uang yang benar-benar diterima.
+    const amount = requestedAmount && requestedAmount > 0
+      ? Math.min(Math.round(requestedAmount), available)
+      : available
+
+    const cashPortion = Math.min(amount, remainingCash)
+    const nonCashPortion = amount - cashPortion
+
+    // 1) Non-tunai dikembalikan ke metode asalnya lewat Midtrans.
+    if (nonCashPortion > 0) {
+      const seatRef = order.seatPayments.find((sp: any) => sp.midtransOrderId)?.midtransOrderId || ""
+      let remainingToRefund = nonCashPortion
+      for (const payment of order.payments.filter((p: any) => p.method !== "cash" && (p.amount || 0) > 0)) {
+        if (remainingToRefund <= 0) break
+        const take = Math.min(payment.amount, remainingToRefund)
+        const result = await refundMidtransTransaction({
+          midtransOrderId: payment.referenceId || seatRef,
+          amount: take,
+          reason,
+        })
+        if (!result.success) {
+          return {
+            success: false,
+            message: `Refund non-tunai (${payment.method}) gagal: ${result.message}`,
+          }
+        }
+        order.refunds.push({
+          amount: take,
+          reason,
+          refundedBy: staffId,
+          refundMethod: payment.method,
+          refundedAt: new Date(),
+        })
+        remainingToRefund -= take
       }
     }
 
-    if (cashRefundAmount > 0) {
+    // 2) Tunai keluar dari laci kas shift yang terbuka.
+    if (cashPortion > 0) {
       const shift = await Shift.findOne({ accountId, branchId, staffId, status: "open" })
       if (!shift) {
         return { success: false, message: "Buka shift kasir terlebih dahulu untuk mencatat pengembalian uang tunai." }
       }
       shift.cashDrawerTransactions.push({
         type: "out",
-        amount: cashRefundAmount,
-        reason: `Refund Order #${orderId.slice(-6).toUpperCase()}`
+        amount: cashPortion,
+        reason: `Refund Order #${orderId.slice(-6).toUpperCase()}`,
       })
-      shift.expectedCash -= cashRefundAmount
+      shift.expectedCash -= cashPortion
       await shift.save()
+
+      order.refunds.push({
+        amount: cashPortion,
+        reason,
+        refundedBy: staffId,
+        refundMethod: "cash",
+        refundedAt: new Date(),
+      })
     }
 
-    order.paymentStatus = "refunded"
+    const totalRefunded = order.refunds.reduce((sum: number, r: any) => sum + (r.amount || 0), 0)
+    const fullyRefunded = totalRefunded >= paidCash + paidNonCash
+    order.status = fullyRefunded ? "refunded" : "completed"
+    order.paymentStatus = fullyRefunded ? "refunded" as any : order.paymentStatus
     await order.save()
-    return { success: true, message: "Pesanan berhasil di-refund." }
+
+    return {
+      success: true,
+      message: fullyRefunded
+        ? "Pesanan berhasil direfund seluruhnya."
+        : `Refund sebagian berhasil: Rp ${amount.toLocaleString("id-ID")}.`,
+    }
   } catch (error: any) {
     return { success: false, message: error.message }
+  }
+}
+
+/** Ambil pesanan aktif (belum lunas) untuk satu meja. */
+export async function getActiveOrderForTableAction(tableId: string) {
+  try {
+    const session = await getStaffContext()
+    if (!session) return { success: false, message: "Sesi tidak valid.", data: null }
+
+    await connectToDatabase()
+    const order = await Order.findOne({
+      accountId: session.accountId,
+      branchId: session.branchId,
+      tableId,
+      status: { $in: ["active", "partially_paid"] },
+    })
+      .sort({ createdAt: -1 })
+      .lean()
+
+    return { success: true, data: order ? JSON.parse(JSON.stringify(order)) : null }
+  } catch (error: any) {
+    return { success: false, message: error.message, data: null }
   }
 }
 

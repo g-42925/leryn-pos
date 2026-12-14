@@ -1,10 +1,13 @@
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
-import { Store, LogOut } from "lucide-react"
+import Link from "next/link"
+import { Store, LogOut, AlertTriangle } from "lucide-react"
 import AdminMenuGrid from "./AdminMenuGrid"
 import DashboardHeader from "./DashboardHeader"
 import { getAccountSession, getAdminSession } from "@/lib/auth"
 import { SESSION_COOKIE } from "@/lib/session"
+import { connectToDatabase } from "@/lib/mongodb"
+import { inventoryItem } from "@/model/inventory-item"
 
 export default async function AdminDashboard() {
   const account = await getAccountSession()
@@ -12,6 +15,21 @@ export default async function AdminDashboard() {
 
   if (!account) redirect("/login")
   if (!admin || admin.accountId !== account.accountId) redirect("/admin-login")
+
+  await connectToDatabase()
+  const lowStockFilter: Record<string, unknown> = {
+    accountId: account.accountId,
+    reorderPoint: { $gt: 0 },
+    $expr: { $lte: ["$usageQty", "$reorderPoint"] },
+  }
+  if (admin.branchId && admin.role !== "superadmin") lowStockFilter.branchId = admin.branchId
+
+  const lowStock = await inventoryItem
+    .find(lowStockFilter)
+    .select("name usageQty usageUnit reorderPoint")
+    .sort({ usageQty: 1 })
+    .limit(5)
+    .lean()
 
   async function logout() {
     "use server"
@@ -42,6 +60,34 @@ export default async function AdminDashboard() {
         </header>
 
         <AdminMenuGrid />
+
+        {lowStock.length > 0 && (
+          <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+              <div className="min-w-0 flex-1">
+                <h2 className="text-sm font-extrabold text-amber-900">
+                  {lowStock.length} bahan mencapai batas minimum
+                </h2>
+                <ul className="mt-2 space-y-1">
+                  {(lowStock as any[]).map((item) => (
+                    <li key={String(item._id)} className="text-xs text-amber-800">
+                      <span className="font-bold">{item.name}</span> · sisa{" "}
+                      {Math.round((item.usageQty || 0) * 100) / 100} {item.usageUnit} dari batas{" "}
+                      {Math.round((item.reorderPoint || 0) * 100) / 100} {item.usageUnit}
+                    </li>
+                  ))}
+                </ul>
+                <Link
+                  href="/admin-dashboard/manage-inventory"
+                  className="mt-3 inline-block rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white"
+                >
+                  Buka stok bahan
+                </Link>
+              </div>
+            </div>
+          </section>
+        )}
       </div>
     </main>
   )

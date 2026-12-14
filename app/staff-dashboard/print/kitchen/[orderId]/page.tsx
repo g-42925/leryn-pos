@@ -1,4 +1,6 @@
 import { getOrderByIdAction } from "@/app/actions/staff-orders"
+import { connectToDatabase } from "@/lib/mongodb"
+import OfflineRelay from "@/model/offline-relay"
 import { notFound } from "next/navigation"
 import { ClientPrintAction } from "./ClientPrintAction"
 
@@ -13,8 +15,10 @@ export default async function KitchenTicketPage({
   
   let order: any = null
 
-  if (orderId.startsWith("offline-") && typeof global !== "undefined" && global.relayOrders) {
-    order = global.relayOrders.get(orderId)
+  if (orderId.startsWith("offline-")) {
+    await connectToDatabase()
+    const relay = await OfflineRelay.findOne({ clientOrderId: orderId }).lean<any>()
+    if (relay?.payload) order = relay.payload
   }
 
   if (!order) {

@@ -3,6 +3,14 @@
 import { connectToDatabase } from "@/lib/mongodb"
 import { role } from "@/model/role"
 import { guardAdmin, guardSuperadmin, UNAUTHORIZED } from "@/lib/action-guard"
+import { STAFF_CAPABILITIES, type StaffCapability } from "@/lib/staff-permission"
+
+/** Hanya izinkan id kapabilitas yang dikenal; duplikat dibuang. `undefined` = jangan ubah. */
+function normalizeCapabilities(capabilities?: string[]): StaffCapability[] | undefined {
+  if (!Array.isArray(capabilities)) return undefined
+  const valid = new Set(STAFF_CAPABILITIES.map((c) => c.id))
+  return Array.from(new Set(capabilities.filter((c): c is StaffCapability => valid.has(c as StaffCapability))))
+}
 
 export async function getRolesAction(accountId: string) {
   try {
@@ -22,7 +30,7 @@ export async function getRolesAction(accountId: string) {
   }
 }
 
-export async function addRoleAction(accountId: string, name: string, permissions: string[]) {
+export async function addRoleAction(accountId: string, name: string, permissions: string[], capabilities?: string[]) {
   try {
     const scope = await guardSuperadmin(accountId)
     if (!scope) return UNAUTHORIZED
@@ -37,11 +45,13 @@ export async function addRoleAction(accountId: string, name: string, permissions
 
     // permissions[0] is the accessType (kasir/dapur/waitress)
     const accessType = permissions[0] || "kasir"
+    const sanitizedCaps = normalizeCapabilities(capabilities)
     const newRole = await role.create({
       accountId,
       name,
       permissions: [], // kept for legacy compatibility
       accessType,
+      capabilities: sanitizedCaps,
     })
 
     return { success: true, data: JSON.parse(JSON.stringify(newRole)) }
@@ -63,8 +73,11 @@ export async function deleteRoleAction(roleId: string, accountId: string) {
   }
 }
 
-export async function editRoleAction(roleId: string, accountId: string, name: string, permissions: string[]) {
+export async function editRoleAction(roleId: string, accountId: string, name: string, permissions: string[], capabilities?: string[]) {
   try {
+    const scope = await guardSuperadmin(accountId)
+    if (!scope) return UNAUTHORIZED
+    accountId = scope
     await connectToDatabase()
     
     const existing = await role.findOne({ _id: { $ne: roleId }, accountId, name: { $regex: new RegExp(`^${name}$`, "i") } })
@@ -76,7 +89,7 @@ export async function editRoleAction(roleId: string, accountId: string, name: st
     const accessType = permissions[0] || "kasir"
     const updatedRole = await role.findOneAndUpdate(
       { _id: roleId, accountId },
-      { name, accessType },
+      { name, accessType, capabilities: normalizeCapabilities(capabilities) },
       { new: true }
     )
 

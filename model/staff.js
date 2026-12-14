@@ -33,4 +33,6 @@ const StaffSchema = new Schema(
   { timestamps: true }
 );
 
+StaffSchema.index({ accountId: 1, branchId: 1, role: 1 });
+
 export default models.Staff || model("Staff", StaffSchema);

@@ -1,0 +1,50 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import {
+  computeEarnedPoints,
+  pointsToRupiah,
+  maxRedeemablePoints,
+  tierForPoints,
+  DEFAULT_RUPIAH_PER_POINT,
+  DEFAULT_POINT_VALUE,
+} from "../lib/loyalty.ts"
+
+test("computeEarnedPoints: 1 poin per Rp10.000", () => {
+  assert.equal(computeEarnedPoints(0), 0)
+  assert.equal(computeEarnedPoints(-5000), 0)
+  assert.equal(computeEarnedPoints(9_999), 0)
+  assert.equal(computeEarnedPoints(10_000), 1)
+  assert.equal(computeEarnedPoints(25_000), 2)
+  assert.equal(computeEarnedPoints(1_000_000), 100)
+})
+
+test("computeEarnedPoints: konfigurasi rupiah per poin", () => {
+  assert.equal(computeEarnedPoints(50_000, 5_000), 10)
+  assert.equal(computeEarnedPoints(50_000, 0), 0)
+  assert.equal(DEFAULT_RUPIAH_PER_POINT, 10_000)
+})
+
+test("pointsToRupiah: nilai tukar poin", () => {
+  assert.equal(pointsToRupiah(0), 0)
+  assert.equal(pointsToRupiah(10), 1_000)
+  assert.equal(pointsToRupiah(10, 250), 2_500)
+  assert.equal(pointsToRupiah(-10), 0)
+  assert.equal(DEFAULT_POINT_VALUE, 100)
+})
+
+test("maxRedeemablePoints: dibatasi saldo dan nilai pesanan", () => {
+  assert.equal(maxRedeemablePoints(100, 5_000), 50) // 5000 / 100
+  assert.equal(maxRedeemablePoints(10, 50_000), 10) // saldo jadi batas
+  assert.equal(maxRedeemablePoints(0, 50_000), 0)
+  assert.equal(maxRedeemablePoints(100, 0), 0)
+  assert.equal(maxRedeemablePoints(-5, 10_000), 0)
+})
+
+test("tierForPoints: ambang tier", () => {
+  assert.equal(tierForPoints(0), "Bronze")
+  assert.equal(tierForPoints(499), "Bronze")
+  assert.equal(tierForPoints(500), "Silver")
+  assert.equal(tierForPoints(1_999), "Silver")
+  assert.equal(tierForPoints(2_000), "Gold")
+  assert.equal(tierForPoints(5_000), "Platinum")
+})

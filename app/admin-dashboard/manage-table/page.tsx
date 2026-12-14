@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react"
 import Link from "next/link"
-import { Grid, Plus, Loader2, RefreshCw, Box, AppWindow, User } from "lucide-react"
+import { Grid, Plus, Loader2, RefreshCw, Box, AppWindow, User, QrCode } from "lucide-react"
 import useGlobalState from "@/store/global"
 import { getBranchesAction } from "@/app/actions/manage-branch"
 import { getTableAreasAction, getBranchTablesAction, addTableAreaAction, addTableAction, updateTablePositionAction } from "@/app/actions/manage-table"
@@ -107,6 +107,16 @@ function DraggableTable({ table, allTables, accountId, onPositionUpdate }: { tab
       <div className="flex items-center gap-1 text-xs font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-md">
         <User size={12} /> {table.capacity} Pax
       </div>
+      {table._id && (
+        <Link
+          href={`/admin-dashboard/table-qr/${table._id}`}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="flex items-center gap-1 rounded-md bg-teal-50 px-2 py-1 text-[11px] font-bold text-teal-700 hover:bg-teal-100 dark:bg-teal-900/30 dark:text-teal-300"
+          title="QR self-order meja ini"
+        >
+          <QrCode size={12} /> QR
+        </Link>
+      )}
       </div>
     </>
   )

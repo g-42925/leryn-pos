@@ -1,6 +1,6 @@
 import { offlineDB, type OfflineOrder, type OfflinePayment } from "./offline-db"
 import { createDraftOrderAction, activateOrderAction } from "@/app/actions/staff-orders"
-import { processCashPaymentAction } from "@/app/actions/process-payment"
+import { processCashPaymentAction, recordNonCashPaymentToShiftAction } from "@/app/actions/process-payment"
 
 // ─── Cache master data ───────────────────────────────────────────────────────
 
@@ -178,7 +178,6 @@ export async function syncOfflineDataToServer(): Promise<{ syncedOrders: number;
           menuId: i.menuId,
           menuName: i.menuName || i.name || "Menu",
           name: i.menuName || i.name || "Menu",
-          price: i.price,
           quantity: i.quantity,
           seat: i.seat || 1,
           notes: i.notes || "",
@@ -248,6 +247,25 @@ export async function syncOfflineDataToServer(): Promise<{ syncedOrders: number;
           await offlineDB.payments.update(pay.id!, { syncStatus: "synced" })
           syncedPayments++
         } else {
+          errors.push(`Payment ${pay.clientPaymentId}: ${payRes.message}`)
+        }
+      } else {
+        // Pembayaran non-tunai yang tertunda (QRIS/transfer) dicatat ke server
+        // sebagai pembayaran non-tunai; jika tidak tersinkron, tetap ditandai
+        // "failed" agar tidak hilang diam-diam dan kasir tahu harus cek manual.
+        const paidNet = Math.max(0, (pay.amountPaid || 0) - (pay.change || 0))
+        const payRes = await recordNonCashPaymentToShiftAction(
+          serverOrderId,
+          paidNet,
+          pay.method === "qris" ? "qris" : "other",
+          pay.target,
+          pay.clientPaymentId
+        )
+        if (payRes.success) {
+          await offlineDB.payments.update(pay.id!, { syncStatus: "synced" })
+          syncedPayments++
+        } else {
+          await offlineDB.payments.update(pay.id!, { syncStatus: "failed", errorMsg: payRes.message })
           errors.push(`Payment ${pay.clientPaymentId}: ${payRes.message}`)
         }
       }

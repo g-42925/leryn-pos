@@ -180,6 +180,19 @@ const SeatPaymentSchema = new Schema(
       type: String,
       default: "",
     },
+    midtransOrderId: {
+      type: String,
+      default: "",
+    },
+    midtransStatus: {
+      type: String,
+      enum: ["", "pending", "settled", "failed"],
+      default: "",
+    },
+    failedReason: {
+      type: String,
+      default: "",
+    },
     paidAt: {
       type: Date,
       default: null,
@@ -247,7 +260,7 @@ const OrderSchema = new Schema(
     },
     paymentStatus: {
       type: String,
-      enum: ["unpaid", "partial", "paid"],
+      enum: ["unpaid", "partial", "paid", "refunded"],
       default: "unpaid",
     },
     seatPayments: {
@@ -314,6 +327,20 @@ const OrderSchema = new Schema(
       createdAt: { type: Date, default: null },
     },
     notes: {
+      type: String,
+      default: "",
+    },
+    // Sumber pesanan: staff, self-order pelanggan (QR), atau reservasi
+    source: {
+      type: String,
+      enum: ["staff", "self_order", "reservation"],
+      default: "staff",
+    },
+    customerName: {
+      type: String,
+      default: "",
+    },
+    customerPhone: {
       type: String,
       default: "",
     },

@@ -9,6 +9,7 @@ import Branch from "@/model/branch"
 import { role as RoleModel } from "@/model/role"
 import { getAccountSession, getStaffSession, resolveAccountScope } from "@/lib/auth"
 import { signSession, SESSION_COOKIE } from "@/lib/session"
+import { checkRateLimit, clearAttempts, recordFailedAttempt } from "@/lib/rate-limit"
 
 export interface StaffLoginResponse {
   _id: string
@@ -110,15 +111,27 @@ export async function staffLoginAction<T>(
 
     if (!staffId || !pin) return { success: false, message: "Pilih nama staff dan masukkan PIN." }
 
+    const limit = checkRateLimit(`staff:${staffId}`)
+    if (!limit.allowed) {
+      return {
+        success: false,
+        message: `Terlalu banyak percobaan PIN salah. Coba lagi dalam ${Math.ceil(limit.retryAfterSeconds / 60)} menit.`,
+      }
+    }
+
     const staff = await Staff.findById(staffId).lean()
     if (!staff || staff.accountId !== accountSession.accountId) {
+      recordFailedAttempt(`staff:${staffId}`)
       return { success: false, message: "Staff tidak ditemukan untuk akun ini." }
     }
 
     const { valid, needsRehash } = await verifyPin(pin, staff.pin)
     if (!valid) {
+      recordFailedAttempt(`staff:${staffId}`)
       return { success: false, message: "PIN salah." }
     }
+
+    clearAttempts(`staff:${staffId}`)
 
     if (needsRehash) {
       await Staff.findByIdAndUpdate(staff._id, { pin: await bcrypt.hash(pin, 10) })

@@ -4,6 +4,7 @@ import { useState, useEffect } from "react"
 import { saveMasterDataToOffline } from "@/lib/offline-sync"
 import { Users, Package, Clock, LogIn } from "lucide-react"
 import { OrderModal } from "./order-modal"
+import { AddItemsModal } from "./add-items-modal"
 
 interface TableMapProps {
   areas: any[];
@@ -21,6 +22,7 @@ interface TableMapProps {
 export function TableMap({ areas, tables, menus, categories, taxes, promotions, activeShifts, staffId, branchId, accountId }: TableMapProps) {
   const [activeAreaId, setActiveAreaId] = useState<string>(areas[0]?._id || "")
   const [selectedTable, setSelectedTable] = useState<any | null>(null)
+  const [addItemsTable, setAddItemsTable] = useState<any | null>(null)
   const [takeAwayModalOpen, setTakeAwayModalOpen] = useState(false)
 
   // Cache master data ke IndexedDB untuk mode offline
@@ -170,10 +172,10 @@ export function TableMap({ areas, tables, menus, categories, taxes, promotions, 
           return (
             <div
               key={table._id}
-              onClick={() => !isOccupied && setSelectedTable(table)}
+              onClick={() => (isOccupied ? setAddItemsTable(table) : setSelectedTable(table))}
               style={{ left: table.x, top: table.y }}
               className={`absolute w-28 h-28 rounded-2xl flex flex-col items-center justify-center p-3 shadow-xl transition-transform hover:scale-105 ${
-                isOccupied ? "cursor-not-allowed" : "cursor-pointer"
+                isOccupied ? "cursor-pointer" : "cursor-pointer"
               } ring-4 ring-offset-2 ring-transparent ${
                 isOccupied
                   ? "bg-red-50 text-red-900 border-2 border-red-200 ring-red-100 opacity-80"
@@ -214,6 +216,15 @@ export function TableMap({ areas, tables, menus, categories, taxes, promotions, 
           branchId={branchId}
           accountId={accountId}
           onClose={() => setSelectedTable(null)}
+        />
+      )}
+
+      {addItemsTable && (
+        <AddItemsModal
+          table={addItemsTable}
+          menus={menus}
+          categories={categories}
+          onClose={() => setAddItemsTable(null)}
         />
       )}
 

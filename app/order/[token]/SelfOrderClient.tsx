@@ -1,0 +1,279 @@
+"use client"
+
+import { useMemo, useState } from "react"
+import { Minus, Plus, ShoppingCart, CheckCircle2, Loader2, ArrowLeft, Trash2 } from "lucide-react"
+import { submitSelfOrderAction, type SelfOrderMenuItem } from "@/app/actions/self-order"
+
+interface SelfOrderData {
+  tableName: string
+  areaName: string
+  branchName: string
+  shiftOpen: boolean
+  items: SelfOrderMenuItem[]
+}
+
+const rupiah = (value: number) =>
+  new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value)
+
+export default function SelfOrderClient({ token, data }: { token: string; data: SelfOrderData }) {
+  const [cart, setCart] = useState<Record<string, number>>({})
+  const [activeCategory, setActiveCategory] = useState<string>("all")
+  const [customerName, setCustomerName] = useState("")
+  const [customerPhone, setCustomerPhone] = useState("")
+  const [notes, setNotes] = useState("")
+  const [showCart, setShowCart] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState("")
+  const [done, setDone] = useState<{ orderNumber: string; totalAmount: number } | null>(null)
+
+  const categories = useMemo(() => {
+    const set = new Map<string, string>()
+    data.items.forEach((item) => set.set(item.categoryId, item.categoryName))
+    return Array.from(set.entries())
+  }, [data.items])
+
+  const visibleItems = useMemo(
+    () => (activeCategory === "all" ? data.items : data.items.filter((i) => i.categoryId === activeCategory)),
+    [activeCategory, data.items]
+  )
+
+  const menuById = useMemo(() => new Map(data.items.map((i) => [i.id, i])), [data.items])
+
+  const cartLines = Object.entries(cart)
+    .filter(([, qty]) => qty > 0)
+    .map(([id, qty]) => ({ item: menuById.get(id)!, qty }))
+    .filter((line) => line.item)
+
+  const total = cartLines.reduce((sum, line) => sum + line.item.price * line.qty, 0)
+
+  const changeQty = (id: string, delta: number) => {
+    setCart((prev) => {
+      const next = { ...prev }
+      const qty = (next[id] || 0) + delta
+      if (qty <= 0) delete next[id]
+      else next[id] = Math.min(qty, 99)
+      return next
+    })
+  }
+
+  const submit = async () => {
+    setError("")
+    if (cartLines.length === 0) {
+      setError("Pilih minimal satu menu.")
+      return
+    }
+    setSubmitting(true)
+    try {
+      const result = await submitSelfOrderAction(token, {
+        customerName,
+        customerPhone,
+        notes,
+        items: cartLines.map((line) => ({ menuId: line.item.id, quantity: line.qty })),
+      })
+      if (!result.success) {
+        setError(result.message)
+        return
+      }
+      setDone(result.data)
+    } catch (err) {
+      setError((err as Error).message || "Gagal mengirim pesanan.")
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  if (done) {
+    return (
+      <main className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-3xl bg-white p-8 text-center shadow-lg">
+          <CheckCircle2 className="mx-auto mb-4 h-16 w-16 text-emerald-500" />
+          <h1 className="text-xl font-extrabold text-slate-900">Pesanan diterima</h1>
+          <p className="mt-2 text-sm text-slate-500">
+            Meja {data.tableName} · Nomor pesanan <span className="font-bold text-slate-800">#{done.orderNumber}</span>
+          </p>
+          <p className="mt-4 text-2xl font-extrabold text-teal-600">{rupiah(done.totalAmount)}</p>
+          <p className="mt-2 text-xs text-slate-400">
+            Bayar di kasir setelah selesai makan. Pesanan langsung diteruskan ke dapur.
+          </p>
+        </div>
+      </main>
+    )
+  }
+
+  return (
+    <main className="min-h-screen bg-slate-50 pb-28">
+      <header className="sticky top-0 z-20 bg-white border-b border-slate-200 px-4 py-4">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-teal-800">{data.branchName}</p>
+        <h1 className="text-lg font-extrabold text-slate-900">
+          Meja {data.tableName} {data.areaName ? <span className="font-medium text-slate-600">· {data.areaName}</span> : null}
+        </h1>
+        {!data.shiftOpen && (
+          <p className="mt-1 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700">
+            Restoran belum membuka pesanan. Silakan panggil pelayan.
+          </p>
+        )}
+      </header>
+
+      <div className="sticky top-[73px] z-10 flex gap-2 overflow-x-auto bg-slate-50/95 px-4 py-3 backdrop-blur">
+        <button
+          onClick={() => setActiveCategory("all")}
+          className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition-colors ${
+            activeCategory === "all" ? "bg-teal-600 text-white" : "bg-white text-slate-600 shadow-sm"
+          }`}
+        >
+          Semua
+        </button>
+        {categories.map(([id, name]) => (
+          <button
+            key={id}
+            onClick={() => setActiveCategory(id)}
+            className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition-colors ${
+              activeCategory === id ? "bg-teal-600 text-white" : "bg-white text-slate-600 shadow-sm"
+            }`}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+
+      <section className="grid gap-3 px-4 py-2 sm:grid-cols-2">
+        {visibleItems.map((item) => {
+          const qty = cart[item.id] || 0
+          return (
+            <article
+              key={item.id}
+              className={`flex flex-col justify-between rounded-2xl bg-white p-4 shadow-sm ${item.isAvailable ? "" : "opacity-50"}`}
+            >
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{item.categoryName}</p>
+                <h2 className="text-sm font-bold text-slate-900">{item.name}</h2>
+                <p className="mt-1 text-sm font-extrabold text-teal-600">{rupiah(item.price)}</p>
+              </div>
+              <div className="mt-3 flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-slate-400">
+                  {item.isAvailable ? "Tersedia" : "Habis"}
+                </span>
+                {item.isAvailable && (
+                  <div className="flex items-center gap-2">
+                    {qty > 0 && (
+                      <>
+                        <button
+                          onClick={() => changeQty(item.id, -1)}
+                          className="rounded-full border border-slate-200 p-1.5 text-slate-600"
+                          aria-label={`Kurangi ${item.name}`}
+                        >
+                          <Minus size={14} />
+                        </button>
+                        <span className="w-5 text-center text-sm font-bold">{qty}</span>
+                      </>
+                    )}
+                    <button
+                      onClick={() => changeQty(item.id, 1)}
+                      className="rounded-full bg-teal-600 p-1.5 text-white"
+                      aria-label={`Tambah ${item.name}`}
+                    >
+                      <Plus size={14} />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </article>
+          )
+        })}
+      </section>
+
+      {cartLines.length > 0 && !showCart && (
+        <div className="sticky bottom-0 z-30 mt-6 border-t border-slate-200 bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl">
+          <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-slate-600">{cartLines.reduce((s, l) => s + l.qty, 0)} item</p>
+              <p className="text-lg font-extrabold text-slate-900">{rupiah(total)}</p>
+            </div>
+            <button
+              onClick={() => setShowCart(true)}
+              className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-teal-700"
+            >
+              <ShoppingCart size={18} /> Lihat pesanan
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showCart && (
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-6">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-6 sm:rounded-3xl">
+            <button onClick={() => setShowCart(false)} className="mb-2 inline-flex items-center gap-1 text-xs font-bold text-slate-500">
+              <ArrowLeft size={14} /> Kembali ke menu
+            </button>
+            <h2 className="text-lg font-extrabold text-slate-900">Pesanan meja {data.tableName}</h2>
+
+            <ul className="mt-4 space-y-3">
+              {cartLines.map((line) => (
+                <li key={line.item.id} className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                  <div>
+                    <p className="text-sm font-bold text-slate-900">{line.item.name}</p>
+                    <p className="text-xs text-slate-500">{rupiah(line.item.price)}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => changeQty(line.item.id, -1)} className="rounded-full border border-slate-200 p-1.5" aria-label="Kurangi">
+                      <Minus size={14} />
+                    </button>
+                    <span className="w-5 text-center text-sm font-bold">{line.qty}</span>
+                    <button onClick={() => changeQty(line.item.id, 1)} className="rounded-full border border-slate-200 p-1.5" aria-label="Tambah">
+                      <Plus size={14} />
+                    </button>
+                    <button onClick={() => setCart((p) => { const n = { ...p }; delete n[line.item.id]; return n })} className="ml-1 text-slate-300 hover:text-red-500" aria-label="Hapus">
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-4 space-y-3">
+              <input
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                placeholder="Nama (opsional)"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm focus:border-teal-500 focus:outline-none"
+              />
+              <input
+                value={customerPhone}
+                onChange={(e) => setCustomerPhone(e.target.value)}
+                placeholder="No. HP (opsional, untuk poin loyalitas)"
+                inputMode="tel"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm focus:border-teal-500 focus:outline-none"
+              />
+              <textarea
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Catatan untuk dapur (opsional)"
+                rows={2}
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm focus:border-teal-500 focus:outline-none"
+              />
+            </div>
+
+            {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-600">{error}</p>}
+
+            <div className="mt-4 flex items-center justify-between">
+              <span className="text-sm text-slate-500">Total</span>
+              <span className="text-xl font-extrabold text-slate-900">{rupiah(total)}</span>
+            </div>
+
+            <button
+              onClick={submit}
+              disabled={submitting || !data.shiftOpen}
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 py-3.5 text-sm font-bold text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {submitting ? <Loader2 size={18} className="animate-spin" /> : null}
+              Kirim pesanan ke dapur
+            </button>
+            <p className="mt-2 text-center text-[11px] text-slate-400">
+              Pembayaran dilakukan di kasir. Harga final dihitung ulang termasuk pajak & service.
+            </p>
+          </div>
+        </div>
+      )}
+    </main>
+  )
+}

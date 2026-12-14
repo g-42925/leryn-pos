@@ -20,10 +20,18 @@ const RoleSchema = new Schema(
       type: String,
       enum: ["kasir", "dapur", "waitress"],
       default: "kasir",
+    },
+    // Kapabilitas yang benar-benar ditegakkan server action.
+    // Tidak diisi (undefined) = pakai default sesuai accessType.
+    capabilities: {
+      type: [String],
+      default: undefined,
     }
   },
   { timestamps: true }
 );
+
+RoleSchema.index({ accountId: 1, name: 1 });
 
 const role = models.Role || model(
   "Role",

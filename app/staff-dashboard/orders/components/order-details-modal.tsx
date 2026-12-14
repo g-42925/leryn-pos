@@ -9,6 +9,16 @@ export function OrderDetailsModal({ order, onClose }: { order: any, onClose: () 
   const router = useRouter()
   const [isProcessing, setIsProcessing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [refundOpen, setRefundOpen] = useState(false)
+  const [refundAmount, setRefundAmount] = useState("")
+  const [refundReason, setRefundReason] = useState("")
+  const [refundFieldError, setRefundFieldError] = useState<string | null>(null)
+
+  const payments: any[] = Array.isArray(order.payments) ? order.payments : []
+  const paidPayments = payments.filter((p: any) => ["paid", "success", "settlement", "capture"].includes(p.status))
+  const paidAmount = paidPayments.reduce((acc: number, p: any) => acc + Number(p.amount || 0), 0)
+  const maxRefund = Math.max(0, Math.min(Number(order.totalAmount) || 0, paidAmount || Number(order.totalAmount) || 0))
+  const refundMethod = paidPayments[0]?.method || payments[0]?.method || "cash"
 
   const formatRupiah = (amount: number) => {
     return new Intl.NumberFormat("id-ID", {
@@ -37,16 +47,29 @@ export function OrderDetailsModal({ order, onClose }: { order: any, onClose: () 
   }
 
   const handleRefund = async () => {
-    const reason = window.prompt("Alasan pengembalian dana (refund) (wajib):")
-    if (!reason) return
+    setRefundFieldError(null)
+    const amount = Number(refundAmount)
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setRefundFieldError("Nominal refund harus lebih dari 0.")
+      return
+    }
+    if (amount > maxRefund) {
+      setRefundFieldError(`Nominal melebihi yang dibayar (maks ${formatRupiah(maxRefund)}).`)
+      return
+    }
+    const reason = refundReason.trim()
+    if (!reason) {
+      setRefundFieldError("Alasan refund wajib diisi.")
+      return
+    }
 
     setIsProcessing(true)
     setError(null)
-    const res = await refundOrderAction(order._id, reason)
+    const res = await refundOrderAction(order._id, reason, amount)
     setIsProcessing(false)
 
     if (res.success) {
-      alert("Pesanan berhasil di-refund.")
       router.refresh()
       onClose()
     } else {
@@ -79,6 +102,82 @@ export function OrderDetailsModal({ order, onClose }: { order: any, onClose: () 
             <div className="mb-4 bg-red-50 text-red-600 p-4 rounded-xl flex items-start gap-3 border border-red-100 text-sm font-medium">
               <AlertCircle size={18} className="shrink-0 mt-0.5" />
               {error}
+            </div>
+          )}
+
+          {refundOpen && order.status === "completed" && (
+            <div className="mb-4 rounded-2xl border border-orange-200 bg-orange-50 p-4 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-bold text-gray-800">Refund Dana</p>
+                  <p className="text-xs text-gray-600 mt-0.5">
+                    Dibayar {formatRupiah(maxRefund)} via {refundMethod === "cash" ? "tunai" : refundMethod}.
+                    {refundMethod === "cash" ? " Uang keluar dari laci kas." : " Dikembalikan lewat Midtrans."}
+                  </p>
+                </div>
+                <button
+                  onClick={() => { setRefundOpen(false); setRefundFieldError(null) }}
+                  disabled={isProcessing}
+                  className="p-1.5 text-gray-400 hover:text-gray-600 rounded-full hover:bg-white"
+                  aria-label="Tutup form refund"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <div className="flex-1">
+                  <label htmlFor="refund-amount" className="block text-xs font-semibold text-gray-600 mb-1">Nominal (Rp)</label>
+                  <input
+                    id="refund-amount"
+                    type="number"
+                    min={1}
+                    max={maxRefund}
+                    step="any"
+                    inputMode="decimal"
+                    value={refundAmount}
+                    onChange={(e) => setRefundAmount(e.target.value)}
+                    placeholder={String(maxRefund)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-orange-200 bg-white text-sm font-semibold tabular-nums focus:ring-2 focus:ring-orange-400 outline-none"
+                  />
+                </div>
+                <div className="flex-[2]">
+                  <label htmlFor="refund-reason" className="block text-xs font-semibold text-gray-600 mb-1">Alasan</label>
+                  <input
+                    id="refund-reason"
+                    type="text"
+                    value={refundReason}
+                    onChange={(e) => setRefundReason(e.target.value)}
+                    placeholder="Contoh: pesanan salah, pelanggan komplain"
+                    className="w-full px-3 py-2.5 rounded-xl border border-orange-200 bg-white text-sm focus:ring-2 focus:ring-orange-400 outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  onClick={() => setRefundAmount(String(maxRefund))}
+                  disabled={isProcessing}
+                  className="text-xs font-medium text-orange-700 hover:text-orange-800 underline underline-offset-2"
+                >
+                  Isi penuh ({formatRupiah(maxRefund)})
+                </button>
+                <span className="flex-1" />
+                <button
+                  onClick={handleRefund}
+                  disabled={isProcessing}
+                  className="px-4 py-2.5 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white rounded-xl text-sm font-bold transition-all flex items-center gap-2"
+                >
+                  {isProcessing ? <Loader2 size={16} className="animate-spin" /> : null}
+                  Proses Refund
+                </button>
+              </div>
+
+              {refundFieldError && (
+                <p className="text-xs font-medium text-red-600 flex items-center gap-1">
+                  <AlertCircle size={14} /> {refundFieldError}
+                </p>
+              )}
             </div>
           )}
 
@@ -152,12 +251,17 @@ export function OrderDetailsModal({ order, onClose }: { order: any, onClose: () 
 
           {order.status === "completed" && (
             <button
-              onClick={handleRefund}
+              onClick={() => {
+                setRefundOpen((open) => !open)
+                setRefundAmount(String(maxRefund))
+                setRefundFieldError(null)
+              }}
               disabled={isProcessing}
+              aria-expanded={refundOpen}
               className="flex-1 py-3 bg-orange-50 hover:bg-orange-100 text-orange-600 border border-orange-200 rounded-xl font-bold transition-all flex items-center justify-center gap-2"
             >
-              {isProcessing ? <Loader2 size={18} className="animate-spin" /> : <AlertTriangle size={18} />}
-              Refund Dana
+              <AlertTriangle size={18} />
+              {refundOpen ? "Tutup Refund" : "Refund Dana"}
             </button>
           )}
 

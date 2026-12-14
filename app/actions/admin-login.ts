@@ -9,6 +9,7 @@ import { permission } from "@/model/permission"
 import { role } from "@/model/role"
 import { getAccountSession } from "@/lib/auth"
 import { signSession, SESSION_COOKIE } from "@/lib/session"
+import { checkRateLimit, clearAttempts, GENERIC_LOGIN_ERROR, recordFailedAttempt } from "@/lib/rate-limit"
 
 export interface FormState<T> {
   success: boolean
@@ -43,19 +44,35 @@ async function adminLoginAction<T>(prevState: FormState<T>, formData: FormData):
       message: "Credential tidak boleh kosong",
     }
 
+    const limit = checkRateLimit(`admin:${accountSession.accountId}:${uname.trim()}`)
+    if (!limit.allowed) {
+      return {
+        success: false,
+        message: `Terlalu banyak percobaan gagal. Coba lagi dalam ${Math.ceil(limit.retryAfterSeconds / 60)} menit.`,
+      }
+    }
+
     const r = await admin.findOne({ username: uname.trim(), accountId: accountSession.accountId }).lean()
 
-    if (!r) return {
-      success: false,
-      message: "User tidak ditemukan",
+    if (!r) {
+      recordFailedAttempt(`admin:${accountSession.accountId}:${uname.trim()}`)
+      return {
+        success: false,
+        message: GENERIC_LOGIN_ERROR,
+      }
     }
 
     const isPasswordValid = await bcrypt.compare(password, r.password)
 
-    if (!isPasswordValid) return {
-      success: false,
-      message: "Password salah!",
+    if (!isPasswordValid) {
+      recordFailedAttempt(`admin:${accountSession.accountId}:${uname.trim()}`)
+      return {
+        success: false,
+        message: GENERIC_LOGIN_ERROR,
+      }
     }
+
+    clearAttempts(`admin:${accountSession.accountId}:${uname.trim()}`)
 
     let permissionNames: string[] = []
 

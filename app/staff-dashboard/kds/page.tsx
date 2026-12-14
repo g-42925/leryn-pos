@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { CookingPot, RefreshCw, Loader2, AlertCircle, LogOut, Users, ChevronDown } from "lucide-react"
 import { getKdsOrdersAction, getOpenShiftsAction, updateOrderItemStatusAction } from "@/app/actions/kds"
 import { staffLogoutAction } from "@/app/actions/staff-logout"
@@ -16,6 +16,30 @@ interface ShiftOption {
 export default function KdsPage() {
   const [orders, setOrders] = useState<any[]>([])
   const [offlineRelayOrders, setOfflineRelayOrders] = useState<any[]>([])
+  const [soundEnabled, setSoundEnabled] = useState(true)
+  const audioCtxRef = useRef<AudioContext | null>(null)
+
+  const playNewOrderChime = useCallback(() => {
+    if (!soundEnabled) return
+    try {
+      audioCtxRef.current ??= new AudioContext()
+      const ctx = audioCtxRef.current
+      // Dua nada naik: "ding-ding" khas antrean dapur
+      ;[880, 1174.7].forEach((freq, i) => {
+        const osc = ctx.createOscillator()
+        const gain = ctx.createGain()
+        osc.type = "sine"
+        osc.frequency.value = freq
+        const start = ctx.currentTime + i * 0.18
+        gain.gain.setValueAtTime(0.0001, start)
+        gain.gain.exponentialRampToValueAtTime(0.25, start + 0.02)
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.16)
+        osc.connect(gain).connect(ctx.destination)
+        osc.start(start)
+        osc.stop(start + 0.18)
+      })
+    } catch {}
+  }, [soundEnabled])
 
   // SSE Listener untuk menerima order offline yang dilempar waitress via LAN
   useEffect(() => {
@@ -45,6 +69,7 @@ export default function KdsPage() {
               },
             ]
           })
+          playNewOrderChime()
         }
       } catch (err) {}
     }
@@ -53,11 +78,46 @@ export default function KdsPage() {
   return () => {
       eventSource.close()
     }
+  }, [playNewOrderChime])
+
+  // Browser memblokir audio sebelum ada interaksi pengguna: aktifkan sekali
+  useEffect(() => {
+    const unlock = () => {
+      audioCtxRef.current?.resume().catch(() => {})
+    }
+    window.addEventListener("pointerdown", unlock, { once: true })
+    window.addEventListener("keydown", unlock, { once: true })
+    return () => {
+      window.removeEventListener("pointerdown", unlock)
+      window.removeEventListener("keydown", unlock)
+    }
   }, [])
   const [loading, setLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [autoRefresh, setAutoRefresh] = useState(true)
+
+  // ── Notifikasi order baru ────────────────────────────────────────────────
+  const knownOrderIdsRef = useRef<Set<string> | null>(null)
+
+  const detectNewOrders = useCallback((incoming: any[]) => {
+    const ids = incoming.map((o) => String(o._id))
+    if (knownOrderIdsRef.current === null) {
+      // Populasi awal: jangan bunyikan untuk order yang sudah ada
+      knownOrderIdsRef.current = new Set(ids)
+      return
+    }
+    const known = knownOrderIdsRef.current
+    const fresh = ids.filter((id) => !known.has(id))
+    ids.forEach((id) => known.add(id))
+    // Bunyi hanya jika order baru benar-benar punya item yang belum dimasak
+    if (fresh.length > 0) {
+      const hasPending = incoming.some(
+        (o) => fresh.includes(String(o._id)) && (o.items || []).some((i: any) => i.status === "pending")
+      )
+      if (hasPending) playNewOrderChime()
+    }
+  }, [playNewOrderChime])
 
   // Shift selector state
   const [openShifts, setOpenShifts] = useState<ShiftOption[]>([])
@@ -91,6 +151,7 @@ export default function KdsPage() {
     try {
       const res = await getKdsOrdersAction(selectedShiftId || undefined)
       if (res.success) {
+        detectNewOrders(res.data || [])
         setOrders(res.data || [])
         setError(null)
       } else {
@@ -102,6 +163,11 @@ export default function KdsPage() {
       if (!isSilent) setLoading(false)
       setIsRefreshing(false)
     }
+  }, [selectedShiftId, detectNewOrders])
+
+  // Saat ganti shift, anggap semua order yang tampil sudah "dikenal"
+  useEffect(() => {
+    knownOrderIdsRef.current = null
   }, [selectedShiftId])
 
   // Reload orders whenever selected shift changes
@@ -171,6 +237,15 @@ export default function KdsPage() {
               className="w-4 h-4 text-teal-600 rounded"
             />
             Auto-Refresh
+          </label>
+          <label className="flex items-center gap-2 text-sm font-bold text-slate-600 bg-white px-4 py-2 rounded-xl shadow-sm cursor-pointer">
+            <input
+              type="checkbox"
+              checked={soundEnabled}
+              onChange={(e) => setSoundEnabled(e.target.checked)}
+              className="w-4 h-4 text-teal-600 rounded"
+            />
+            Suara
           </label>
           <button
             onClick={() => loadData()}

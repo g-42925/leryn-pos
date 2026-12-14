@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
+import { connectToDatabase } from "@/lib/mongodb"
+import OfflineRelay from "@/model/offline-relay"
 import { getStaffSession } from "@/lib/auth"
 
-// In-memory store: bertahan selama server Next.js hidup.
-// Semua entri di-scope per akun agar pesanan tidak bocor antar-akun.
+// Klien SSE yang terhubung di proses ini (fast-path broadcast).
 export type RelayClient = {
   ctrl: ReadableStreamDefaultController
   accountId: string
@@ -12,12 +13,10 @@ export type RelayClient = {
 declare global {
   var relayControllers: Set<ReadableStreamDefaultController>
   var relayClients: Set<RelayClient>
-  var relayOrders: Map<string, any> // `${accountId}:${clientOrderId}` → order payload
 }
 
 if (!global.relayControllers) global.relayControllers = new Set()
 if (!global.relayClients) global.relayClients = new Set()
-if (!global.relayOrders) global.relayOrders = new Map()
 
 export async function POST(req: NextRequest) {
   try {
@@ -27,18 +26,15 @@ export async function POST(req: NextRequest) {
     }
 
     const { clientOrderId, order } = await req.json()
-
     if (!clientOrderId || !order) {
-      return NextResponse.json({ success: false, message: "clientOrderId dan order wajib diisi." }, { status: 400 })
+      return NextResponse.json(
+        { success: false, message: "clientOrderId dan order wajib diisi." },
+        { status: 400 }
+      )
     }
 
+    await connectToDatabase()
     const key = `${session.accountId}:${clientOrderId}`
-
-    // ── Deduplication: jika clientOrderId ini sudah pernah dipush, abaikan ──
-    if (global.relayOrders.has(key)) {
-      return NextResponse.json({ success: true, duplicate: true, message: "Pesanan ini sudah pernah dikirim sebelumnya." })
-    }
-
     const payload = {
       ...order,
       accountId: session.accountId,
@@ -47,9 +43,27 @@ export async function POST(req: NextRequest) {
       relayedAt: new Date().toISOString(),
     }
 
-    global.relayOrders.set(key, payload)
+    try {
+      await OfflineRelay.create({
+        key,
+        accountId: session.accountId,
+        branchId: String(payload.branchId || ""),
+        clientOrderId,
+        payload,
+      })
+    } catch (err: any) {
+      if (err?.code === 11000) {
+        return NextResponse.json({
+          success: true,
+          duplicate: true,
+          message: "Pesanan ini sudah pernah dikirim sebelumnya.",
+        })
+      }
+      throw err
+    }
 
-    // Broadcast ke cashier/kitchen akun yang sama via SSE
+    // Broadcast cepat ke klien SSE di proses ini; klien di instance lain
+    // akan menerimanya lewat polling database.
     const eventPayload = JSON.stringify({ type: "new_order", order: payload })
     const deadClients: RelayClient[] = []
     for (const client of global.relayClients) {
@@ -60,7 +74,7 @@ export async function POST(req: NextRequest) {
         deadClients.push(client)
       }
     }
-    deadClients.forEach(c => {
+    deadClients.forEach((c) => {
       global.relayClients.delete(c)
       global.relayControllers.delete(c.ctrl)
     })
@@ -80,7 +94,8 @@ export async function DELETE(req: NextRequest) {
     }
     const { clientOrderId } = await req.json()
     if (clientOrderId) {
-      global.relayOrders.delete(`${session.accountId}:${clientOrderId}`)
+      await connectToDatabase()
+      await OfflineRelay.deleteOne({ key: `${session.accountId}:${clientOrderId}` })
     }
     return NextResponse.json({ success: true })
   } catch (err: any) {

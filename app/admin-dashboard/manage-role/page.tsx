@@ -6,12 +6,66 @@ import { Shield, Plus, Loader2, RefreshCw, KeyRound, Trash2, Edit, X } from "luc
 import useGlobalState from "@/store/global"
 import { getRolesAction, addRoleAction, deleteRoleAction, editRoleAction } from "@/app/actions/manage-role"
 import { getPermissionsAction } from "@/app/actions/manage-permission"
+import { STAFF_CAPABILITIES, DEFAULT_CAPABILITIES } from "@/lib/staff-capabilities"
 
 const ACCESS_TYPES = [
   { id: "kasir", label: "Kasir (Pembayaran)" },
   { id: "dapur", label: "Dapur (KDS)" },
   { id: "waitress", label: "Waitress (Menerima Orderan)" },
 ]
+
+function CapabilityPicker({
+  idPrefix,
+  selected,
+  onChange,
+  onResetToDefault,
+}: {
+  idPrefix: string
+  selected: string[]
+  onChange: (next: string[]) => void
+  onResetToDefault?: () => void
+}) {
+  const toggle = (id: string) => {
+    onChange(selected.includes(id) ? selected.filter((c) => c !== id) : [...selected, id])
+  }
+  return (
+    <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-3 bg-slate-50/60 dark:bg-slate-800/40">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {STAFF_CAPABILITIES.map((cap) => (
+          <label
+            key={cap.id}
+            htmlFor={`${idPrefix}-${cap.id}`}
+            className="flex items-start gap-3 rounded-lg px-3 py-2 cursor-pointer hover:bg-white dark:hover:bg-slate-800 transition-colors"
+          >
+            <input
+              id={`${idPrefix}-${cap.id}`}
+              type="checkbox"
+              checked={selected.includes(cap.id)}
+              onChange={() => toggle(cap.id)}
+              className="mt-0.5 h-5 w-5 rounded border-slate-300 text-amber-600 focus:ring-2 focus:ring-amber-500"
+            />
+            <span>
+              <span className="block text-sm font-semibold text-slate-800 dark:text-slate-200">{cap.label}</span>
+              <span className="block text-xs text-slate-500 dark:text-slate-400">{cap.description}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      {onResetToDefault && (
+        <button
+          type="button"
+          onClick={onResetToDefault}
+          className="text-xs font-medium text-amber-600 hover:text-amber-700 underline underline-offset-2"
+        >
+          Kembalikan ke bawaan hak akses ini
+        </button>
+      )}
+      {selected.length === 0 && (
+        <p className="text-xs text-slate-500 dark:text-slate-400">Tanpa izin: role ini tidak bisa void, refund, diskon, atau kelola shift.</p>
+      )}
+    </div>
+  )
+}
 
 export default function ManageRolePage() {
   const { accountId, hasHydrated } = useGlobalState()
@@ -23,6 +77,7 @@ export default function ManageRolePage() {
   // Form State
   const [name, setName] = useState("")
   const [selectedAccess, setSelectedAccess] = useState<string>("kasir")
+  const [selectedCaps, setSelectedCaps] = useState<string[]>(DEFAULT_CAPABILITIES.kasir)
 
   const [submitting, setSubmitting] = useState(false)
   const [deleting, setDeleting] = useState<string | null>(null)
@@ -34,6 +89,7 @@ export default function ManageRolePage() {
   const [editingRole, setEditingRole] = useState<any>(null)
   const [editName, setEditName] = useState("")
   const [editAccess, setEditAccess] = useState<string>("kasir")
+  const [editCaps, setEditCaps] = useState<string[]>([])
   const [editingSubmitting, setEditingSubmitting] = useState(false)
 
   const loadData = async () => {
@@ -90,10 +146,11 @@ export default function ManageRolePage() {
     setError("")
     setSuccessMsg("")
 
-    const result = await addRoleAction(accountId, name, [selectedAccess])
+    const result = await addRoleAction(accountId, name, [selectedAccess], selectedCaps)
     if (result.success) {
       setName("")
       setSelectedAccess("kasir")
+      setSelectedCaps(DEFAULT_CAPABILITIES.kasir)
       setSuccessMsg("Role berhasil ditambahkan!")
       setTimeout(() => setSuccessMsg(""), 3000)
       loadData()
@@ -120,6 +177,7 @@ export default function ManageRolePage() {
     setEditingRole(role)
     setEditName(role.name)
     setEditAccess(role.accessType || "kasir")
+    setEditCaps(Array.isArray(role.capabilities) ? role.capabilities : (DEFAULT_CAPABILITIES[role.accessType || "kasir"] || []))
     setIsEditModalOpen(true)
   }
 
@@ -129,7 +187,7 @@ export default function ManageRolePage() {
       return
     }
     setEditingSubmitting(true)
-    const result = await editRoleAction(editingRole._id, accountId, editName, [editAccess])
+    const result = await editRoleAction(editingRole._id, accountId, editName, [editAccess], editCaps)
     if (result.success) {
       setIsEditModalOpen(false)
       loadData()
@@ -203,13 +261,29 @@ export default function ManageRolePage() {
                 <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Hak Akses</label>
                 <select
                   value={selectedAccess}
-                  onChange={(e) => setSelectedAccess(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedAccess(e.target.value)
+                    setSelectedCaps(DEFAULT_CAPABILITIES[e.target.value] || [])
+                  }}
                   className="w-full md:w-1/2 px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-amber-500 outline-none transition-all"
                 >
                   {ACCESS_TYPES.map(type => (
                     <option key={type.id} value={type.id} className="text-slate-900">{type.label}</option>
                   ))}
                 </select>
+              </div>
+
+              <div className="space-y-2 pt-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Izin Tindakan</label>
+                  <span className="text-xs text-slate-400">Bisa diubah kapan saja</span>
+                </div>
+                <CapabilityPicker
+                  idPrefix="new-role"
+                  selected={selectedCaps}
+                  onChange={setSelectedCaps}
+                  onResetToDefault={() => setSelectedCaps(DEFAULT_CAPABILITIES[selectedAccess] || [])}
+                />
               </div>
 
               <div className="flex justify-end pt-4">
@@ -278,6 +352,24 @@ export default function ManageRolePage() {
                       <div className="text-xs font-semibold px-2.5 py-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-md">
                         {role.accessType || "kasir"}
                       </div>
+                      {(Array.isArray(role.capabilities)
+                        ? role.capabilities
+                        : (DEFAULT_CAPABILITIES[role.accessType || "kasir"] || [])
+                      ).map((capId: string) => (
+                        <div key={capId} className="text-xs font-medium px-2.5 py-1 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 rounded-md border border-amber-100 dark:border-amber-900">
+                          {STAFF_CAPABILITIES.find(c => c.id === capId)?.label || capId}
+                        </div>
+                      ))}
+                      {(() => {
+                        const caps = Array.isArray(role.capabilities)
+                          ? role.capabilities
+                          : (DEFAULT_CAPABILITIES[role.accessType || "kasir"] || [])
+                        return caps.length === 0 ? (
+                          <div className="text-xs font-medium px-2.5 py-1 bg-slate-50 dark:bg-slate-800/60 text-slate-500 rounded-md border border-dashed border-slate-300 dark:border-slate-700">
+                            Tanpa izin tindakan
+                          </div>
+                        ) : null
+                      })()}
                     </div>
                   </div>
                 ))
@@ -306,13 +398,25 @@ export default function ManageRolePage() {
                 <label className="text-sm font-semibold mb-1 block">Hak Akses</label>
                 <select
                   value={editAccess}
-                  onChange={(e) => setEditAccess(e.target.value)}
+                  onChange={(e) => {
+                    setEditAccess(e.target.value)
+                    setEditCaps(DEFAULT_CAPABILITIES[e.target.value] || [])
+                  }}
                   className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-amber-500"
                 >
                   {ACCESS_TYPES.map(type => (
                     <option key={type.id} value={type.id} className="text-slate-900">{type.label}</option>
                   ))}
                 </select>
+              </div>
+
+              <div className="pt-2">
+                <label className="text-sm font-semibold mb-1 block">Izin Tindakan</label>
+                <CapabilityPicker
+                  idPrefix="edit-role"
+                  selected={editCaps}
+                  onChange={setEditCaps}
+                />
               </div>
 
               <div className="pt-4">

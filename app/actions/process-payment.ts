@@ -4,6 +4,8 @@ import { connectToDatabase } from "@/lib/mongodb"
 import Order from "@/model/order"
 import Shift from "@/model/shift"
 import Tax from "@/model/tax"
+import { awardPointsForOrder } from "@/lib/loyalty-service"
+import { logAudit } from "@/lib/audit"
 import Promotion from "@/model/promotion"
 import OrderSettings from "@/model/order-settings"
 import { getStaffSession as getVerifiedStaffSession } from "@/lib/auth"
@@ -129,6 +131,28 @@ export async function processCashPaymentAction(
     await order.save()
     await freeTableIfCompleted(order)
 
+    if (isCompleted && order.customerPhone) {
+      await awardPointsForOrder({
+        accountId,
+        branchId: String(branchId),
+        orderId: String(order._id),
+        totalAmount: order.totalAmount || 0,
+        customerPhone: order.customerPhone,
+        customerName: order.customerName,
+      }).catch((err) => console.error("[Loyalty] award failed:", err?.message))
+    }
+
+    await logAudit({
+      accountId,
+      branchId: String(branchId),
+      actorType: "staff",
+      actorId: String(staffId),
+      action: "payment.cash",
+      entity: "order",
+      entityId: String(order._id),
+      details: { cashTendered, totalAmount: order.totalAmount, completed: isCompleted },
+    })
+
     const recorded = await recordCashToShift({
       accountId,
       branchId,
@@ -222,7 +246,19 @@ export async function recordNonCashToShiftByOrder(
     })
     if (result.success) {
       const updated = await Order.findById(orderId)
-      if (updated) await freeTableIfCompleted(updated)
+      if (updated) {
+        await freeTableIfCompleted(updated)
+        if (updated.status === "completed" && updated.customerPhone) {
+          await awardPointsForOrder({
+            accountId: updated.accountId,
+            branchId: String(updated.branchId),
+            orderId: String(updated._id),
+            totalAmount: updated.totalAmount || 0,
+            customerPhone: updated.customerPhone,
+            customerName: updated.customerName,
+          }).catch((err) => console.error("[Loyalty] award failed:", err?.message))
+        }
+      }
     }
     return result
   } catch (error: any) {

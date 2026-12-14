@@ -19,6 +19,14 @@ const BranchSchema = new Schema(
     inventoryId: {
       type: String,
       required: true,
+    },
+    reserveToken: {
+      type: String,
+      default: "",
+    },
+    reservationOpen: {
+      type: Boolean,
+      default: true,
     }
   }
 );
@@ -32,6 +40,8 @@ BranchSchema.index(
     unique: true,
   }
 );
+
+BranchSchema.index({ reserveToken: 1 }, { sparse: true });
 
 const branch = models.Branch || model("Branch", BranchSchema);
 

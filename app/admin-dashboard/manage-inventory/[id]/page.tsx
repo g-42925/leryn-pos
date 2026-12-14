@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useParams } from "next/navigation"
 import { Trash2, PackageOpen, Plus, Loader2, ArrowLeft, RefreshCw, Hash, ArrowUpCircle, ArrowDownCircle, Calendar, List } from "lucide-react"
 import useGlobalState from "@/store/global"
-import { getInventoryItemsAction, addInventoryItemAction, updateStockAction, getInventoryBatchesAction } from "@/app/actions/manage-inventory"
+import { getInventoryItemsAction, addInventoryItemAction, updateStockAction, getInventoryBatchesAction, updateInventoryItemCostAction, setReorderPointAction } from "@/app/actions/manage-inventory"
 import { getBranchesAction } from "@/app/actions/manage-branch"
 import { PREDEFINED_CONVERSIONS } from "@/lib/unit-conversions"
 
@@ -135,6 +135,7 @@ export default function ManageInventoryItemsPage() {
   const [stockUnit, setStockUnit] = useState("KG")
   const [isContinuousWeight, setIsContinuousWeight] = useState(false)
   const [hasExpiry, setHasExpiry] = useState(true)
+  const [costPerUsageUnit, setCostPerUsageUnit] = useState("")
   const [branchId, setBranchId] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState("")
@@ -209,10 +210,11 @@ export default function ManageInventoryItemsPage() {
     setSubmitting(true)
     setError("")
 
-    const result = await addInventoryItemAction(inventoryTypeId, accountId, name, stockUnit, branchId, hasExpiry, isContinuousWeight)
+    const result = await addInventoryItemAction(inventoryTypeId, accountId, name, stockUnit, branchId, hasExpiry, isContinuousWeight, Number(costPerUsageUnit) || 0)
     if (result.success) {
       setName("")
       setStockUnit("KG")
+      setCostPerUsageUnit("")
       if (!(!isSuperadmin && userBranch)) setBranchId("")
       loadData()
     } else {
@@ -380,10 +382,26 @@ export default function ManageInventoryItemsPage() {
                   </div>
                 </div>
               )}
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Harga Pokok / Satuan Penggunaan</label>
+                <div className="relative">
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-medium">Rp</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    inputMode="decimal"
+                    placeholder="0"
+                    value={costPerUsageUnit}
+                    onChange={(e) => setCostPerUsageUnit(e.target.value)}
+                    className="w-full pl-12 pr-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-indigo-500 outline-none transition-all tabular-nums"
+                  />
+                </div>
+                <p className="text-xs text-slate-400">Dipakai untuk menghitung HPP tiap porsi menu.</p>
+              </div>
               {isSuperadmin ? (
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Cabang</label>
-                  <select
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Cabang</label>                  <select
                     value={branchId}
                     onChange={(e) => setBranchId(e.target.value)}
                     className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-indigo-500 outline-none transition-all appearance-none"
@@ -434,6 +452,8 @@ export default function ManageInventoryItemsPage() {
                       {isSuperadmin && <th className="px-6 py-4 font-semibold text-slate-500 dark:text-slate-400 w-1/6">Cabang</th>}
                       <th className="px-6 py-4 font-semibold text-slate-500 dark:text-slate-400 w-1/6">Satuan</th>
                       <th className="px-6 py-4 font-semibold text-slate-500 dark:text-slate-400 w-1/6">Satuan penggunaan</th>
+                      <th className="px-6 py-4 font-semibold text-slate-500 dark:text-slate-400 w-[140px]">HPP / Satuan</th>
+                      <th className="px-6 py-4 font-semibold text-slate-500 dark:text-slate-400 w-[140px]">Batas min.</th>
                       <th className="px-6 py-4 font-semibold text-slate-500 dark:text-slate-400 w-[200px]">Sisa Stock</th>
                       <th className="px-6 py-4 font-semibold text-slate-500 dark:text-slate-400 w-[200px]">...</th>
                     </tr>
@@ -471,6 +491,63 @@ export default function ManageInventoryItemsPage() {
                             </div>
                           </td>
                           <td className="px-6 py-4">
+                            <div className="flex items-center gap-1">
+                              <span className="text-xs text-slate-400 font-medium">Rp</span>
+                              <input
+                                type="number"
+                                min={0}
+                                step="any"
+                                inputMode="decimal"
+                                defaultValue={item.costPerUsageUnit ?? 0}
+                                disabled={!canManageInventory}
+                                aria-label={`Harga pokok per ${item.usageUnit} untuk ${item.name}`}
+                                onBlur={async (e) => {
+                                  const next = Number(e.target.value)
+                                  const prev = Number(item.costPerUsageUnit ?? 0)
+                                  if (!Number.isFinite(next) || next < 0) {
+                                    e.target.value = String(prev)
+                                    return
+                                  }
+                                  if (next === prev) return
+                                  const res = await updateInventoryItemCostAction(item._id, accountId!, next)
+                                  if (!res.success) {
+                                    setError(res.message || "Gagal menyimpan harga pokok.")
+                                    e.target.value = String(prev)
+                                  }
+                                }}
+                                className="w-24 px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm tabular-nums focus:ring-2 focus:ring-indigo-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed"
+                              />
+                            </div>
+                          </td>
+                          <td className="px-6 py-4">
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="number"
+                                min={0}
+                                step="any"
+                                inputMode="decimal"
+                                defaultValue={item.reorderPoint ?? 0}
+                                disabled={!canManageInventory}
+                                aria-label={`Batas minimum stok untuk ${item.name}`}
+                                onBlur={async (e) => {
+                                  const next = Number(e.target.value)
+                                  const prev = Number(item.reorderPoint ?? 0)
+                                  if (!Number.isFinite(next) || next < 0) {
+                                    e.target.value = String(prev)
+                                    return
+                                  }
+                                  if (next === prev) return
+                                  const res = await setReorderPointAction(item._id, accountId!, next)
+                                  if (!res.success) {
+                                    setError(res.message || "Gagal menyimpan batas minimum.")
+                                    e.target.value = String(prev)
+                                  }
+                                }}
+                                className="w-24 px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm tabular-nums focus:ring-2 focus:ring-indigo-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed"
+                              />
+                            </div>
+                          </td>
+                          <td className="px-6 py-4">
                             {item.isContinuousWeight ? (
                               <>
                                 <span className="font-bold text-lg">{item.stockQty ? Number(item.stockQty).toFixed(2) : 0} <span className="text-sm font-medium text-slate-500">{item.stockUnit}</span></span>
@@ -497,7 +574,7 @@ export default function ManageInventoryItemsPage() {
                         </tr>
                         {expandedItemId === item._id && item.hasExpiry !== false && (
                           <tr className="bg-slate-50/50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800">
-                            <td colSpan={isSuperadmin ? 6 : 5} className="px-6 py-4">
+                            <td colSpan={isSuperadmin ? 7 : 6} className="px-6 py-4">
                               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
                                 <h4 className="text-sm font-bold mb-3 flex items-center gap-2">
                                   <PackageOpen size={16} /> Batch Aktif

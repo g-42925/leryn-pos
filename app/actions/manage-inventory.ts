@@ -58,7 +58,8 @@ export async function addInventoryItemAction(
   stockUnit: string, 
   branchId: string, 
   hasExpiry: boolean,
-  isContinuousWeight: boolean
+  isContinuousWeight: boolean,
+  costPerUsageUnit: number = 0
 ) {
   try {
     const scope = await guardAdmin(accountId)
@@ -89,10 +90,35 @@ export async function addInventoryItemAction(
       conversionValue, 
       hasExpiry, 
       isContinuousWeight, 
+      costPerUsageUnit: Math.max(0, Number(costPerUsageUnit) || 0), 
       stockQty: 0, 
       usageQty: 0 
     })
     return { success: true, data: JSON.parse(JSON.stringify(newItem)) }
+  } catch (error: any) {
+    return { success: false, message: error.message }
+  }
+}
+
+export async function updateInventoryItemCostAction(itemId: string, accountId: string, costPerUsageUnit: number) {
+  try {
+    const scope = await guardAdmin(accountId)
+    if (!scope) return UNAUTHORIZED
+    accountId = scope
+
+    const cost = Number(costPerUsageUnit)
+    if (!Number.isFinite(cost) || cost < 0) {
+      return { success: false, message: "Harga pokok harus berupa angka 0 atau lebih." }
+    }
+
+    await connectToDatabase()
+    const updated = await inventoryItem.findOneAndUpdate(
+      { _id: itemId, accountId },
+      { costPerUsageUnit: cost },
+      { new: true }
+    )
+    if (!updated) return { success: false, message: "Item tidak ditemukan." }
+    return { success: true, data: JSON.parse(JSON.stringify(updated)) }
   } catch (error: any) {
     return { success: false, message: error.message }
   }
@@ -229,5 +255,48 @@ export async function getInventoryBatchesAction(itemId: string, accountId: strin
     return { success: true, data: JSON.parse(JSON.stringify(batches)) }
   } catch (error: any) {
     return { success: false, message: error.message }
+  }
+}
+
+/** Atur batas minimum stok (dalam usageUnit) untuk peringatan stok menipis. */
+export async function setReorderPointAction(itemId: string, accountId: string, reorderPoint: number) {
+  try {
+    const scope = await guardAdmin(accountId)
+    if (!scope) return UNAUTHORIZED
+
+    const value = Math.max(0, Number(reorderPoint) || 0)
+
+    await connectToDatabase()
+    const result = await inventoryItem.updateOne(
+      { _id: itemId, accountId: scope },
+      { $set: { reorderPoint: value } }
+    )
+    if (result.matchedCount === 0) return { success: false, message: "Bahan tidak ditemukan." }
+
+    return { success: true, data: { reorderPoint: value } }
+  } catch (error: any) {
+    return { success: false, message: error.message }
+  }
+}
+
+/** Bahan yang stoknya sudah menyentuh atau di bawah batas minimum. */
+export async function getLowStockItemsAction(accountId: string, branchId?: string) {
+  try {
+    const scope = await guardAdmin(accountId)
+    if (!scope) return { ...UNAUTHORIZED, data: [] }
+
+    await connectToDatabase()
+    const filter: Record<string, unknown> = {
+      accountId: scope,
+      reorderPoint: { $gt: 0 },
+      $expr: { $lte: ["$usageQty", "$reorderPoint"] },
+    }
+    if (branchId) filter.branchId = branchId
+
+    const items = await inventoryItem.find(filter).sort({ usageQty: 1 }).limit(20).lean()
+
+    return { success: true, data: JSON.parse(JSON.stringify(items)) }
+  } catch (error: any) {
+    return { success: false, message: error.message, data: [] }
   }
 }

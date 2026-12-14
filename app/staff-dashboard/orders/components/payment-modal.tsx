@@ -155,8 +155,11 @@ export function PaymentModal({ order, onClose }: PaymentModalProps) {
       // Sedang offline, tidak perlu load snap dan jangan set error merah
       return
     }
+    const isProduction = process.env.NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION === "true"
     const s = document.createElement("script")
-    s.src = "https://app.sandbox.midtrans.com/snap/snap.js"
+    s.src = isProduction
+      ? "https://app.midtrans.com/snap/snap.js"
+      : "https://app.sandbox.midtrans.com/snap/snap.js"
     s.dataset.clientKey = process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY || ""
     s.onload = () => setSnapReady(true)
     s.onerror = () => {

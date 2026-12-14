@@ -2,10 +2,10 @@
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
-import { PieChart, Loader2, ArrowUpRight, TrendingUp, DollarSign, ShoppingBag, Store, Receipt } from "lucide-react"
+import { PieChart, Loader2, ArrowUpRight, TrendingUp, DollarSign, ShoppingBag, Store, Receipt, Download } from "lucide-react"
 import useGlobalState from "@/store/global"
 import { getBranchesAction } from "@/app/actions/manage-branch"
-import { getReportDashboardDataAction } from "@/app/actions/report"
+import { getReportDashboardDataAction, getProfitReportAction, getTaxReportAction, getBranchComparisonAction } from "@/app/actions/report"
 import RevenueChart from "./RevenueChart"
 
 export default function ReportDashboardPage() {
@@ -30,6 +30,9 @@ export default function ReportDashboardPage() {
   })
 
   const [reportData, setReportData] = useState<any>(null)
+  const [profitData, setProfitData] = useState<any>(null)
+  const [taxData, setTaxData] = useState<any>(null)
+  const [branchComparison, setBranchComparison] = useState<any[]>([])
 
   useEffect(() => {
     if (hasHydrated && accountId) {
@@ -61,6 +64,24 @@ export default function ReportDashboardPage() {
         } else {
           setError(result.message ?? "Terjadi kesalahan.")
         }
+
+        // HPP & laba kotor dihitung terpisah karena butuh data harga pokok bahan.
+        const profit = await getProfitReportAction(accountId, branchId, startDate, endDate)
+        if (profit.success) {
+          setProfitData(profit.data)
+        } else {
+          setProfitData(null)
+        }
+
+        // PPN & perbandingan cabang: pajak adalah titipan, jadi dilaporkan terpisah.
+        const tax = await getTaxReportAction(accountId, branchId, startDate, endDate)
+        if (tax.success) setTaxData(tax.data)
+        else setTaxData(null)
+
+        if (isSuperadmin) {
+          const comparison = await getBranchComparisonAction(accountId, startDate, endDate)
+          setBranchComparison(comparison.success && comparison.data ? comparison.data.rows : [])
+        }
       } catch (err: any) {
         setError(err.message)
       } finally {
@@ -71,6 +92,80 @@ export default function ReportDashboardPage() {
     fetchReport()
   }, [accountId, branchId, startDate, endDate])
 
+
+  const escapeCsv = (value: unknown) => {
+    const s = String(value ?? "")
+    return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  }
+
+  const downloadCsv = () => {
+    if (!reportData) return
+    const rows: (string | number)[][] = []
+
+    rows.push(["Laporan Penjualan"])
+    rows.push(["Cabang", branches.find((b: any) => b._id === branchId)?.name ?? branchId])
+    rows.push(["Periode", `${startDate} s.d. ${endDate}`])
+    rows.push([])
+
+    const s = reportData.summary ?? {}
+    rows.push(["Ringkasan"])
+    rows.push(["Metrik", "Nilai"])
+    rows.push(["Total Pendapatan", Math.round(s.totalRevenue ?? 0)])
+    rows.push(["Pendapatan Bersih", Math.round(s.netRevenue ?? 0)])
+    rows.push(["Total Transaksi", s.totalOrders ?? 0])
+    rows.push(["Rata-rata per Transaksi", Math.round(s.averageOrderValue ?? 0)])
+    rows.push(["Total Pajak", Math.round(s.totalTax ?? 0)])
+    rows.push(["Total Service Charge", Math.round(s.totalServiceCharge ?? 0)])
+    rows.push(["Total Diskon", Math.round(s.totalDiscount ?? 0)])
+    if (profitData) {
+      rows.push(["HPP", profitData.hpp ?? 0])
+      rows.push(["Laba Kotor", profitData.grossProfit ?? 0])
+      rows.push(["Margin (%)", profitData.marginPercentage ?? 0])
+    }
+    rows.push([])
+
+    rows.push(["Tren Pendapatan Harian"])
+    rows.push(["Tanggal", "Pendapatan"])
+    ;(reportData.revenueTrend ?? []).forEach((d: any) => rows.push([d.date, Math.round(d.revenue ?? 0)]))
+    rows.push([])
+
+    rows.push(["Menu Terlaris"])
+    rows.push(["Menu", "Jumlah Terjual", "Pendapatan"])
+    ;(reportData.topItems ?? []).forEach((i: any) => rows.push([i.name, i.quantity ?? 0, Math.round(i.revenue ?? 0)]))
+    rows.push([])
+
+    rows.push(["Metode Pembayaran"])
+    rows.push(["Metode", "Jumlah Transaksi", "Nominal"])
+    ;(reportData.paymentBreakdown ?? []).forEach((p: any) => rows.push([p.method, p.count ?? 0, Math.round(p.amount ?? 0)]))
+    rows.push([])
+
+    if (taxData?.breakdown?.length) {
+      rows.push(["Rincian Pajak (setoran)"])
+      rows.push(["Jenis Pajak", "Jumlah Transaksi", "Nominal"])
+      taxData.breakdown.forEach((t: any) => rows.push([t.name, t.orderCount ?? 0, Math.round(t.amount ?? 0)]))
+      rows.push(["Total Pajak Tersimpan", "", Math.round(taxData.totalTax ?? 0)])
+      rows.push([])
+    }
+
+    if (branchComparison.length) {
+      rows.push(["Perbandingan Cabang"])
+      rows.push(["Cabang", "Transaksi", "Pendapatan", "Rata-rata / Transaksi"])
+      branchComparison.forEach((b: any) =>
+        rows.push([b.branchName, b.orders, Math.round(b.revenue), Math.round(b.averageOrderValue)])
+      )
+    }
+
+    const csv = rows.map((r) => r.map(escapeCsv).join(",")).join("\r\n")
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `laporan-${startDate}_${endDate}.csv`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+  }
 
   if (!hasHydrated) {
     return (
@@ -91,18 +186,28 @@ export default function ReportDashboardPage() {
   return (
     <main className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-50 p-6 sm:p-10 font-sans">
       <div className="max-w-6xl mx-auto space-y-8">
-        <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <Link href="/admin-dashboard" className="text-sm font-medium text-slate-500 hover:text-indigo-600 transition-colors">
+              <Link href="/admin-dashboard" className="text-sm font-semibold text-slate-700 dark:text-slate-300 hover:text-indigo-600 transition-colors">
                 &larr; Back to Dashboard
               </Link>
             </div>
-            <h1 className="text-4xl font-extrabold tracking-tight">Reporting & Analytics</h1>
+            <h1 className="text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">Reporting & Analytics</h1>
             <p className="text-slate-500 dark:text-slate-400 mt-2">Pantau performa penjualan dan tren restoran Anda.</p>
           </div>
-          <div className="h-14 w-14 bg-gradient-to-tr from-indigo-500 to-violet-500 rounded-2xl flex items-center justify-center text-white shadow-lg shrink-0 transform rotate-3">
-            <PieChart size={28} />
+          <div className="flex items-center gap-3">
+            <button
+              onClick={downloadCsv}
+              disabled={!reportData || loading}
+              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
+            >
+              <Download size={18} />
+              Ekspor CSV
+            </button>
+            <div className="h-14 w-14 bg-gradient-to-tr from-indigo-500 to-violet-500 rounded-2xl flex items-center justify-center text-white shadow-lg shrink-0 transform rotate-3">
+              <PieChart size={28} />
+            </div>
           </div>
         </header>
 
@@ -201,6 +306,104 @@ export default function ReportDashboardPage() {
                 </h3>
               </div>
             </div>
+
+            {/* HPP & Laba Kotor */}
+            {profitData && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+                  <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">HPP (Harga Pokok Penjualan)</p>
+                  <h3 className="text-2xl font-extrabold text-slate-900 dark:text-white mt-1">
+                    Rp {profitData.hpp.toLocaleString('id-ID')}
+                  </h3>
+                  {!profitData.costComplete && (
+                    <p className="text-xs text-amber-600 mt-2">
+                      {profitData.missingCost.length} bahan belum punya harga pokok — HPP masih di bawah nilai sebenarnya.
+                    </p>
+                  )}
+                </div>
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+                  <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
+                    Laba Kotor ({profitData.marginPercentage}%)
+                  </p>
+                  <h3 className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">
+                    Rp {profitData.grossProfit.toLocaleString('id-ID')}
+                  </h3>
+                  {profitData.refunded > 0 && (
+                    <p className="text-xs text-slate-500 mt-2">Termasuk refund Rp {profitData.refunded.toLocaleString('id-ID')}</p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Laporan PPN: pajak adalah titipan pelanggan, bukan pendapatan */}
+            {taxData && (
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+                <h2 className="text-xl font-bold mb-1 flex items-center gap-2">
+                  <Receipt size={20} className="text-amber-500" />
+                  Laporan Pajak (PPN)
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+                  Pajak yang dipungut dari pelanggan pada periode ini — untuk dasar setoran, bukan pendapatan restoran.
+                </p>
+                <div className="flex flex-wrap items-baseline gap-6">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">Total pajak terkumpul</p>
+                    <p className="text-2xl font-extrabold tabular-nums text-slate-900 dark:text-white">
+                      Rp {Math.round(taxData.totalTax ?? 0).toLocaleString('id-ID')}
+                    </p>
+                  </div>
+                  {(taxData.breakdown ?? []).map((t: any) => (
+                    <div key={t.name}>
+                      <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">
+                        {t.name} · {t.orderCount} transaksi
+                      </p>
+                      <p className="text-lg font-bold tabular-nums text-slate-700 dark:text-slate-200">
+                        Rp {Math.round(t.amount ?? 0).toLocaleString('id-ID')}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+                {(!taxData.breakdown || taxData.breakdown.length === 0) && (
+                  <p className="text-sm text-slate-500 dark:text-slate-400 mt-2">Tidak ada pajak pada periode ini.</p>
+                )}
+              </div>
+            )}
+
+            {/* Perbandingan cabang, khusus superadmin */}
+            {isSuperadmin && branchComparison.length > 0 && (
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
+                <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
+                  <Store size={20} className="text-sky-500" />
+                  Perbandingan Cabang
+                </h2>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm min-w-[480px]">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+                        <th className="py-2 font-semibold">Cabang</th>
+                        <th className="py-2 font-semibold text-right">Transaksi</th>
+                        <th className="py-2 font-semibold text-right">Pendapatan</th>
+                        <th className="py-2 font-semibold text-right">Rata-rata / Transaksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {branchComparison.map((b: any) => (
+                        <tr key={b.branchId}>
+                          <td className="py-2.5 font-semibold text-slate-900 dark:text-white">{b.branchName}</td>
+                          <td className="py-2.5 text-right tabular-nums">{b.orders.toLocaleString('id-ID')}</td>
+                          <td className="py-2.5 text-right tabular-nums font-bold">
+                            Rp {Math.round(b.revenue).toLocaleString('id-ID')}
+                          </td>
+                          <td className="py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">
+                            Rp {Math.round(b.averageOrderValue).toLocaleString('id-ID')}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
 
             {/* Rincian tagihan: pajak & service charge bukan pendapatan bersih */}
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">

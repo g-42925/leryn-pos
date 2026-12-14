@@ -52,7 +52,7 @@ function Form() {
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207"></path></svg>
                 </div>
                 <input
-                  type="text"
+                  type="email"
                   className="text-slate-900 w-full border-2 border-slate-200 rounded-xl focus:border-blue-600 focus:ring-4 focus:ring-blue-600/10 outline-none py-3.5 pl-12 pr-4 transition-all bg-slate-50 focus:bg-white placeholder:text-slate-400 font-medium"
                   name="email"
                   placeholder="cashier@store.com"

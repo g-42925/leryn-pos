@@ -1,0 +1,86 @@
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+   ▲ Next.js 16.0.7 (Turbopack)
+   - Environments: .env
+   - Experiments (use with caution):
+     · serverActions
+
+   Creating an optimized production build ...
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+ ✓ Compiled successfully in 9.3min
+   Running TypeScript ...
+   Collecting page data using 3 workers ...
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+   Generating static pages using 3 workers (0/48) ...
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+   Generating static pages using 3 workers (12/48) 
+   Generating static pages using 3 workers (24/48) 
+   Generating static pages using 3 workers (36/48) 
+ ✓ Generating static pages using 3 workers (48/48) in 4.6s
+   Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ○ /_not-found
+├ ƒ /admin-dashboard
+├ ○ /admin-dashboard/audit-log
+├ ○ /admin-dashboard/customers
+├ ○ /admin-dashboard/inventory-transactions
+├ ○ /admin-dashboard/loyalty
+├ ○ /admin-dashboard/manage-additional-menu
+├ ○ /admin-dashboard/manage-admin
+├ ○ /admin-dashboard/manage-branch
+├ ○ /admin-dashboard/manage-inventory
+├ ƒ /admin-dashboard/manage-inventory/[id]
+├ ○ /admin-dashboard/manage-menu
+├ ○ /admin-dashboard/manage-permission
+├ ○ /admin-dashboard/manage-promotion
+├ ○ /admin-dashboard/manage-recipe
+├ ○ /admin-dashboard/manage-role
+├ ○ /admin-dashboard/manage-shift
+├ ○ /admin-dashboard/manage-staff
+├ ○ /admin-dashboard/manage-table
+├ ○ /admin-dashboard/manage-tax
+├ ○ /admin-dashboard/printer
+├ ○ /admin-dashboard/purchase-order
+├ ○ /admin-dashboard/report
+├ ○ /admin-dashboard/reservation
+├ ○ /admin-dashboard/settings
+├ ○ /admin-dashboard/settings/change-password
+├ ○ /admin-dashboard/settings/order-settings
+├ ƒ /admin-dashboard/table-qr/[tableId]
+├ ○ /admin-dashboard/waste
+├ ƒ /admin-login
+├ ƒ /api/midtrans/create-token
+├ ƒ /api/midtrans/update-all
+├ ƒ /api/midtrans/webhook
+├ ƒ /api/offline-relay/listen
+├ ƒ /api/offline-relay/push
+├ ƒ /api/test_recipes
+├ ƒ /home
+├ ƒ /login
+├ ƒ /order/[token]
+├ ƒ /reserve/[token]
+├ ƒ /staff-dashboard
+├ ƒ /staff-dashboard/cashier
+├ ƒ /staff-dashboard/kds
+├ ƒ /staff-dashboard/kds-monitor
+├ ƒ /staff-dashboard/orders
+├ ƒ /staff-dashboard/orders/active
+├ ƒ /staff-dashboard/orders/cancel
+├ ƒ /staff-dashboard/orders/completed
+├ ƒ /staff-dashboard/orders/draft
+├ ƒ /staff-dashboard/print/kitchen/[orderId]
+├ ƒ /staff-dashboard/print/receipt/[orderId]
+├ ƒ /staff-dashboard/shift
+├ ƒ /staff-dashboard/tables
+└ ƒ /staff-login
+
+
+ƒ Proxy (Middleware)
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+

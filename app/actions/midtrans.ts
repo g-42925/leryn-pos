@@ -2,8 +2,16 @@
 
 import MidtransClient from "midtrans-client"
 
+const isProduction = process.env.MIDTRANS_IS_PRODUCTION === "true"
+
 const snap = new MidtransClient.Snap({
-  isProduction: false,
+  isProduction,
+  serverKey: process.env.MIDTRANS_SERVER_KEY || "",
+  clientKey: process.env.MIDTRANS_CLIENT_KEY || "",
+})
+
+const core = new MidtransClient.CoreApi({
+  isProduction,
   serverKey: process.env.MIDTRANS_SERVER_KEY || "",
   clientKey: process.env.MIDTRANS_CLIENT_KEY || "",
 })
@@ -59,5 +67,46 @@ export async function createSnapToken(payload: CreateSnapTokenPayload) {
       redirectUrl: null as null,
       message: error?.message || "Gagal membuat transaksi Midtrans",
     }
+  }
+}
+
+/**
+ * Refund transaksi Midtrans (QRIS, kartu, e-wallet, VA) lewat Core API.
+ * Dipakai saat void/refund pesanan supaya uang non-tunai benar-benar
+ * dikembalikan ke metode asalnya, bukan dicatat sebagai uang tunai.
+ */
+export async function refundMidtransTransaction(params: {
+  midtransOrderId: string
+  amount: number
+  reason: string
+}): Promise<{ success: boolean; message?: string; refundKey?: string }> {
+  const { midtransOrderId, amount, reason } = params
+  if (!midtransOrderId) {
+    return { success: false, message: "Transaksi Midtrans untuk pesanan ini tidak ditemukan." }
+  }
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { success: false, message: "Jumlah refund tidak valid." }
+  }
+  if (!process.env.MIDTRANS_SERVER_KEY) {
+    return { success: false, message: "MIDTRANS_SERVER_KEY belum diset; refund non-tunai tidak dapat diproses." }
+  }
+
+  try {
+    const response: any = await (core as any).transaction.refund(midtransOrderId, {
+      refund_key: `${midtransOrderId}-${Date.now()}`,
+      amount: Math.round(amount),
+      reason: reason.substring(0, 200),
+    })
+    return {
+      success: true,
+      refundKey: response?.refund_key || response?.refund_id || "",
+    }
+  } catch (error: any) {
+    const detail =
+      error?.ApiResponse?.status_message ||
+      error?.message ||
+      "Gagal memproses refund ke Midtrans"
+    console.error("[Midtrans] refund error:", detail)
+    return { success: false, message: detail }
   }
 }

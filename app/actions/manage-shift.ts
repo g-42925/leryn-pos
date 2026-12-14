@@ -2,7 +2,7 @@
 
 import { connectToDatabase } from "@/lib/mongodb"
 import Shift from "@/model/shift"
-import { getStaffSession as getVerifiedStaffSession } from "@/lib/auth"
+import { getStaffSession as getVerifiedStaffSession, getAdminSession } from "@/lib/auth"
 
 /**
  * Helper: Ambil session token kasir
@@ -137,7 +137,7 @@ export async function addCashDrawerTransactionAction(
  * Tutup shift: kasir memasukkan saldo aktual di laci,
  * sistem menghitung selisihnya.
  */
-export async function closeShiftAction(shiftId: string, actualCash: number) {
+export async function closeShiftAction(shiftId: string, actualCash: number, options?: { force?: boolean }) {
   try {
     const session = await getStaffSession()
     if (!session) return { success: false, message: "Sesi tidak valid." }
@@ -152,6 +152,26 @@ export async function closeShiftAction(shiftId: string, actualCash: number) {
       status: "open",
     })
     if (!shift) return { success: false, message: "Shift aktif tidak ditemukan." }
+
+    // Pesanan yang belum lunas tidak boleh "hilang" ke shift berikutnya
+    // tanpa disadari. Tutup shift hanya setelah semua meja selesai,
+    // kecuali admin memaksa (forceCloseShiftAction).
+    if (!options?.force) {
+      const Order = (await import("@/model/order")).default
+      const openOrders = await Order.countDocuments({
+        accountId: shift.accountId,
+        branchId: shift.branchId,
+        shiftId: shift._id.toString(),
+        status: { $in: ["draft", "active", "partially_paid"] },
+      })
+      if (openOrders > 0) {
+        return {
+          success: false,
+          message: `Masih ada ${openOrders} pesanan belum selesai pada shift ini. Selesaikan atau batalkan dulu, atau minta admin menutup shift secara paksa.`,
+          openOrders,
+        }
+      }
+    }
 
     shift.actualCash = actualCash
     shift.difference = actualCash - shift.expectedCash
@@ -217,6 +237,121 @@ export async function closeShiftAction(shiftId: string, actualCash: number) {
 
     await shift.save()
     return { success: true, data: JSON.parse(JSON.stringify(shift)) }
+  } catch (error: any) {
+    return { success: false, message: error.message }
+  }
+}
+
+/**
+ * Tutup paksa shift oleh admin/manajer.
+ * Pesanan yang masih terbuka dipindahkan ke shift terbuka lain di cabang
+ * (jika ada) supaya tidak menjadi yatim, lalu shift ditutup dengan selisih kas.
+ */
+export async function forceCloseShiftAction(shiftId: string, actualCash: number, reason: string) {
+  try {
+    const adminSession = await getAdminSession()
+    if (!adminSession) return { success: false, message: "Hanya admin yang dapat menutup shift secara paksa." }
+
+    await connectToDatabase()
+
+    const shift = await Shift.findOne({ _id: shiftId, accountId: adminSession.accountId, status: "open" })
+    if (!shift) return { success: false, message: "Shift terbuka tidak ditemukan." }
+
+    const Order = (await import("@/model/order")).default
+    const openOrders = await Order.find({
+      accountId: shift.accountId,
+      branchId: shift.branchId,
+      shiftId: shift._id.toString(),
+      status: { $in: ["draft", "active", "partially_paid"] },
+    })
+
+    let reassignedTo = ""
+    if (openOrders.length > 0) {
+      const nextShift = await Shift.findOne({
+        accountId: shift.accountId,
+        branchId: shift.branchId,
+        status: "open",
+        _id: { $ne: shift._id },
+      }).lean()
+      if (nextShift) {
+        reassignedTo = (nextShift as any)._id.toString()
+        await Order.updateMany(
+          { _id: { $in: openOrders.map((o: any) => o._id) } },
+          { $set: { shiftId: reassignedTo } }
+        )
+      }
+    }
+
+    shift.actualCash = actualCash
+    shift.difference = actualCash - shift.expectedCash
+    shift.status = "closed"
+    shift.closedAt = new Date()
+    shift.shiftSummary = {
+      ...(shift.shiftSummary || {}),
+      forceClosed: true,
+      forceCloseReason: reason,
+      forceClosedBy: adminSession.sub,
+      openOrdersReassigned: openOrders.length,
+      reassignedToShiftId: reassignedTo,
+    } as any
+    await shift.save()
+
+    return {
+      success: true,
+      message:
+        openOrders.length > 0
+          ? `Shift ditutup paksa. ${openOrders.length} pesanan terbuka ${reassignedTo ? "dipindahkan ke shift berikutnya" : "tetap yatim (tidak ada shift terbuka lain)"}.`
+          : "Shift ditutup paksa.",
+      data: JSON.parse(JSON.stringify(shift)),
+    }
+  } catch (error: any) {
+    return { success: false, message: error.message }
+  }
+}
+
+/**
+ * Admin: daftar semua shift yang masih terbuka di akun ini,
+ * lengkap dengan jumlah pesanan terbuka, untuk penutupan paksa.
+ */
+export async function getOpenShiftsForAdminAction() {
+  try {
+    const adminSession = await getAdminSession()
+    if (!adminSession) return { success: false, message: "Hanya admin yang dapat melihat shift terbuka." }
+
+    await connectToDatabase()
+
+    const filter: Record<string, any> = { accountId: adminSession.accountId, status: "open" }
+    if (adminSession.role !== "superadmin" && adminSession.branchId) {
+      filter.branchId = adminSession.branchId
+    }
+
+    const shifts = await Shift.find(filter).sort({ openingTime: 1 }).lean()
+    const Order = (await import("@/model/order")).default
+    const Staff = (await import("@/model/staff")).default
+    const { branch } = await import("@/model/branch")
+
+    const staffIds = Array.from(new Set(shifts.map((s: any) => s.staffId).filter(Boolean)))
+    const branchIds = Array.from(new Set(shifts.map((s: any) => s.branchId).filter(Boolean)))
+    const [staffDocs, branchDocs, orderCounts] = await Promise.all([
+      Staff.find({ _id: { $in: staffIds } }).select("name").lean(),      branch.find({ _id: { $in: branchIds } }).select("name").lean(),
+      Order.aggregate([
+        { $match: { accountId: adminSession.accountId, status: { $in: ["draft", "active", "partially_paid"] } } },
+        { $group: { _id: "$shiftId", count: { $sum: 1 } } },
+      ]),
+    ])
+
+    const staffMap = new Map(staffDocs.map((d: any) => [String(d._id), d.name]))
+    const branchMap = new Map(branchDocs.map((d: any) => [String(d._id), d.name]))
+    const orderMap = new Map(orderCounts.map((d: any) => [String(d._id), d.count]))
+
+    const data = shifts.map((s: any) => ({
+      ...s,
+      staffName: staffMap.get(String(s.staffId)) || "Kasir",
+      branchName: branchMap.get(String(s.branchId)) || "-",
+      openOrderCount: orderMap.get(String(s._id)) || 0,
+    }))
+
+    return { success: true, data: JSON.parse(JSON.stringify(data)) }
   } catch (error: any) {
     return { success: false, message: error.message }
   }
