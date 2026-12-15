@@ -70,6 +70,7 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
   }
 
   const [toppingItem, setToppingItem] = useState<SelfOrderMenuItem | null>(null)
+  const modalOpen = showCart || toppingItem !== null
   const [selectedToppings, setSelectedToppings] = useState<string[]>([])
 
   const menuQty = (id: string) =>
@@ -140,19 +141,19 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
 
   return (
     <main className="min-h-screen bg-slate-50 pb-28">
-      <header className="sticky top-0 z-20 bg-white border-b border-slate-200 px-4 py-4">
+      <header className={`sticky top-0 z-20 bg-white border-b border-slate-200 px-4 py-4 ${modalOpen ? "invisible" : ""}`}>
         <p className="text-[11px] font-bold uppercase tracking-wider text-teal-800">{data.branchName}</p>
         <h1 className="text-lg font-extrabold text-slate-900">
           Meja {data.tableName} {data.areaName ? <span className="font-medium text-slate-600">· {data.areaName}</span> : null}
         </h1>
         {!data.shiftOpen && (
-          <p className="mt-1 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700">
+          <p className="mt-1 rounded-lg border border-amber-300 bg-amber-100 px-3 py-2 text-xs font-bold text-amber-900">
             Restoran belum membuka pesanan. Silakan panggil pelayan.
           </p>
         )}
       </header>
 
-      <div className="sticky top-[73px] z-10 flex gap-2 overflow-x-auto bg-slate-50/95 px-4 py-3 backdrop-blur">
+      <div className={`sticky top-[73px] z-10 flex gap-2 overflow-x-auto bg-slate-50 px-4 py-3 shadow-[0_1px_0_0_theme(colors.slate.200)] ${modalOpen ? "invisible" : ""}`}>
         <button
           onClick={() => setActiveCategory("all")}
           className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition-colors ${
@@ -174,7 +175,7 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
         ))}
       </div>
 
-      <section className="grid gap-3 px-4 py-2 sm:grid-cols-2">
+      <section className={`grid gap-3 px-4 py-2 sm:grid-cols-2 ${modalOpen ? "invisible" : ""}`}>
         {visibleItems.map((item) => {
           const qty = menuQty(item.id)
           return (
@@ -226,7 +227,7 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
       </section>
 
       {cartLines.length > 0 && !showCart && (
-        <div className="sticky bottom-0 z-30 mt-6 border-t border-slate-200 bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl">
+        <div className={`sticky bottom-0 z-30 mt-6 border-t border-slate-200 bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl ${modalOpen ? "invisible" : ""}`}>
           <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-slate-600">{cartLines.reduce((s, l) => s + l.qty, 0)} item</p>

@@ -15,7 +15,6 @@ const allMenuItems = [
   { title: "Settings", icon: Settings, href: "/admin-dashboard/settings", color: "from-gray-500 to-slate-600" },
   { title: "Manage Table", icon: Grid, href: "/admin-dashboard/manage-table", color: "from-cyan-500 to-blue-600" },
   { title: "Manage Staff", icon: Users, href: "/admin-dashboard/manage-staff", color: "from-rose-500 to-pink-600" },
-  { title: "Shift & Kas", icon: Wallet, href: "/admin-dashboard/manage-shift", color: "from-slate-600 to-slate-800" },
   { title: "Manage Admin", icon: UserCog, href: "/admin-dashboard/manage-admin", color: "from-amber-600 to-orange-500" },
   { title: "Manage Role", icon: Shield, href: "/admin-dashboard/manage-role", color: "from-amber-500 to-yellow-600", superadminOnly: true },
   { title: "Report", icon: PieChart, href: "/admin-dashboard/report", color: "from-indigo-500 to-violet-600" },

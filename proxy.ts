@@ -4,7 +4,7 @@ import { SESSION_COOKIE, verifySession } from "@/lib/session"
 // Modul staff → segmen URL yang boleh diakses
 const STAFF_MODULE_ROUTES: Record<string, string[]> = {
   cashier: ["cashier", "orders", "shift", "tables", "print", "kds-monitor"],
-  waitress: ["orders", "tables", "shift", "print"],
+  waitress: ["orders", "tables", "shift", "print", "kds-monitor"],
   kitchen: ["kds", "kds-monitor", "print"],
 }
 
