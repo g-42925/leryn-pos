@@ -98,6 +98,9 @@ export async function priceOrderInput(params: {
     additionalMap.get(key)!.set(add.name, add.price)
   }
 
+  const dbTaxes = await Tax.find({ accountId }).lean()
+  const allTaxes = dbTaxes.map((tax: any) => ({ name: tax.name, percentage: tax.percentage }))
+
   // Pajak per menu: taxIds tidak ada/null = semua pajak akun (perilaku lama),
   // array kosong = tanpa pajak, array berisi id = hanya pajak terpilih.
   const menuTaxCache = new Map<string, { name: string; percentage: number }[]>()
@@ -175,9 +178,6 @@ export async function priceOrderInput(params: {
       ? settings?.takeAway?.serviceCharges || []
       : settings?.dineIn?.serviceCharges || []
   ).map((c: any) => ({ name: c.name, percentage: c.percentage }))
-
-  const dbTaxes = await Tax.find({ accountId }).lean()
-  const allTaxes = dbTaxes.map((tax: any) => ({ name: tax.name, percentage: tax.percentage }))
 
   const baseTotals = computeTotals({ items: pricedItems, taxes: [], serviceCharges: [] })
 
