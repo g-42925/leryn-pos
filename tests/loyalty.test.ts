@@ -48,3 +48,26 @@ test("tierForPoints: ambang tier", () => {
   assert.equal(tierForPoints(2_000), "Gold")
   assert.equal(tierForPoints(5_000), "Platinum")
 })
+
+test("computeTotals: menu taxIncluded tidak menambah pajak ke total", async () => {
+  const { computeTotals } = await import("../lib/pricing.ts")
+  const taxes = [{ name: "PPN", percentage: 11 }, { name: "pbjt", percentage: 50 }]
+  const svc = [{ name: "biaya layanan", percentage: 5 }]
+
+  const inclusive = computeTotals({
+    items: [{ price: 30_000, quantity: 1, taxIncluded: true }],
+    taxes,
+    serviceCharges: svc,
+  })
+  // 30.000 sudah termasuk pajak: total hanya bertambah biaya layanan
+  // dan pajak hanya atas bagian ekstrinsik (biaya layanan).
+  assert.equal(inclusive.grandTotal, 30_000 + 1_500 + Math.round(0.11 * 1_500) + Math.round(0.5 * 1_500))
+  assert.equal(inclusive.exclusiveSubtotal, 0)
+
+  const exclusive = computeTotals({
+    items: [{ price: 30_000, quantity: 1, taxIncluded: false }],
+    taxes,
+    serviceCharges: svc,
+  })
+  assert.equal(exclusive.grandTotal, 30_000 + 1_500 + Math.round(0.11 * 31_500) + Math.round(0.5 * 31_500))
+})

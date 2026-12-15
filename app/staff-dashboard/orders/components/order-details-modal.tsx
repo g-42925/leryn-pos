@@ -222,6 +222,12 @@ export function OrderDetailsModal({ order, onClose }: { order: any, onClose: () 
                   <span>-{formatRupiah(order.totalDiscountAmount)}</span>
                 </div>
               )}
+              {order.serviceCharges?.filter((sc: any) => Number(sc.amount) !== 0).map((sc: any, idx: number) => (
+                <div key={`sc-${idx}`} className="flex justify-between text-gray-500">
+                  <span>{sc.name} ({sc.percentage}%)</span>
+                  <span>{formatRupiah(sc.amount)}</span>
+                </div>
+              ))}
               {order.taxes?.map((tax: any, idx: number) => (
                 <div key={idx} className="flex justify-between text-gray-500">
                   <span>{tax.name} ({tax.percentage}%)</span>
