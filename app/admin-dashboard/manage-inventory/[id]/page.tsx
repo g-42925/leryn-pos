@@ -39,13 +39,13 @@ function StockManager({ item, accountId, onUpdate, disabled }: { item: any; acco
 
   if (mode) {
     return (
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-col gap-2 min-w-[220px]">
+        <div className="flex flex-wrap items-center gap-2">
           <input
             type="number"
             value={amount}
             onChange={e => setAmount(e.target.value)}
-            className="w-24 px-2 py-1.5 text-sm border border-slate-300 dark:border-slate-700 dark:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-24 px-2 py-1.5 text-sm border border-slate-300 dark:border-slate-700 dark:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 shrink-0"
             placeholder={`Jml (${mode === 'in' ? item.stockUnit : item.usageUnit})`}
             autoFocus
             disabled={loading}
@@ -55,34 +55,35 @@ function StockManager({ item, accountId, onUpdate, disabled }: { item: any; acco
               type="date"
               value={expirationDate}
               onChange={e => setExpirationDate(e.target.value)}
-              className="w-32 px-2 py-1.5 text-sm border border-slate-300 dark:border-slate-700 dark:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-32 px-2 py-1.5 text-sm border border-slate-300 dark:border-slate-700 dark:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 shrink-0"
               placeholder="Kedaluwarsa"
               title="Tanggal Kedaluwarsa (opsional)"
               disabled={loading}
             />
           )}
-          {mode === 'in' && (
-            <input
-              type="text"
-              value={source}
-              onChange={e => setSource(e.target.value)}
-              className="w-40 px-2 py-1.5 text-sm border border-slate-300 dark:border-slate-700 dark:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              placeholder="Sumber Penerimaan"
-              disabled={loading}
-              required
-            />
-          )}
-          {mode === 'out' && (
-            <input
-              type="text"
-              value={source}
-              onChange={e => setSource(e.target.value)}
-              className="w-44 px-2 py-1.5 text-sm border border-slate-300 dark:border-slate-700 dark:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-rose-400"
-              placeholder="Penyebab (opsional)"
-              disabled={loading}
-            />
-          )}
         </div>
+        {mode === 'in' && (
+          <input
+            type="text"
+            value={source}
+            onChange={e => setSource(e.target.value)}
+            className="w-full px-2 py-1.5 text-sm border border-slate-300 dark:border-slate-700 dark:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            placeholder="Sumber Penerimaan"
+            title="Sumber Penerimaan (wajib)"
+            disabled={loading}
+            required
+          />
+        )}
+        {mode === 'out' && (
+          <input
+            type="text"
+            value={source}
+            onChange={e => setSource(e.target.value)}
+            className="w-full px-2 py-1.5 text-sm border border-slate-300 dark:border-slate-700 dark:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-rose-400"
+            placeholder="Penyebab (opsional)"
+            disabled={loading}
+          />
+        )}
         <div className="flex items-center gap-2">
           <button onClick={handleApply} disabled={loading} className="px-3 py-1.5 bg-indigo-600 text-white rounded-md text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors shadow-sm">
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "OK"}
