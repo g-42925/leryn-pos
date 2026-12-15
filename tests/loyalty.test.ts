@@ -55,13 +55,15 @@ test("computeTotals: menu taxIncluded tidak menambah pajak ke total", async () =
   const svc = [{ name: "biaya layanan", percentage: 5 }]
 
   const inclusive = computeTotals({
-    items: [{ price: 30_000, quantity: 1, taxIncluded: true }],
+    items: [{ price: 30_000, quantity: 1, taxIncluded: true, taxes: [] }],
     taxes,
     serviceCharges: svc,
   })
-  // 30.000 sudah termasuk pajak: total hanya bertambah biaya layanan
-  // dan pajak hanya atas bagian ekstrinsik (biaya layanan).
-  assert.equal(inclusive.grandTotal, 30_000 + 1_500 + Math.round(0.11 * 1_500) + Math.round(0.5 * 1_500))
+  // 30.000 sudah termasuk pajak: total hanya bertambah biaya layanan,
+  // tanpa pajak apa pun (tidak ada pajak atas biaya layanan juga).
+  assert.equal(inclusive.grandTotal, 30_000 + 1_500)
+  assert.equal(inclusive.taxes.length, 0)
+  assert.equal(inclusive.serviceCharges[0].amount, 1_500)
   assert.equal(inclusive.exclusiveSubtotal, 0)
 
   const exclusive = computeTotals({

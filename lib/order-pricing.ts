@@ -101,8 +101,11 @@ export async function priceOrderInput(params: {
   const dbTaxes = await Tax.find({ accountId }).lean()
   const allTaxes = dbTaxes.map((tax: any) => ({ name: tax.name, percentage: tax.percentage }))
 
-  // Pajak per menu: taxIds tidak ada/null = semua pajak akun (perilaku lama),
-  // array kosong = tanpa pajak, array berisi id = hanya pajak terpilih.
+  // Pajak per menu:
+  // - Menu taxIncluded: harga sudah termasuk pajak, tidak ada pajak yang
+  //   dikenakan/ditampilkan lagi (total hanya bertambah biaya layanan).
+  // - Menu biasa: taxIds tidak ada/null = semua pajak akun (perilaku lama),
+  //   array kosong = tanpa pajak, array berisi id = hanya pajak terpilih.
   const menuTaxCache = new Map<string, { name: string; percentage: number }[]>()
   const resolveMenuTaxes = (menu: any) => {
     const key = String(menu._id)
@@ -110,7 +113,9 @@ export async function priceOrderInput(params: {
     if (cached) return cached
     const taxIds: unknown = menu.taxIds
     let resolved: { name: string; percentage: number }[]
-    if (taxIds === undefined || taxIds === null) {
+    if (menu.taxIncluded === true) {
+      resolved = []
+    } else if (taxIds === undefined || taxIds === null) {
       resolved = allTaxes
     } else if (Array.isArray(taxIds) && taxIds.length > 0) {
       const idSet = new Set(taxIds.map(String))

@@ -936,6 +936,7 @@ export async function mergeOrdersAction(targetOrderId: string, sourceOrderIds: s
           preparedAt: sourceItem.preparedAt || null,
           servedAt: sourceItem.servedAt || null,
           taxIncluded: sourceItem.taxIncluded || false,
+          taxes: sourceItem.taxes,
           // Tag asal item untuk keperluan un-merge
           mergedFromOrderId: sourceOrder._id.toString(),
           mergedFromTableName: sourceOrder.tableName || `Order #${sourceOrder._id.toString().slice(-6).toUpperCase()}`,
@@ -1117,6 +1118,7 @@ export async function unmergeOrderAction(mergedOrderId: string, mergedFromOrderI
         preparedAt: item.preparedAt || null,
         servedAt: item.servedAt || null,
         taxIncluded: item.taxIncluded || false,
+        taxes: item.taxes,
         mergedFromOrderId: "", // Bersihkan tag merge pada order baru
         mergedFromTableName: "",
       }
