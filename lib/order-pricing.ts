@@ -98,6 +98,29 @@ export async function priceOrderInput(params: {
     additionalMap.get(key)!.set(add.name, add.price)
   }
 
+  // Pajak per menu: taxIds tidak ada/null = semua pajak akun (perilaku lama),
+  // array kosong = tanpa pajak, array berisi id = hanya pajak terpilih.
+  const menuTaxCache = new Map<string, { name: string; percentage: number }[]>()
+  const resolveMenuTaxes = (menu: any) => {
+    const key = String(menu._id)
+    const cached = menuTaxCache.get(key)
+    if (cached) return cached
+    const taxIds: unknown = menu.taxIds
+    let resolved: { name: string; percentage: number }[]
+    if (taxIds === undefined || taxIds === null) {
+      resolved = allTaxes
+    } else if (Array.isArray(taxIds) && taxIds.length > 0) {
+      const idSet = new Set(taxIds.map(String))
+      resolved = dbTaxes
+        .filter((t: any) => idSet.has(String(t._id)))
+        .map((t: any) => ({ name: t.name, percentage: t.percentage }))
+    } else {
+      resolved = []
+    }
+    menuTaxCache.set(key, resolved)
+    return resolved
+  }
+
   const pricedItems: PricedItem[] = params.items.map((raw, index) => {
     const menu = menuMap.get(String(raw.menuId))
     if (!menu) {
@@ -155,29 +178,6 @@ export async function priceOrderInput(params: {
 
   const dbTaxes = await Tax.find({ accountId }).lean()
   const allTaxes = dbTaxes.map((tax: any) => ({ name: tax.name, percentage: tax.percentage }))
-
-  // Pajak per menu: taxIds tidak ada/null = semua pajak akun (perilaku lama),
-  // array kosong = tanpa pajak, array berisi id = hanya pajak terpilih.
-  const menuTaxCache = new Map<string, { name: string; percentage: number }[]>()
-  const resolveMenuTaxes = (menu: any) => {
-    const key = String(menu._id)
-    const cached = menuTaxCache.get(key)
-    if (cached) return cached
-    const taxIds: unknown = menu.taxIds
-    let resolved: { name: string; percentage: number }[]
-    if (taxIds === undefined || taxIds === null) {
-      resolved = allTaxes
-    } else if (Array.isArray(taxIds) && taxIds.length > 0) {
-      const idSet = new Set(taxIds.map(String))
-      resolved = dbTaxes
-        .filter((t: any) => idSet.has(String(t._id)))
-        .map((t: any) => ({ name: t.name, percentage: t.percentage }))
-    } else {
-      resolved = []
-    }
-    menuTaxCache.set(key, resolved)
-    return resolved
-  }
 
   const baseTotals = computeTotals({ items: pricedItems, taxes: [], serviceCharges: [] })
 
