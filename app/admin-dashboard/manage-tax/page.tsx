@@ -2,9 +2,9 @@
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
-import { Calculator, Plus, Loader2, RefreshCw } from "lucide-react"
+import { Calculator, Plus, Loader2, RefreshCw, Edit } from "lucide-react"
 import useGlobalState from "@/store/global"
-import { getTaxesAction, addTaxAction } from "@/app/actions/manage-tax"
+import { getTaxesAction, addTaxAction, updateTaxAction } from "@/app/actions/manage-tax"
 
 export default function ManageTaxPage() {
   const { accountId, hasHydrated } = useGlobalState()
@@ -19,6 +19,12 @@ export default function ManageTaxPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState("")
   const [successMsg, setSuccessMsg] = useState("")
+
+  // Edit state (kartu pajak)
+  const [editingTaxId, setEditingTaxId] = useState<string | null>(null)
+  const [editName, setEditName] = useState("")
+  const [editPercentage, setEditPercentage] = useState<number | "">("")
+  const [savingTaxId, setSavingTaxId] = useState<string | null>(null)
 
   const loadData = async () => {
     if (!accountId) return
@@ -43,6 +49,29 @@ export default function ManageTaxPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accountId, hasHydrated])
+
+  const handleStartEdit = (tax: any) => {
+    setEditingTaxId(tax._id)
+    setEditName(tax.name)
+    setEditPercentage(tax.percentage)
+  }
+
+  const handleSaveTax = async (taxId: string) => {
+    if (editPercentage === "" || !editName.trim()) return
+    setSavingTaxId(taxId)
+    setError("")
+    setSuccessMsg("")
+    const res = await updateTaxAction(accountId, taxId, editName, Number(editPercentage))
+    setSavingTaxId(null)
+    if (res.success) {
+      setTaxes((prev: any[]) => prev.map(t => (t._id === taxId ? res.data : t)))
+      setEditingTaxId(null)
+      setSuccessMsg("Pajak berhasil diperbarui.")
+      setTimeout(() => setSuccessMsg(""), 3000)
+    } else {
+      setError(res.message || "Gagal memperbarui pajak.")
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -191,6 +220,57 @@ export default function ManageTaxPage() {
                   </div>
 
                   <h3 className="text-xl font-bold mb-1 text-slate-900 dark:text-white">{tax.name}</h3>
+
+                  {editingTaxId === tax._id ? (
+                    <div className="mt-4 space-y-3">
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">Nama Pajak</label>
+                        <input
+                          type="text"
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-purple-500 outline-none"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">Persentase (%)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={editPercentage}
+                          onChange={(e) => setEditPercentage(e.target.value ? Number(e.target.value) : "")}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-purple-500 outline-none"
+                        />
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleSaveTax(tax._id)}
+                          disabled={savingTaxId === tax._id || editPercentage === "" || editPercentage < 0 || !editName.trim()}
+                          className="flex-1 px-3 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white rounded-lg text-sm font-semibold transition flex items-center justify-center gap-1"
+                        >
+                          {savingTaxId === tax._id ? <Loader2 className="animate-spin w-4 h-4" /> : null}
+                          Simpan
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingTaxId(null)}
+                          className="px-3 py-2 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-sm font-semibold hover:bg-slate-300 dark:hover:bg-slate-600 transition"
+                        >
+                          Batal
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleStartEdit(tax)}
+                      className="mt-4 w-full px-3 py-2 border border-purple-200 dark:border-purple-800 text-purple-600 dark:text-purple-400 rounded-lg text-sm font-semibold hover:bg-purple-50 dark:hover:bg-purple-900/30 transition flex items-center justify-center gap-1"
+                    >
+                      <Edit size={14} /> Ubah Persentase
+                    </button>
+                  )}
                 </div>
               ))
             )}

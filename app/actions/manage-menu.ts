@@ -93,7 +93,7 @@ export async function addMenuCategoryAction(accountId: string, branchId: string,
   }
 }
 
-export async function addMenuAction(accountId: string, branchId: string, categoryId: string, recipeId: string, name: string, price: number, taxIncluded: boolean = false) {
+export async function addMenuAction(accountId: string, branchId: string, categoryId: string, recipeId: string, name: string, price: number, taxIncluded: boolean = false, taxIds: string[] | null = null) {
   try {
     const scope = await guardBranch(accountId, branchId)
     if (!scope || !(await guardAdmin(accountId))) return UNAUTHORIZED
@@ -113,7 +113,9 @@ export async function addMenuAction(accountId: string, branchId: string, categor
       recipeId,
       name,
       price,
-      taxIncluded
+      taxIncluded,
+      // null = pakai semua pajak akun (perilaku lama); array = hanya pajak terpilih
+      ...(taxIds === null ? {} : { taxIds: taxIds.filter(id => mongoose.Types.ObjectId.isValid(id)) })
     })
 
     return { success: true, data: JSON.parse(JSON.stringify(newMenu)) }
@@ -125,7 +127,7 @@ export async function addMenuAction(accountId: string, branchId: string, categor
   }
 }
 
-export async function editMenuAction(menuId: string, accountId: string, name: string, price: number, taxIncluded: boolean, categoryId: string) {
+export async function editMenuAction(menuId: string, accountId: string, name: string, price: number, taxIncluded: boolean, categoryId: string, taxIds: string[] | null = null) {
   try {
     const scope = await guardAdmin(accountId)
     if (!scope) return UNAUTHORIZED
@@ -139,7 +141,16 @@ export async function editMenuAction(menuId: string, accountId: string, name: st
 
     const updatedMenu = await Menu.findOneAndUpdate(
       { _id: menuId, accountId },
-      { name, price, taxIncluded, categoryId },
+      {
+        name,
+        price,
+        taxIncluded,
+        categoryId,
+        // null = pakai semua pajak akun (perilaku lama); array = hanya pajak terpilih
+        ...(taxIds === null
+          ? {}
+          : { taxIds: taxIds.filter(id => mongoose.Types.ObjectId.isValid(id)) })
+      },
       { new: true }
     )
 

@@ -34,6 +34,8 @@ export interface PricedItem {
   status: string
   kitchenStation: string
   taxIncluded: boolean
+  /** Pajak yang berlaku untuk item ini (di-resolve dari menu.taxIds di server). */
+  taxes: { name: string; percentage: number }[]
 }
 
 export interface PricedOrder {
@@ -129,6 +131,7 @@ export async function priceOrderInput(params: {
       status: raw.status || "pending",
       kitchenStation: (menu as any).kitchenStation || "",
       taxIncluded: (menu as any).taxIncluded === true,
+      taxes: resolveMenuTaxes(menu),
     }
   })
 
@@ -151,7 +154,30 @@ export async function priceOrderInput(params: {
   ).map((c: any) => ({ name: c.name, percentage: c.percentage }))
 
   const dbTaxes = await Tax.find({ accountId }).lean()
-  const taxes = dbTaxes.map((tax: any) => ({ name: tax.name, percentage: tax.percentage }))
+  const allTaxes = dbTaxes.map((tax: any) => ({ name: tax.name, percentage: tax.percentage }))
+
+  // Pajak per menu: taxIds tidak ada/null = semua pajak akun (perilaku lama),
+  // array kosong = tanpa pajak, array berisi id = hanya pajak terpilih.
+  const menuTaxCache = new Map<string, { name: string; percentage: number }[]>()
+  const resolveMenuTaxes = (menu: any) => {
+    const key = String(menu._id)
+    const cached = menuTaxCache.get(key)
+    if (cached) return cached
+    const taxIds: unknown = menu.taxIds
+    let resolved: { name: string; percentage: number }[]
+    if (taxIds === undefined || taxIds === null) {
+      resolved = allTaxes
+    } else if (Array.isArray(taxIds) && taxIds.length > 0) {
+      const idSet = new Set(taxIds.map(String))
+      resolved = dbTaxes
+        .filter((t: any) => idSet.has(String(t._id)))
+        .map((t: any) => ({ name: t.name, percentage: t.percentage }))
+    } else {
+      resolved = []
+    }
+    menuTaxCache.set(key, resolved)
+    return resolved
+  }
 
   const baseTotals = computeTotals({ items: pricedItems, taxes: [], serviceCharges: [] })
 
@@ -205,7 +231,7 @@ export async function priceOrderInput(params: {
 
   const totals = computeTotals({
     items: pricedItems,
-    taxes,
+    taxes: allTaxes,
     serviceCharges,
     promoDiscount,
   })

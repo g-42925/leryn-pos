@@ -36,6 +36,11 @@ const MenuSchema = new Schema(
       type: Boolean,
       default: false,
     },
+    taxIds: {
+      type: [Schema.Types.ObjectId],
+      ref: 'Tax',
+      default: undefined,
+    },
     isAvailable: {
       type: Boolean,
       default: true,

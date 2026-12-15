@@ -5,6 +5,7 @@ import Link from "next/link"
 import { Utensils, Plus, Loader2, RefreshCw, BookOpen, Edit, X } from "lucide-react"
 import useGlobalState from "@/store/global"
 import { getBranchesAction } from "@/app/actions/manage-branch"
+import { getTaxesAction } from "@/app/actions/manage-tax"
 import { getMenusAction, getBranchRecipesAction, addMenuAction, getBranchCategoriesAction, addMenuCategoryAction, editMenuAction, toggleMenuAvailabilityAction } from "@/app/actions/manage-menu"
 
 export default function ManageMenuPage() {
@@ -36,6 +37,11 @@ export default function ManageMenuPage() {
   const [categoryId, setCategoryId] = useState("")
   const [price, setPrice] = useState<number | "">("")
   const [taxIncluded, setTaxIncluded] = useState<boolean>(false)
+  const [taxes, setTaxes] = useState<any[]>([])
+  const [selectedTaxIds, setSelectedTaxIds] = useState<string[] | null>(null) // null = semua pajak akun
+
+  const [editTaxes, setEditTaxes] = useState<any[]>([])
+  const [editSelectedTaxIds, setEditSelectedTaxIds] = useState<string[] | null>(null)
 
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState("")
@@ -51,9 +57,10 @@ export default function ManageMenuPage() {
     if (!accountId) return
     setLoading(true)
     try {
-      const [branchesResult, menusResult] = await Promise.all([
+      const [branchesResult, menusResult, taxesResult] = await Promise.all([
         getBranchesAction(accountId),
-        getMenusAction(accountId)
+        getMenusAction(accountId),
+        getTaxesAction(accountId),
       ])
 
       if (branchesResult.success) {
@@ -61,6 +68,10 @@ export default function ManageMenuPage() {
       }
       if (menusResult.success) {
         setMenus(menusResult.data || [])
+      }
+      if (taxesResult.success) {
+        setTaxes(taxesResult.data || [])
+        setEditTaxes(taxesResult.data || [])
       }
     } catch (e: any) {
       console.error(e)
@@ -150,7 +161,7 @@ export default function ManageMenuPage() {
     setSubmitting(true)
     setError("")
 
-    const result = await addMenuAction(accountId, branchId, categoryId, recipeId, name, Number(price), taxIncluded)
+    const result = await addMenuAction(accountId, branchId, categoryId, recipeId, name, Number(price), taxIncluded, selectedTaxIds)
     if (result.success) {
       setName("")
       setBranchId("")
@@ -158,6 +169,7 @@ export default function ManageMenuPage() {
       setRecipeId("")
       setPrice("")
       setTaxIncluded(false)
+      setSelectedTaxIds(null)
       setRecipes([])
       setCategories([])
       loadData()
@@ -182,6 +194,8 @@ export default function ManageMenuPage() {
     setEditName(menu.name)
     setEditPrice(menu.price)
     setEditTaxIncluded(menu.taxIncluded || false)
+    // undefined = belum pernah diatur (pakai semua pajak); array = daftar pajak terpilih
+    setEditSelectedTaxIds(menu.taxIds === undefined || menu.taxIds === null ? null : menu.taxIds.map((t: any) => String(t._id ?? t)))
     setEditCategoryId(menu.categoryId?._id || "")
     setIsEditModalOpen(true)
     
@@ -201,7 +215,7 @@ export default function ManageMenuPage() {
        return
     }
     setEditingSubmitting(true)
-    const result = await editMenuAction(editingMenu._id, accountId, editName, Number(editPrice), editTaxIncluded, editCategoryId)
+    const result = await editMenuAction(editingMenu._id, accountId, editName, Number(editPrice), editTaxIncluded, editCategoryId, editSelectedTaxIds)
     if (result.success) {
        setIsEditModalOpen(false)
        loadData()
@@ -389,6 +403,62 @@ export default function ManageMenuPage() {
                   <option value="yes" className="dark:bg-slate-900">Ya (Sudah Termasuk Pajak)</option>
                 </select>
               </div>
+
+              {taxIncluded === false && (
+                <div className="space-y-2 md:col-span-2">
+                  <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Pajak yang Dikenakan</label>
+                  {taxes.length === 0 ? (
+                    <p className="text-xs text-amber-600 dark:text-amber-400">
+                      Belum ada pajak terdaftar. <Link href="/admin-dashboard/manage-tax" className="underline font-bold">Atur pajak</Link>.
+                    </p>
+                  ) : (
+                    <div className="border border-slate-300 dark:border-slate-700 rounded-xl p-4 space-y-2">
+                      <label className="flex items-center gap-3 text-sm font-medium cursor-pointer">
+                        <input
+                          type="radio"
+                          name="tax-scope-add"
+                          checked={selectedTaxIds === null}
+                          onChange={() => setSelectedTaxIds(null)}
+                          className="accent-emerald-600 w-4 h-4"
+                        />
+                        Semua pajak akun ({taxes.map(t => t.name).join(", ") || "tidak ada"})
+                      </label>
+                      <label className="flex items-center gap-3 text-sm font-medium cursor-pointer">
+                        <input
+                          type="radio"
+                          name="tax-scope-add"
+                          checked={selectedTaxIds !== null}
+                          onChange={() => setSelectedTaxIds([])}
+                          className="accent-emerald-600 w-4 h-4"
+                        />
+                        Pilih pajak tertentu:
+                      </label>
+                      {selectedTaxIds !== null && (
+                        <div className="pl-7 space-y-1.5">
+                          {taxes.map((tax) => (
+                            <label key={tax._id} className="flex items-center gap-2 text-sm cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={selectedTaxIds.includes(tax._id)}
+                                onChange={(e) => {
+                                  setSelectedTaxIds(e.target.checked
+                                    ? [...selectedTaxIds, tax._id]
+                                    : selectedTaxIds.filter(id => id !== tax._id))
+                                }}
+                                className="accent-emerald-600 w-4 h-4"
+                              />
+                              {tax.name} ({tax.percentage}%)
+                            </label>
+                          ))}
+                          {selectedTaxIds.length === 0 && (
+                            <p className="text-xs text-slate-500 dark:text-slate-400">Tidak ada pajak yang dikenakan untuk menu ini.</p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="flex justify-end pt-4">
@@ -528,6 +598,59 @@ export default function ManageMenuPage() {
                      <option value="yes">Ya</option>
                   </select>
                </div>
+               {editTaxIncluded === false && (
+                  <div>
+                     <label className="text-sm font-semibold mb-1 block">Pajak yang Dikenakan</label>
+                     {editTaxes.length === 0 ? (
+                        <p className="text-xs text-amber-600 dark:text-amber-400">Belum ada pajak terdaftar di akun ini.</p>
+                     ) : (
+                        <div className="border border-slate-300 dark:border-slate-700 rounded-xl p-3 space-y-2">
+                           <label className="flex items-center gap-2 text-sm cursor-pointer">
+                              <input
+                                 type="radio"
+                                 name="tax-scope-edit"
+                                 checked={editSelectedTaxIds === null}
+                                 onChange={() => setEditSelectedTaxIds(null)}
+                                 className="accent-emerald-600 w-4 h-4"
+                              />
+                              Semua pajak akun
+                           </label>
+                           <label className="flex items-center gap-2 text-sm cursor-pointer">
+                              <input
+                                 type="radio"
+                                 name="tax-scope-edit"
+                                 checked={editSelectedTaxIds !== null}
+                                 onChange={() => setEditSelectedTaxIds([])}
+                                 className="accent-emerald-600 w-4 h-4"
+                              />
+                              Pilih pajak tertentu:
+                           </label>
+                           {editSelectedTaxIds !== null && (
+                              <div className="pl-6 space-y-1">
+                                 {editTaxes.map((tax) => (
+                                    <label key={tax._id} className="flex items-center gap-2 text-sm cursor-pointer">
+                                       <input
+                                          type="checkbox"
+                                          checked={editSelectedTaxIds.includes(tax._id)}
+                                          onChange={(e) => {
+                                             setEditSelectedTaxIds(e.target.checked
+                                                ? [...editSelectedTaxIds, tax._id]
+                                                : editSelectedTaxIds.filter(id => id !== tax._id))
+                                          }}
+                                          className="accent-emerald-600 w-4 h-4"
+                                       />
+                                       {tax.name} ({tax.percentage}%)
+                                    </label>
+                                 ))}
+                                 {editSelectedTaxIds.length === 0 && (
+                                    <p className="text-xs text-slate-500 dark:text-slate-400">Tidak ada pajak yang dikenakan untuk menu ini.</p>
+                                 )}
+                              </div>
+                           )}
+                        </div>
+                     )}
+                  </div>
+               )}
                <div className="pt-4">
                   <button type="submit" disabled={editingSubmitting} className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold transition disabled:opacity-50">
                      {editingSubmitting ? "Menyimpan..." : "Simpan Perubahan"}
