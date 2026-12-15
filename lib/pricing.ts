@@ -24,7 +24,13 @@ export interface ServiceRate {
 export interface ChargeLine {
   name: string
   percentage: number
+  /** Total pajak pada baris ini: bagian yang ditambahkan + bagian yang sudah termasuk harga. */
   amount: number
+  /**
+   * Porsi `amount` yang diekstrak dari harga item `taxIncluded` (tidak menambah
+   * total). Dipakai tampilan untuk membedakan pajak yang benar-benar ditagihkan.
+   */
+  included?: number
 }
 
 export interface Totals {
@@ -116,17 +122,19 @@ export function computeTotals(input: ComputeTotalsInput): Totals {
       const pct = tax.percentage
       const added = round(taxableExclusive * (pct / 100))
       // Ekstraksi pajak dari harga yang sudah termasuk pajak (berurutan untuk multi-pajak).
-      const extracted = pct > 0 ? round(remainingInclusive - remainingInclusive * (100 / (100 + pct))) : 0
+      const extracted =
+        pct > 0 ? Math.max(0, round(remainingInclusive - remainingInclusive * (100 / (100 + pct)))) : 0
       remainingInclusive -= extracted
       addedTaxTotal += added
 
       const lineKey = `${tax.name}|${pct}`
       const existingIndex = taxIndexByName.get(lineKey)
       if (existingIndex !== undefined) {
-        taxLines[existingIndex].amount += added + Math.max(0, extracted)
+        taxLines[existingIndex].amount += added + extracted
+        taxLines[existingIndex].included = (taxLines[existingIndex].included || 0) + extracted
       } else {
         taxIndexByName.set(lineKey, taxLines.length)
-        taxLines.push({ name: tax.name, percentage: pct, amount: added + Math.max(0, extracted) })
+        taxLines.push({ name: tax.name, percentage: pct, amount: added + extracted, included: extracted })
       }
     }
   }

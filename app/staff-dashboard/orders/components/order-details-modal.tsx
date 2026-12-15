@@ -228,12 +228,26 @@ export function OrderDetailsModal({ order, onClose }: { order: any, onClose: () 
                   <span>{formatRupiah(sc.amount)}</span>
                 </div>
               ))}
-              {order.taxes?.map((tax: any, idx: number) => (
-                <div key={idx} className="flex justify-between text-gray-500">
-                  <span>{tax.name} ({tax.percentage}%)</span>
-                  <span>{formatRupiah(tax.amount)}</span>
-                </div>
-              ))}
+              {order.taxes?.map((tax: any, idx: number) => {
+                const included = Number(tax.included) || 0
+                const charged = Math.max(0, Number(tax.amount) - included)
+                return (
+                  <div key={idx} className="space-y-1">
+                    {charged > 0 && (
+                      <div className="flex justify-between text-gray-500">
+                        <span>{tax.name} ({tax.percentage}%)</span>
+                        <span>{formatRupiah(charged)}</span>
+                      </div>
+                    )}
+                    {included > 0 && (
+                      <div className="flex justify-between text-xs text-gray-400 italic">
+                        <span>{tax.name} ({tax.percentage}%) termasuk harga menu</span>
+                        <span>{formatRupiah(included)}</span>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
               <div className="pt-2 border-t border-gray-100 flex justify-between text-base font-black text-gray-800">
                 <span>Total</span>
                 <span className="text-teal-600">{formatRupiah(order.totalAmount)}</span>
