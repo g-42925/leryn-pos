@@ -1,6 +1,7 @@
 import { getStaffSession } from "@/lib/auth"
 import { getOrdersAction } from "@/app/actions/staff-orders"
 import { getMenusAction, getBranchCategoriesAction } from "@/app/actions/manage-menu"
+import { getAdditionalMenusAction } from "@/app/actions/manage-additional-menu"
 import { OrderCard } from "../components/order-card"
 import { ClipboardList } from "lucide-react"
 import { OfflineDraftList } from "./OfflineDraftList"
@@ -11,10 +12,11 @@ export default async function DraftOrdersPage() {
 
   const { branchId, accountId } = session as { branchId: string; accountId: string }
 
-  const [result, menusRes, categoriesRes] = await Promise.all([
+  const [result, menusRes, categoriesRes, additionalsRes] = await Promise.all([
     getOrdersAction(accountId, branchId, "draft"),
     getMenusAction(accountId),
     getBranchCategoriesAction(branchId, accountId),
+    getAdditionalMenusAction(accountId),
   ])
 
   const orders = result.data || []
@@ -25,6 +27,14 @@ export default async function DraftOrdersPage() {
   const menus = allMenus.filter(
     (m: any) => m.branchId?._id === branchId || m.branchId === branchId
   )
+
+  const toppings = (additionalsRes.data || [])
+    .filter((a: any) => a.branchId?._id === branchId || a.branchId === branchId)
+    .map((a: any) => ({
+      menuId: a.menuId?._id ?? a.menuId,
+      name: a.name,
+      price: a.price,
+    }))
 
   if (orders.length === 0) {
     return (
@@ -46,7 +56,7 @@ export default async function DraftOrdersPage() {
     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
       <OfflineDraftList />
       {orders.map((order: any) => (
-        <OrderCard key={order._id} order={order} menus={menus} categories={categories} />
+        <OrderCard key={order._id} order={order} menus={menus} categories={categories} toppings={toppings} />
       ))}
     </div>
   )

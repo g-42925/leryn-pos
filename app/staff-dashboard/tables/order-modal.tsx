@@ -3,7 +3,8 @@
 import { useState } from "react"
 import { X, ShoppingCart, Plus, Minus, Search, Users } from "lucide-react"
 import { createDraftOrderAction } from "@/app/actions/staff-orders"
-import { saveOfflineOrder } from "@/lib/offline-sync" 
+import { saveOfflineOrder } from "@/lib/offline-sync"
+import { ToppingPicker, type Topping } from "@/components/ToppingPicker" 
 import { useRouter } from "next/navigation"
 
 function newClientOrderId() {
@@ -21,11 +22,12 @@ interface OrderModalProps {
   staffId: string;
   branchId: string;
   accountId: string;
+  toppings: Topping[];
   onClose: () => void;
   orderType?: "dine-in" | "take-away";
 }
 
-export function OrderModal({ table, area, menus, categories, taxes, promotions, shiftId, staffId, branchId, accountId, onClose, orderType = "dine-in" }: OrderModalProps) {
+export function OrderModal({ table, area, menus, categories, taxes, promotions, shiftId, staffId, branchId, accountId, toppings, onClose, orderType = "dine-in" }: OrderModalProps) {
   const router = useRouter()
   const [pax, setPax] = useState<number | null>(orderType === "take-away" ? 1 : null)
   const [tempPax, setTempPax] = useState<number>(table.capacity || 1)
@@ -35,6 +37,13 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
   const [searchQuery, setSearchQuery] = useState("")
   const [cart, setCart] = useState<any[]>([])
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [toppingMenu, setToppingMenu] = useState<any | null>(null)
+
+  const toppingsForMenu = (menuId: string): Topping[] =>
+    toppings.filter((t) => t.menuId === menuId)
+
+  const lineKey = (menuId: string, seat: number, names: string[]) =>
+    `${menuId}::${seat}::${[...names].sort().join("|")}`
 
   // -- 1. PAX SELECTION SCREEN --
   if (pax === null) {
@@ -93,18 +102,41 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
   })
 
   const addToCart = (menu: any) => {
+    const menuToppings = toppingsForMenu(menu._id)
+    if (menuToppings.length > 0) {
+      setToppingMenu(menu)
+      return
+    }
+    addLine(menu, [])
+  }
+
+  const addLine = (menu: any, chosen: Topping[]) => {
+    const names = chosen.map((t) => t.name)
+    const extra = chosen.reduce((sum, t) => sum + t.price, 0)
     setCart(prev => {
-      const existing = prev.find(item => item.menuId === menu._id && item.seat === activeSeat)
+      const key = lineKey(menu._id, activeSeat, names)
+      const existing = prev.find(item => item.key === key)
       if (existing) {
-        return prev.map(item => (item.menuId === menu._id && item.seat === activeSeat) ? { ...item, quantity: item.quantity + 1 } : item)
+        return prev.map(item => item.key === key ? { ...item, quantity: item.quantity + 1 } : item)
       }
-      return [...prev, { menuId: menu._id, menuName: menu.name, quantity: 1, price: menu.price, taxIncluded: menu.taxIncluded, notes: "", discountAmount: 0, seat: activeSeat }]
+      return [...prev, {
+        key,
+        menuId: menu._id,
+        menuName: menu.name,
+        quantity: 1,
+        price: menu.price,
+        additionals: names.map((name) => ({ name, price: toppingsForMenu(menu._id).find((t) => t.name === name)?.price ?? 0 })),
+        taxIncluded: menu.taxIncluded,
+        notes: "",
+        discountAmount: 0,
+        seat: activeSeat,
+      }]
     })
   }
 
-  const updateQuantity = (menuId: string, seat: number, delta: number) => {
+  const updateQuantity = (key: string, delta: number) => {
     setCart(prev => prev.map(item => {
-      if (item.menuId === menuId && item.seat === seat) {
+      if (item.key === key) {
         const newQty = item.quantity + delta;
         return newQty > 0 ? { ...item, quantity: newQty } : item;
       }
@@ -112,19 +144,19 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
     }))
   }
 
-  const removeItem = (menuId: string, seat: number) => {
-    setCart(prev => prev.filter(item => !(item.menuId === menuId && item.seat === seat)))
+  const removeItem = (key: string) => {
+    setCart(prev => prev.filter(item => item.key !== key))
   }
 
-  const updateNotes = (menuId: string, seat: number, notes: string) => {
-    setCart(prev => prev.map(item => (item.menuId === menuId && item.seat === seat) ? { ...item, notes } : item))
+  const updateNotes = (key: string, notes: string) => {
+    setCart(prev => prev.map(item => item.key === key ? { ...item, notes } : item))
   }
 
   const activeCart = cart.filter(item => item.seat === activeSeat)
 
   // -- Calculations --
   let baseSubtotal = 0;
-  cart.forEach(item => { baseSubtotal += (item.price * item.quantity); });
+  cart.forEach(item => { baseSubtotal += ((item.price + (item.additionals || []).reduce((s: number, a: any) => s + a.price, 0)) * item.quantity); });
   const grandTotal = baseSubtotal;
 
   const handleSaveDraft = async () => {
@@ -171,6 +203,7 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
             name: c.menuName || c.name || "Menu",
             menuName: c.menuName || c.name || "Menu",
             price: c.price,
+            additionals: c.additionals || [],
             quantity: c.quantity,
             seat: c.seat || 1,
             notes: c.notes || "",
@@ -218,6 +251,7 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
           name: c.menuName || c.name || "Menu",
           menuName: c.menuName || c.name || "Menu",
           price: c.price,
+          additionals: c.additionals || [],
           quantity: c.quantity,
           seat: c.seat || 1,
           notes: c.notes || "",
@@ -290,6 +324,11 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
                 <div className="flex-1">
                   <h3 className={`font-bold transition-colors ${soldOut ? "text-gray-500" : "text-gray-800 group-hover:text-teal-600"}`}>{menu.name}</h3>
                   <p className="text-xs text-gray-500 mt-1 line-clamp-2">{menu.categoryId?.name}</p>
+                  {toppingsForMenu(menu._id).length > 0 && (
+                    <p className="text-[11px] text-teal-600 mt-1">
+                      Tambahan: {toppingsForMenu(menu._id).map((t) => t.name).join(", ")}
+                    </p>
+                  )}
                 </div>
                 <div className={`mt-4 font-black ${soldOut ? "text-gray-400" : "text-teal-600"}`}>
                   Rp {menu.price.toLocaleString("id-ID")}
@@ -354,18 +393,25 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
             </div>
           ) : (
             activeCart.map(item => (
-              <div key={`${item.menuId}-${item.seat}`} className="bg-white p-3 rounded-2xl border border-gray-100 flex flex-col gap-3 shadow-sm hover:border-teal-100 transition-colors">
+              <div key={item.key} className="bg-white p-3 rounded-2xl border border-gray-100 flex flex-col gap-3 shadow-sm hover:border-teal-100 transition-colors">
                 <div className="flex items-start justify-between">
                   <div className="flex-1 pr-2">
                     <h4 className="font-bold text-sm text-gray-800">{item.menuName}</h4>
-                    <p className="text-xs text-teal-600 font-bold mt-0.5">Rp {item.price.toLocaleString("id-ID")}</p>
+                    {(item.additionals?.length ?? 0) > 0 && (
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        + {item.additionals.map((a: any) => a.name).join(", ")}
+                      </p>
+                    )}
+                    <p className="text-xs text-teal-600 font-bold mt-0.5">
+                      Rp {(item.price + (item.additionals || []).reduce((s: number, a: any) => s + a.price, 0)).toLocaleString("id-ID")}
+                    </p>
                   </div>
                   <div className="flex items-center gap-1 bg-gray-50 rounded-xl border border-gray-100 p-1">
-                    <button onClick={() => item.quantity > 1 ? updateQuantity(item.menuId, item.seat, -1) : removeItem(item.menuId, item.seat)} className="w-7 h-7 flex items-center justify-center text-gray-500 hover:text-red-500 hover:bg-white rounded-lg transition-colors">
+                    <button aria-label={`Kurangi ${item.menuName}`} onClick={() => item.quantity > 1 ? updateQuantity(item.key, -1) : removeItem(item.key)} className="w-7 h-7 flex items-center justify-center text-gray-500 hover:text-red-500 hover:bg-white rounded-lg transition-colors">
                       <Minus size={14} />
                     </button>
                     <span className="w-6 text-center text-sm font-black text-gray-700">{item.quantity}</span>
-                    <button onClick={() => updateQuantity(item.menuId, item.seat, 1)} className="w-7 h-7 flex items-center justify-center text-gray-500 hover:text-teal-600 hover:bg-white rounded-lg transition-colors">
+                    <button aria-label={`Tambah ${item.menuName}`} onClick={() => updateQuantity(item.key, 1)} className="w-7 h-7 flex items-center justify-center text-gray-500 hover:text-teal-600 hover:bg-white rounded-lg transition-colors">
                       <Plus size={14} />
                     </button>
                   </div>
@@ -376,7 +422,7 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
                     placeholder="Catatan..."
                     className="flex-1 text-xs px-3 py-2 bg-gray-50 border border-gray-100 rounded-xl outline-none focus:bg-white focus:border-teal-500 transition-colors"
                     value={item.notes}
-                    onChange={(e) => updateNotes(item.menuId, item.seat, e.target.value)}
+                    onChange={(e) => updateNotes(item.key, e.target.value)}
                   />
                 </div>
               </div>
@@ -406,6 +452,18 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
           </div>
         </div>
       </div>
+
+      {toppingMenu && (
+        <ToppingPicker
+          menuName={toppingMenu.name}
+          toppings={toppingsForMenu(toppingMenu._id)}
+          onClose={() => setToppingMenu(null)}
+          onConfirm={(chosen) => {
+            addLine(toppingMenu, chosen)
+            setToppingMenu(null)
+          }}
+        />
+      )}
     </div>
   )
 }

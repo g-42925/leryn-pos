@@ -7,8 +7,9 @@ import { useRouter } from "next/navigation"
 import { PaymentModal } from "./payment-modal"
 import { OrderDetailsModal } from "./order-details-modal"
 import { EditDraftModal } from "./edit-draft-modal"
+import type { Topping } from "@/components/ToppingPicker"
 
-export function OrderCard({ order, menus = [], categories = [] }: { order: any; menus?: any[]; categories?: any[] }) {
+export function OrderCard({ order, menus = [], categories = [], toppings = [] }: { order: any; menus?: any[]; categories?: any[]; toppings?: Topping[] }) {
   const router = useRouter()
   const [isActivating, setIsActivating] = useState(false)
   const [showPaymentModal, setShowPaymentModal] = useState(false)
@@ -251,6 +252,7 @@ export function OrderCard({ order, menus = [], categories = [] }: { order: any; 
         <EditDraftModal
           order={order}
           menus={menus}
+          toppings={toppings}
           categories={categories}
           onClose={() => setShowEditModal(false)}
         />

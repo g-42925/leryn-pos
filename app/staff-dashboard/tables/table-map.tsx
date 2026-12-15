@@ -14,12 +14,13 @@ interface TableMapProps {
   taxes: any[];
   promotions: any[];
   activeShifts: any[];
+  toppings: { menuId: string; name: string; price: number }[];
   staffId: string;
   branchId: string;
   accountId: string;
 }
 
-export function TableMap({ areas, tables, menus, categories, taxes, promotions, activeShifts, staffId, branchId, accountId }: TableMapProps) {
+export function TableMap({ areas, tables, menus, categories, taxes, promotions, activeShifts, toppings, staffId, branchId, accountId }: TableMapProps) {
   const [activeAreaId, setActiveAreaId] = useState<string>(areas[0]?._id || "")
   const [selectedTable, setSelectedTable] = useState<any | null>(null)
   const [addItemsTable, setAddItemsTable] = useState<any | null>(null)
@@ -215,6 +216,7 @@ export function TableMap({ areas, tables, menus, categories, taxes, promotions, 
           staffId={staffId}
           branchId={branchId}
           accountId={accountId}
+          toppings={toppings}
           onClose={() => setSelectedTable(null)}
         />
       )}
@@ -224,6 +226,7 @@ export function TableMap({ areas, tables, menus, categories, taxes, promotions, 
           table={addItemsTable}
           menus={menus}
           categories={categories}
+          toppings={toppings}
           onClose={() => setAddItemsTable(null)}
         />
       )}
@@ -240,6 +243,7 @@ export function TableMap({ areas, tables, menus, categories, taxes, promotions, 
           staffId={staffId}
           branchId={branchId}
           accountId={accountId}
+          toppings={toppings}
           orderType="take-away"
           onClose={() => setTakeAwayModalOpen(false)}
         />
