@@ -39,21 +39,55 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
 
   const menuById = useMemo(() => new Map(data.items.map((i) => [i.id, i])), [data.items])
 
+  const lineKey = (menuId: string, toppings: string[]) =>
+    `${menuId}::${[...toppings].sort().join("|")}`
+
   const cartLines = Object.entries(cart)
     .filter(([, qty]) => qty > 0)
-    .map(([id, qty]) => ({ item: menuById.get(id)!, qty }))
-    .filter((line) => line.item)
+    .map(([key, qty]) => {
+      const [id, toppingPart] = key.split("::")
+      const toppings = toppingPart ? toppingPart.split("|") : []
+      const item = menuById.get(id)
+      if (!item) return null
+      const toppingTotal = toppings.reduce((sum, name) => {
+        const add = item.additionals.find((a) => a.name === name)
+        return sum + (add ? add.price : 0)
+      }, 0)
+      return { key, item, qty, toppings, unitPrice: item.price + toppingTotal }
+    })
+    .filter((line): line is NonNullable<typeof line> => !!line)
 
-  const total = cartLines.reduce((sum, line) => sum + line.item.price * line.qty, 0)
+  const total = cartLines.reduce((sum, line) => sum + line.unitPrice * line.qty, 0)
 
-  const changeQty = (id: string, delta: number) => {
+  const changeQty = (key: string, delta: number) => {
     setCart((prev) => {
       const next = { ...prev }
-      const qty = (next[id] || 0) + delta
-      if (qty <= 0) delete next[id]
-      else next[id] = Math.min(qty, 99)
+      const qty = (next[key] || 0) + delta
+      if (qty <= 0) delete next[key]
+      else next[key] = Math.min(qty, 99)
       return next
     })
+  }
+
+  const [toppingItem, setToppingItem] = useState<SelfOrderMenuItem | null>(null)
+  const [selectedToppings, setSelectedToppings] = useState<string[]>([])
+
+  const menuQty = (id: string) =>
+    cartLines.reduce((sum, line) => sum + (line!.item.id === id ? line!.qty : 0), 0)
+
+  const addItem = (item: SelfOrderMenuItem) => {
+    if (item.additionals.length > 0) {
+      setSelectedToppings([])
+      setToppingItem(item)
+    } else {
+      changeQty(lineKey(item.id, []), 1)
+    }
+  }
+
+  const removeItem = (id: string) => {
+    const keys = cartLines.filter((line) => line!.item.id === id).map((line) => line!.key)
+    if (keys.length === 0) return
+    changeQty(keys[keys.length - 1], -1)
   }
 
   const submit = async () => {
@@ -68,7 +102,11 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
         customerName,
         customerPhone,
         notes,
-        items: cartLines.map((line) => ({ menuId: line.item.id, quantity: line.qty })),
+        items: cartLines.map((line) => ({
+          menuId: line!.item.id,
+          quantity: line!.qty,
+          additionals: line!.toppings,
+        })),
       })
       if (!result.success) {
         setError(result.message)
@@ -138,7 +176,7 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
 
       <section className="grid gap-3 px-4 py-2 sm:grid-cols-2">
         {visibleItems.map((item) => {
-          const qty = cart[item.id] || 0
+          const qty = menuQty(item.id)
           return (
             <article
               key={item.id}
@@ -158,7 +196,7 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
                     {qty > 0 && (
                       <>
                         <button
-                          onClick={() => changeQty(item.id, -1)}
+                          onClick={() => removeItem(item.id)}
                           className="rounded-full border border-slate-200 p-1.5 text-slate-600"
                           aria-label={`Kurangi ${item.name}`}
                         >
@@ -168,7 +206,7 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
                       </>
                     )}
                     <button
-                      onClick={() => changeQty(item.id, 1)}
+                      onClick={() => addItem(item)}
                       className="rounded-full bg-teal-600 p-1.5 text-white"
                       aria-label={`Tambah ${item.name}`}
                     >
@@ -177,6 +215,11 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
                   </div>
                 )}
               </div>
+              {item.isAvailable && item.additionals.length > 0 && (
+                <p className="mt-2 text-[11px] font-medium text-teal-700">
+                  Tersedia: {item.additionals.map((a) => `${a.name} (+${rupiah(a.price)})`).join(", ")}
+                </p>
+              )}
             </article>
           )
         })}
@@ -199,6 +242,53 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
         </div>
       )}
 
+      {toppingItem && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-6">
+          <div className="w-full max-w-md rounded-t-3xl bg-white p-6 sm:rounded-3xl">
+            <h2 className="text-lg font-extrabold text-slate-900">{toppingItem.name}</h2>
+            <p className="mt-1 text-xs text-slate-500">Pilih topping tambahan (opsional)</p>
+            <ul className="mt-4 space-y-2">
+              {toppingItem.additionals.map((add) => {
+                const checked = selectedToppings.includes(add.name)
+                return (
+                  <li key={add.name}>
+                    <label
+                      className={`flex cursor-pointer items-center justify-between rounded-xl border px-4 py-3 text-sm transition-colors ${
+                        checked ? "border-teal-600 bg-teal-50" : "border-slate-200"
+                      }`}
+                    >
+                      <span className="flex items-center gap-3 font-semibold text-slate-800">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setSelectedToppings((prev) =>
+                              checked ? prev.filter((n) => n !== add.name) : [...prev, add.name]
+                            )
+                          }
+                          className="h-4 w-4 accent-teal-600"
+                        />
+                        {add.name}
+                      </span>
+                      <span className="font-bold text-teal-700">+{rupiah(add.price)}</span>
+                    </label>
+                  </li>
+                )
+              })}
+            </ul>
+            <button
+              onClick={() => {
+                changeQty(lineKey(toppingItem.id, selectedToppings), 1)
+                setToppingItem(null)
+              }}
+              className="mt-5 w-full rounded-xl bg-teal-600 py-3.5 text-sm font-bold text-white hover:bg-teal-700"
+            >
+              Tambahkan ke pesanan
+            </button>
+          </div>
+        </div>
+      )}
+
       {showCart && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-6">
           <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-6 sm:rounded-3xl">
@@ -209,20 +299,23 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
 
             <ul className="mt-4 space-y-3">
               {cartLines.map((line) => (
-                <li key={line.item.id} className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                <li key={line!.key} className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
                   <div>
-                    <p className="text-sm font-bold text-slate-900">{line.item.name}</p>
-                    <p className="text-xs text-slate-500">{rupiah(line.item.price)}</p>
+                    <p className="text-sm font-bold text-slate-900">{line!.item.name}</p>
+                    {line!.toppings.length > 0 && (
+                      <p className="text-xs text-teal-700">+ {line!.toppings.join(", ")}</p>
+                    )}
+                    <p className="text-xs text-slate-500">{rupiah(line!.unitPrice)}</p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button onClick={() => changeQty(line.item.id, -1)} className="rounded-full border border-slate-200 p-1.5" aria-label="Kurangi">
+                    <button onClick={() => changeQty(line!.key, -1)} className="rounded-full border border-slate-200 p-1.5" aria-label="Kurangi">
                       <Minus size={14} />
                     </button>
-                    <span className="w-5 text-center text-sm font-bold">{line.qty}</span>
-                    <button onClick={() => changeQty(line.item.id, 1)} className="rounded-full border border-slate-200 p-1.5" aria-label="Tambah">
+                    <span className="w-5 text-center text-sm font-bold">{line!.qty}</span>
+                    <button onClick={() => changeQty(line!.key, 1)} className="rounded-full border border-slate-200 p-1.5" aria-label="Tambah">
                       <Plus size={14} />
                     </button>
-                    <button onClick={() => setCart((p) => { const n = { ...p }; delete n[line.item.id]; return n })} className="ml-1 text-slate-300 hover:text-red-500" aria-label="Hapus">
+                    <button onClick={() => setCart((p) => { const n = { ...p }; delete n[line!.key]; return n })} className="ml-1 text-slate-300 hover:text-red-500" aria-label="Hapus">
                       <Trash2 size={16} />
                     </button>
                   </div>

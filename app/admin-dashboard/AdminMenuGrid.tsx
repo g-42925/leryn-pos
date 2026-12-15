@@ -19,7 +19,6 @@ const allMenuItems = [
   { title: "Manage Admin", icon: UserCog, href: "/admin-dashboard/manage-admin", color: "from-amber-600 to-orange-500" },
   { title: "Manage Role", icon: Shield, href: "/admin-dashboard/manage-role", color: "from-amber-500 to-yellow-600", superadminOnly: true },
   { title: "Report", icon: PieChart, href: "/admin-dashboard/report", color: "from-indigo-500 to-violet-600" },
-  { title: "Reservasi", icon: CalendarDays, href: "/admin-dashboard/reservation", color: "from-teal-500 to-emerald-600" },
   { title: "Loyalitas", icon: Award, href: "/admin-dashboard/loyalty", color: "from-yellow-500 to-amber-600" },
   { title: "Printer", icon: Printer, href: "/admin-dashboard/printer", color: "from-slate-500 to-gray-700" },
   { title: "Purchase Order", icon: Truck, href: "/admin-dashboard/purchase-order", color: "from-blue-500 to-indigo-600" },

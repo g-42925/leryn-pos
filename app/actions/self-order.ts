@@ -4,6 +4,7 @@ import { connectToDatabase } from "@/lib/mongodb"
 import Table from "@/model/table"
 import Branch from "@/model/branch"
 import Menu from "@/model/menu"
+import AdditionalMenu from "@/model/additional-menu"
 import MenuCategory from "@/model/menu-category"
 import Order from "@/model/order"
 import Shift from "@/model/shift"
@@ -17,6 +18,7 @@ export interface SelfOrderMenuItem {
   categoryId: string
   categoryName: string
   isAvailable: boolean
+  additionals: { name: string; price: number }[]
 }
 
 export async function getSelfOrderMenuAction(token: string) {
@@ -31,15 +33,22 @@ export async function getSelfOrderMenuAction(token: string) {
       return { success: false as const, message: "QR meja tidak dikenali." }
     }
 
-    const [branch, area, shift, menus, categories] = await Promise.all([
+    const [branch, area, shift, menus, categories, additionals] = await Promise.all([
       Branch.findById(table.branchId).lean() as any,
       TableArea.findById(table.tableAreaId).lean() as any,
       Shift.findOne({ accountId: table.accountId, branchId: table.branchId, status: "open" }).lean() as any,
       Menu.find({ accountId: table.accountId, branchId: table.branchId }).lean() as unknown as any[],
       MenuCategory.find({ accountId: table.accountId, branchId: table.branchId }).lean() as unknown as any[],
+      AdditionalMenu.find({ accountId: table.accountId, branchId: table.branchId }).lean() as unknown as any[],
     ])
 
     const categoryName = new Map(categories.map((c) => [String(c._id), c.name]))
+    const additionalByMenu = new Map<string, { name: string; price: number }[]>()
+    for (const add of additionals) {
+      const key = String(add.menuId)
+      if (!additionalByMenu.has(key)) additionalByMenu.set(key, [])
+      additionalByMenu.get(key)!.push({ name: add.name, price: add.price })
+    }
     const items: SelfOrderMenuItem[] = menus.map((m) => ({
       id: String(m._id),
       name: m.name,
@@ -47,6 +56,7 @@ export async function getSelfOrderMenuAction(token: string) {
       categoryId: String(m.categoryId),
       categoryName: categoryName.get(String(m.categoryId)) ?? "Lainnya",
       isAvailable: m.isAvailable !== false,
+      additionals: additionalByMenu.get(String(m._id)) ?? [],
     }))
 
     return {
@@ -70,7 +80,7 @@ export async function submitSelfOrderAction(
     customerName?: string
     customerPhone?: string
     notes?: string
-    items: { menuId: string; quantity: number; notes?: string }[]
+    items: { menuId: string; quantity: number; notes?: string; additionals?: string[] }[]
   }
 ) {
   try {
@@ -126,6 +136,7 @@ export async function submitSelfOrderAction(
         menuId: item.menuId,
         quantity: item.quantity,
         notes: item.notes,
+        additionals: (item.additionals || []).map((name) => ({ name: String(name).slice(0, 60) })),
         seat: 1,
       })),
       orderType: "dine-in",
