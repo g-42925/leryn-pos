@@ -108,6 +108,19 @@ export async function testPrinterAction(accountId: string, branchId: string, pri
   }
 }
 
+/** Cari printer thermal: virtual (simulator) dan asli di jaringan lokal (port 9100). */
+export async function discoverPrintersAction(accountId: string, branchId: string) {
+  try {
+    const scope = await guardBranch(accountId, branchId)
+    if (!scope) return UNAUTHORIZED
+    const { discoverPrinters } = await import("@/lib/printer-discovery")
+    const printers = await discoverPrinters()
+    return { success: true, data: printers }
+  } catch (error: unknown) {
+    return { success: false, message: (error as Error).message }
+  }
+}
+
 /** Cetak ulang tiket order (dipakai kasir/KDS). */
 export async function printOrderAction(orderId: string, stations?: ("kitchen" | "bar" | "receipt")[]) {
   try {
