@@ -18,8 +18,6 @@ const allMenuItems = [
   { title: "Manage Admin", icon: UserCog, href: "/admin-dashboard/manage-admin", color: "from-amber-600 to-orange-500" },
   { title: "Manage Role", icon: Shield, href: "/admin-dashboard/manage-role", color: "from-amber-500 to-yellow-600", superadminOnly: true },
   { title: "Report", icon: PieChart, href: "/admin-dashboard/report", color: "from-indigo-500 to-violet-600" },
-  { title: "Printer", icon: Printer, href: "/admin-dashboard/printer", color: "from-slate-500 to-gray-700" },
-  { title: "Audit Trail", icon: ScrollText, href: "/admin-dashboard/audit-log", color: "from-zinc-600 to-slate-800", superadminOnly: true },
 ]
 
 export default function AdminMenuGrid() {
