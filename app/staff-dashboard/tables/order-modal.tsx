@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { X, ShoppingCart, Plus, Minus, Search, Users } from "lucide-react"
+import { X, ShoppingCart, Plus, Minus, Search, Users, ChevronLeft } from "lucide-react"
 import { createDraftOrderAction } from "@/app/actions/staff-orders"
 import { saveOfflineOrder } from "@/lib/offline-sync"
 import { ToppingPicker, type Topping } from "@/components/ToppingPicker" 
@@ -38,6 +38,7 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
   const [cart, setCart] = useState<any[]>([])
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [toppingMenu, setToppingMenu] = useState<any | null>(null)
+  const [mobileCartOpen, setMobileCartOpen] = useState(false)
 
   const toppingsForMenu = (menuId: string): Topping[] =>
     toppings.filter((t) => t.menuId === menuId)
@@ -48,8 +49,8 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
   // -- 1. PAX SELECTION SCREEN --
   if (pax === null) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-        <div className="bg-white p-8 rounded-3xl shadow-2xl w-[400px] border border-gray-100">
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+        <div className="bg-white p-6 sm:p-8 rounded-3xl shadow-2xl w-full max-w-[400px] border border-gray-100">
           <div className="w-16 h-16 bg-teal-50 text-teal-600 rounded-full flex items-center justify-center mx-auto mb-4">
             <Users size={32} />
           </div>
@@ -272,14 +273,14 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
     <div className="fixed inset-0 z-50 flex bg-black/50 backdrop-blur-sm">
       {/* Menu Selection (Left Side) */}
       <div className="flex-1 bg-gray-50 flex flex-col h-full">
-        <div className="p-4 bg-white border-b flex items-center justify-between">
-          <div>
+        <div className="p-4 bg-white border-b flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="min-w-0">
             <h2 className="text-xl font-bold text-gray-800">Pilih Menu</h2>
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-gray-500 truncate">
               {orderType === "take-away" ? "Bungkus / Take Away" : `Meja ${table.name} (${area.name})`} • {pax} Pax
             </p>
           </div>
-          <div className="relative w-64">
+          <div className="relative w-full sm:w-64 shrink-0">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
             <input
               type="text"
@@ -309,7 +310,7 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
           ))}
         </div>
 
-        <div className="flex-1 p-6 overflow-auto">
+        <div className="flex-1 p-4 sm:p-6 overflow-auto">
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
             {filteredMenus.map(menu => {
               const soldOut = menu.isAvailable === false
@@ -350,14 +351,34 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
         </div>
       </div>
 
+      {/* Mobile cart trigger */}
+      <button
+        type="button"
+        onClick={() => setMobileCartOpen(true)}
+        className={`sm:hidden fixed bottom-4 left-4 right-4 z-30 flex items-center justify-between gap-3 rounded-2xl bg-teal-600 text-white px-4 py-3.5 font-bold shadow-xl shadow-teal-900/30 ${mobileCartOpen ? "hidden" : ""}`}
+      >
+        <span className="flex items-center gap-2">
+          <ShoppingCart size={18} /> Keranjang ({cart.reduce((s, i) => s + i.qty, 0)})
+        </span>
+        <span>Rp {Math.round(grandTotal).toLocaleString("id-ID")}</span>
+      </button>
+
       {/* Cart (Right Side) */}
-      <div className="w-[420px] bg-white h-full flex flex-col shadow-2xl z-10 border-l border-gray-200">
+      <div className={`fixed inset-0 z-40 w-full bg-white flex-col shadow-2xl border-l border-gray-200 sm:static sm:z-10 sm:w-[420px] sm:h-full ${mobileCartOpen ? "flex" : "hidden sm:flex"}`}>
         <div className="p-4 border-b flex items-center justify-between bg-teal-500 text-white">
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileCartOpen(false)}
+              aria-label="Kembali ke daftar menu"
+              className="sm:hidden p-2 -ml-2 hover:bg-white/20 rounded-full transition-colors"
+            >
+              <ChevronLeft size={20} />
+            </button>
             <ShoppingCart size={20} />
             <h2 className="font-bold text-lg">Keranjang</h2>
           </div>
-          <button onClick={onClose} className="p-1 hover:bg-white/20 rounded-full transition-colors">
+          <button onClick={onClose} aria-label="Tutup" className="p-2 hover:bg-white/20 rounded-full transition-colors">
             <X size={20} />
           </button>
         </div>

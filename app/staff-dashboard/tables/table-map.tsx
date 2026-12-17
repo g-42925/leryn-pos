@@ -66,8 +66,8 @@ export function TableMap({ areas, tables, menus, categories, taxes, promotions, 
   // ── Layar: Pilih Shift (jika ada lebih dari 1 shift, atau belum dipilih) ──
   if (chosenShiftId === null) {
     return (
-      <div className="h-full flex items-center justify-center">
-        <div className="bg-white rounded-3xl shadow-2xl border border-gray-100 p-10 w-[420px] flex flex-col items-center gap-6">
+      <div className="h-full flex items-center justify-center p-4">
+        <div className="bg-white rounded-3xl shadow-2xl border border-gray-100 p-6 sm:p-10 w-full max-w-[420px] flex flex-col items-center gap-6">
           <div className="w-16 h-16 bg-teal-50 text-teal-600 rounded-full flex items-center justify-center">
             <LogIn size={32} />
           </div>
@@ -123,30 +123,30 @@ export function TableMap({ areas, tables, menus, categories, taxes, promotions, 
   return (
     <div className="h-full flex flex-col gap-4">
       {/* Header bar: info shift aktif + area tabs + take away */}
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         {/* Shift indicator */}
-        <div className="flex items-center gap-2 bg-teal-50 border border-teal-100 rounded-xl px-4 py-2 shrink-0">
-          <div className="w-2 h-2 rounded-full bg-teal-500 animate-pulse" />
-          <span className="text-teal-700 font-bold text-sm">
+        <div className="flex items-center gap-2 bg-teal-50 border border-teal-100 rounded-xl px-3 sm:px-4 py-2 shrink-0 min-w-0">
+          <div className="w-2 h-2 rounded-full bg-teal-500 animate-pulse shrink-0" />
+          <span className="text-teal-700 font-bold text-sm whitespace-nowrap">
             Shift {new Date(chosenShift?.openedAt || 0).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}
           </span>
-          <span className="text-teal-400 text-xs font-medium">
+          <span className="hidden sm:inline text-teal-700 text-xs font-medium whitespace-nowrap">
             · Pesanan #{String((chosenShift?.orderCounter || 0) + 1).padStart(3, "0")} berikutnya
           </span>
           <button
             onClick={() => setChosenShiftId(null)}
-            className="ml-2 text-xs text-teal-500 hover:text-teal-700 font-semibold underline underline-offset-2"
+            className="ml-auto sm:ml-2 text-xs text-teal-700 hover:text-teal-900 font-semibold underline underline-offset-2 px-2 py-1.5"
           >
             Ganti
           </button>
         </div>
 
-        <div className="flex items-center gap-2 flex-1 justify-start">
+        <div className="flex items-center gap-2 flex-1 overflow-x-auto">
           {areas.map((area) => (
             <button
               key={area._id}
               onClick={() => setActiveAreaId(area._id)}
-              className={`px-5 py-2 rounded-xl font-semibold text-sm transition-all shadow-sm ${
+              className={`shrink-0 px-4 sm:px-5 py-2 rounded-xl font-semibold text-sm transition-all shadow-sm ${
                 activeAreaId === area._id
                   ? "bg-teal-500 text-white shadow-md shadow-teal-500/30 scale-105"
                   : "bg-white text-gray-600 border border-gray-200 hover:bg-gray-50"

@@ -153,7 +153,7 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
         )}
       </header>
 
-      <div className={`sticky top-[73px] z-10 flex gap-2 overflow-x-auto bg-slate-50 px-4 py-3 shadow-[0_1px_0_0_theme(colors.slate.200)] ${modalOpen ? "invisible" : ""}`}>
+      <div className="flex gap-2 overflow-x-auto bg-slate-50 px-4 py-3 shadow-[0_1px_0_0_theme(colors.slate.200)]">
         <button
           onClick={() => setActiveCategory("all")}
           className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition-colors ${
@@ -198,20 +198,20 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
                       <>
                         <button
                           onClick={() => removeItem(item.id)}
-                          className="rounded-full border border-slate-200 p-1.5 text-slate-600"
+                          className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 text-slate-600 active:bg-slate-100"
                           aria-label={`Kurangi ${item.name}`}
                         >
-                          <Minus size={14} />
+                          <Minus size={18} />
                         </button>
                         <span className="w-5 text-center text-sm font-bold">{qty}</span>
                       </>
                     )}
                     <button
                       onClick={() => addItem(item)}
-                      className="rounded-full bg-teal-600 p-1.5 text-white"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-teal-600 text-white active:bg-teal-700"
                       aria-label={`Tambah ${item.name}`}
                     >
-                      <Plus size={14} />
+                      <Plus size={18} />
                     </button>
                   </div>
                 )}
@@ -309,11 +309,11 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
                     <p className="text-xs text-slate-500">{rupiah(line!.unitPrice)}</p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button onClick={() => changeQty(line!.key, -1)} className="rounded-full border border-slate-200 p-1.5" aria-label="Kurangi">
+                    <button onClick={() => changeQty(line!.key, -1)} className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-slate-200" aria-label="Kurangi">
                       <Minus size={14} />
                     </button>
                     <span className="w-5 text-center text-sm font-bold">{line!.qty}</span>
-                    <button onClick={() => changeQty(line!.key, 1)} className="rounded-full border border-slate-200 p-1.5" aria-label="Tambah">
+                    <button onClick={() => changeQty(line!.key, 1)} className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-slate-200" aria-label="Tambah">
                       <Plus size={14} />
                     </button>
                     <button onClick={() => setCart((p) => { const n = { ...p }; delete n[line!.key]; return n })} className="ml-1 text-slate-300 hover:text-red-500" aria-label="Hapus">
