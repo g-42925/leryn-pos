@@ -4,7 +4,7 @@ import { connectToDatabase } from "@/lib/mongodb"
 import PurchaseOrder from "@/model/purchase-order"
 import WasteLog from "@/model/waste-log"
 import { inventoryItem } from "@/model/inventory-item"
-import { guardBranch, UNAUTHORIZED } from "@/lib/action-guard"
+import { guardBranch, guardSuperadmin, UNAUTHORIZED } from "@/lib/action-guard"
 import { applyStockMovement } from "@/lib/inventory"
 import { logAudit } from "@/lib/audit"
 
@@ -153,6 +153,22 @@ export async function listWasteLogsAction(accountId: string, branchId: string) {
     return { success: true, data: JSON.parse(JSON.stringify(rows)) }
   } catch (error: unknown) {
     return { success: false, message: (error as Error).message }
+  }
+}
+
+export async function listAllWasteLogsAction(accountId: string) {
+  try {
+    const scope = await guardSuperadmin(accountId)
+    if (!scope) return { success: false, message: UNAUTHORIZED.message, data: [] }
+    await connectToDatabase()
+    const rows = await WasteLog.find({ accountId: scope })
+      .populate("branchId", "name")
+      .sort({ createdAt: -1 })
+      .limit(300)
+      .lean()
+    return { success: true, data: JSON.parse(JSON.stringify(rows)) }
+  } catch (error: unknown) {
+    return { success: false, message: (error as Error).message, data: [] }
   }
 }
 

@@ -17,6 +17,12 @@ const InventoryItemSchema = new Schema(
       ref: 'Branch',
       required: true,
     },
+    // Item pusat dari module Purchase; item cabang selalu terdaftar dari sini.
+    purchaseItemId: {
+      type: Schema.Types.ObjectId,
+      ref: 'PurchaseItem',
+      default: null,
+    },
     name: {
       type: String,
       required: true,
@@ -73,6 +79,7 @@ const InventoryItemSchema = new Schema(
 );
 
 InventoryItemSchema.index({ inventoryTypeId: 1, branchId: 1, name: 1 }, { unique: true });
+InventoryItemSchema.index({ purchaseItemId: 1, branchId: 1 }, { unique: true, sparse: true });
 
 const inventoryItem = models.InventoryItem || model("InventoryItem", InventoryItemSchema);
 

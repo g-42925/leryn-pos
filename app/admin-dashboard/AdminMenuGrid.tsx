@@ -1,10 +1,14 @@
 "use client"
 
 import Link from "next/link"
-import { Utensils, PlusSquare, Calculator, Settings, Grid, Users, PieChart, Package, GitBranch, Shield, BookOpen, UserCog, Wallet, CalendarDays, Award, Printer, Truck, Trash2, ScrollText } from "lucide-react"
+import { Utensils, PlusSquare, Calculator, Settings, Grid, Users, PieChart, Package, GitBranch, Shield, BookOpen, UserCog, Wallet, CalendarDays, Award, Printer, Truck, Trash2, ScrollText, Warehouse } from "lucide-react"
 import useGlobalState from "@/store/global"
 
 const allMenuItems = [
+  { title: "Purchase", icon: Truck, href: "/admin-dashboard/purchase", color: "from-blue-500 to-indigo-600", superadminOnly: true },
+  { title: "Manage Stock", icon: Warehouse, href: "/admin-dashboard/manage-stock", color: "from-teal-500 to-emerald-600", superadminOnly: true },
+  { title: "Waste Log", icon: ScrollText, href: "/admin-dashboard/waste-log", color: "from-stone-500 to-neutral-600" },
+  { title: "Catat Waste", icon: Trash2, href: "/admin-dashboard/waste", color: "from-rose-500 to-red-600" },
   { title: "Manage Menu", icon: Utensils, href: "/admin-dashboard/manage-menu", color: "from-emerald-500 to-teal-600" },
   { title: "Manage Inventory", icon: Package, href: "/admin-dashboard/manage-inventory", color: "from-orange-500 to-red-600" },
   { title: "Manage Branch", icon: GitBranch, href: "/admin-dashboard/manage-branch", color: "from-sky-500 to-cyan-600", superadminOnly: true },

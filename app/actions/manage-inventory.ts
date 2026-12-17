@@ -6,6 +6,8 @@ import { inventoryItem } from "@/model/inventory-item"
 import { inventoryBatch } from "@/model/inventory-batch"
 import { inventoryTransaction } from "@/model/inventory-transaction"
 import { guardAdmin, guardRead, UNAUTHORIZED } from "@/lib/action-guard"
+import PurchaseItem from "@/model/purchase-item"
+import { resolveAdminScope } from "@/lib/auth"
 
 export async function getInventoryTypesAction(accountId: string) {
   const scope = await guardRead(accountId)
@@ -40,7 +42,13 @@ export async function getInventoryItemsAction(typeId: string, accountId: string)
     return { success: false, message: "Jenis inventory tidak ditemukan" }
   }
 
-  const items = await inventoryItem.find({ inventoryTypeId: typeId, accountId }).sort({ createdAt: -1 }).lean()
+  const filter: Record<string, unknown> = { inventoryTypeId: typeId, accountId }
+  const session = await resolveAdminScope(accountId)
+  if (session && session.role !== "superadmin" && session.branchId) {
+    filter.branchId = session.branchId
+  }
+
+  const items = await inventoryItem.find(filter).populate("branchId", "name").sort({ createdAt: -1 }).lean()
 
   return {
     success: true,
@@ -49,50 +57,51 @@ export async function getInventoryItemsAction(typeId: string, accountId: string)
   }
 }
 
-import { PREDEFINED_CONVERSIONS } from "@/lib/unit-conversions"
-
+/**
+ * Daftarkan item inventory cabang dari item Purchase. Nama, satuan, konversi,
+ * dan HPP diambil dari PurchaseItem; cabang tidak bisa mengubah HPP sendiri.
+ */
 export async function addInventoryItemAction(
-  typeId: string, 
-  accountId: string, 
-  name: string, 
-  stockUnit: string, 
-  branchId: string, 
-  hasExpiry: boolean,
-  isContinuousWeight: boolean,
-  costPerUsageUnit: number = 0
+  purchaseItemId: string,
+  accountId: string,
+  typeId: string,
+  branchId: string
 ) {
   try {
     const scope = await guardAdmin(accountId)
     if (!scope) return UNAUTHORIZED
     accountId = scope
 
+    const session = await resolveAdminScope(accountId)
+    if (!session) return UNAUTHORIZED
+    if (session.role !== "superadmin") {
+      if (!session.branchId) return { success: false, message: "Sesi cabang tidak valid." }
+      branchId = session.branchId
+    }
+    if (!branchId) return { success: false, message: "Cabang wajib dipilih." }
+
     await connectToDatabase()
 
-    let usageUnit = stockUnit;
-    let conversionValue = 1;
+    const source: any = await PurchaseItem.findOne({ _id: purchaseItemId, accountId, isActive: true }).lean()
+    if (!source) return { success: false, message: "Item purchase tidak ditemukan." }
 
-    if (isContinuousWeight) {
-      const conversionData = PREDEFINED_CONVERSIONS[stockUnit]
-      if (!conversionData) {
-        return { success: false, message: "Satuan unit konversi tidak valid" }
-      }
-      usageUnit = conversionData.usageUnit
-      conversionValue = conversionData.factor
-    }
+    const existing = await inventoryItem.findOne({ accountId, branchId, purchaseItemId: source._id }).lean()
+    if (existing) return { success: false, message: "Item ini sudah terdaftar di cabang tersebut." }
 
-    const newItem = await inventoryItem.create({ 
-      inventoryTypeId: typeId, 
-      accountId, 
-      branchId, 
-      name, 
-      stockUnit, 
-      usageUnit, 
-      conversionValue, 
-      hasExpiry, 
-      isContinuousWeight, 
-      costPerUsageUnit: Math.max(0, Number(costPerUsageUnit) || 0), 
-      stockQty: 0, 
-      usageQty: 0 
+    const newItem = await inventoryItem.create({
+      inventoryTypeId: typeId,
+      accountId,
+      branchId,
+      purchaseItemId: source._id,
+      name: source.name,
+      stockUnit: source.stockUnit,
+      usageUnit: source.usageUnit,
+      conversionValue: source.conversionValue,
+      hasExpiry: source.hasExpiry,
+      isContinuousWeight: source.isContinuousWeight,
+      costPerUsageUnit: source.averageCostPerUsageUnit || 0,
+      stockQty: 0,
+      usageQty: 0,
     })
     return { success: true, data: JSON.parse(JSON.stringify(newItem)) }
   } catch (error: any) {
@@ -100,35 +109,22 @@ export async function addInventoryItemAction(
   }
 }
 
-export async function updateInventoryItemCostAction(itemId: string, accountId: string, costPerUsageUnit: number) {
-  try {
-    const scope = await guardAdmin(accountId)
-    if (!scope) return UNAUTHORIZED
-    accountId = scope
-
-    const cost = Number(costPerUsageUnit)
-    if (!Number.isFinite(cost) || cost < 0) {
-      return { success: false, message: "Harga pokok harus berupa angka 0 atau lebih." }
-    }
-
-    await connectToDatabase()
-    const updated = await inventoryItem.findOneAndUpdate(
-      { _id: itemId, accountId },
-      { costPerUsageUnit: cost },
-      { new: true }
-    )
-    if (!updated) return { success: false, message: "Item tidak ditemukan." }
-    return { success: true, data: JSON.parse(JSON.stringify(updated)) }
-  } catch (error: any) {
-    return { success: false, message: error.message }
+export async function updateInventoryItemCostAction(_itemId: string, _accountId: string, _costPerUsageUnit: number) {
+  return {
+    success: false,
+    message: "Harga pokok item inventory dikelola otomatis oleh module Purchase.",
   }
 }
 
-export async function updateStockAction(itemId: string, accountId: string, type: 'in' | 'out', amount: number, expirationDateStr?: string, source?: string, isEditable: boolean = true) {
+export async function updateStockAction(itemId: string, accountId: string, type: 'in' | 'out', amount: number, _expirationDateStr?: string, source?: string, isEditable: boolean = true) {
   try {
     const scope = await guardAdmin(accountId)
     if (!scope) return UNAUTHORIZED
     accountId = scope
+
+    if (type === 'in') {
+      return { success: false, message: "Stok masuk hanya melalui module Manage Stock oleh pusat." }
+    }
 
     await connectToDatabase()
 
@@ -137,103 +133,62 @@ export async function updateStockAction(itemId: string, accountId: string, type:
     const item = await inventoryItem.findOne({ _id: itemId, accountId })
     if (!item) return { success: false, message: "Item tidak ditemukan" }
 
-    if (type === 'out' && item.usageQty < amount) {
+    if (item.usageQty < amount) {
       return { success: false, message: "Stock tidak mencukupi" }
     }
 
-    let createdBatch = null;
-
     if (item.hasExpiry === false) {
-      // No-expiry item: skip batching, directly update usageQty
-      if (type === 'in') {
-        if (!source) return { success: false, message: "Sumber penerimaan wajib diisi untuk stok masuk" };
-        const usageAmount = amount * item.conversionValue;
-        item.usageQty += usageAmount;
-      } else {
-        item.usageQty -= amount;
-      }
+      item.usageQty -= amount
     } else {
-      // Has expiry: use FEFO batching system
-      if (type === 'in') {
-        if (!source) return { success: false, message: "Sumber penerimaan wajib diisi untuk stok masuk" };
-        const usageAmount = amount * item.conversionValue;
-        item.usageQty += usageAmount;
-        
-        // Create new batch
-        const batchNumber = `BATCH-${new Date().getTime().toString().slice(-6)}-${Math.floor(Math.random() * 1000)}`;
-        const expirationDate = expirationDateStr ? new Date(expirationDateStr) : null;
-        
-        createdBatch = await inventoryBatch.create({
-          inventoryItemId: item._id,
-          accountId,
-          branchId: item.branchId,
-          batchNumber,
-          expirationDate,
-          initialUsageQty: usageAmount,
-          currentUsageQty: usageAmount,
-          status: 'active'
-        });
-        
-      } else {
-        // Stock Out - FEFO Strategy
-        let remainingAmount = amount;
-        
-        // Fetch all active batches for this item
-        const activeBatches = await inventoryBatch.find({
-          inventoryItemId: item._id,
-          accountId,
-          status: 'active'
-        }).lean();
-        
-        // Sort batches: closest expiration first, nulls at the end
-        activeBatches.sort((a, b) => {
-          if (!a.expirationDate && !b.expirationDate) return 0;
-          if (!a.expirationDate) return 1;
-          if (!b.expirationDate) return -1;
-          return new Date(a.expirationDate).getTime() - new Date(b.expirationDate).getTime();
-        });
+      // Stock Out - FEFO Strategy
+      let remainingAmount = amount
 
-        // Deduct from batches
-        for (const batch of activeBatches) {
-          if (remainingAmount <= 0) break;
-          
-          const deductAmount = Math.min(batch.currentUsageQty, remainingAmount);
-          remainingAmount -= deductAmount;
-          
-          const newUsageQty = batch.currentUsageQty - deductAmount;
-          await inventoryBatch.updateOne(
-            { _id: batch._id },
-            { 
-              $set: { 
-                currentUsageQty: newUsageQty,
-                status: newUsageQty <= 0 ? 'depleted' : 'active'
-              } 
+      const activeBatches = await inventoryBatch.find({
+        inventoryItemId: item._id,
+        accountId,
+        status: 'active'
+      }).lean()
+
+      activeBatches.sort((a, b) => {
+        if (!a.expirationDate && !b.expirationDate) return 0
+        if (!a.expirationDate) return 1
+        if (!b.expirationDate) return -1
+        return new Date(a.expirationDate).getTime() - new Date(b.expirationDate).getTime()
+      })
+
+      for (const batch of activeBatches) {
+        if (remainingAmount <= 0) break
+        const deductAmount = Math.min(batch.currentUsageQty, remainingAmount)
+        remainingAmount -= deductAmount
+        const newUsageQty = batch.currentUsageQty - deductAmount
+        await inventoryBatch.updateOne(
+          { _id: batch._id },
+          {
+            $set: {
+              currentUsageQty: newUsageQty,
+              status: newUsageQty <= 0 ? 'depleted' : 'active'
             }
-          );
-        }
-        
-        // If there's still remaining amount, it means we don't have enough in batches. 
-        // (This could happen for items created before batching system was introduced)
-        // We still reduce the total item usageQty.
-        item.usageQty -= amount;
+          }
+        )
       }
+
+      item.usageQty -= amount
     }
-    
+
     item.stockQty = item.usageQty / item.conversionValue
-    
+
     await item.save()
 
-    // Log the transaction
     await inventoryTransaction.create({
       inventoryItemId: item._id,
-      inventoryBatchId: createdBatch ? createdBatch._id : null,
+      inventoryBatchId: null,
       accountId,
       branchId: item.branchId,
       type,
       amount,
       source: source || null,
       isEditable
-    });
+    })
 
     return { success: true, data: JSON.parse(JSON.stringify(item)) }
   }
@@ -250,8 +205,7 @@ export async function getInventoryBatchesAction(itemId: string, accountId: strin
 
     await connectToDatabase()
     const batches = await inventoryBatch.find({ inventoryItemId: itemId, accountId, status: 'active' }).sort({ createdAt: -1 }).lean()
-    
-    // Format dates and prepare for frontend
+
     return { success: true, data: JSON.parse(JSON.stringify(batches)) }
   } catch (error: any) {
     return { success: false, message: error.message }

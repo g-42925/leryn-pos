@@ -3,8 +3,11 @@ import { Schema, model, models } from "mongoose";
 const WasteLogSchema = new Schema(
   {
     accountId: { type: String, required: true, trim: true },
-    branchId: { type: Schema.Types.ObjectId, required: true },
-    inventoryItemId: { type: Schema.Types.ObjectId, required: true },
+    // null bila waste berasal dari stok pusat.
+    branchId: { type: Schema.Types.ObjectId, default: null },
+    location: { type: String, enum: ["branch", "central"], default: "branch" },
+    inventoryItemId: { type: Schema.Types.ObjectId, default: null },
+    purchaseItemId: { type: Schema.Types.ObjectId, default: null },
     itemName: { type: String, required: true },
     quantity: { type: Number, required: true, min: 0.0001 },
     unit: { type: String, default: "" },
@@ -22,5 +25,6 @@ const WasteLogSchema = new Schema(
 );
 
 WasteLogSchema.index({ accountId: 1, branchId: 1, createdAt: -1 });
+WasteLogSchema.index({ accountId: 1, location: 1, createdAt: -1 });
 
 export default models.WasteLog || model("WasteLog", WasteLogSchema);

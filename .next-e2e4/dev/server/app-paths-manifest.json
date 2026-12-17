@@ -1,0 +1,8 @@
+{
+  "/api/tmp-verify/route": "app/api/tmp-verify/route.js",
+  "/login/page": "app/login/page.js",
+  "/home/page": "app/home/page.js",
+  "/admin-login/page": "app/admin-login/page.js",
+  "/admin-dashboard/page": "app/admin-dashboard/page.js",
+  "/admin-dashboard/manage-menu/page": "app/admin-dashboard/manage-menu/page.js"
+}

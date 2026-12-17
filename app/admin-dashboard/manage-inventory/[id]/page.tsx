@@ -5,30 +5,24 @@ import Link from "next/link"
 import { useParams } from "next/navigation"
 import { Trash2, PackageOpen, Plus, Loader2, ArrowLeft, RefreshCw, Hash, ArrowUpCircle, ArrowDownCircle, Calendar, List } from "lucide-react"
 import useGlobalState from "@/store/global"
-import { getInventoryItemsAction, addInventoryItemAction, updateStockAction, getInventoryBatchesAction, updateInventoryItemCostAction, setReorderPointAction } from "@/app/actions/manage-inventory"
+import { getInventoryItemsAction, addInventoryItemAction, updateStockAction, getInventoryBatchesAction, setReorderPointAction } from "@/app/actions/manage-inventory"
+import { getPurchaseItemsAction } from "@/app/actions/purchase"
 import { getBranchesAction } from "@/app/actions/manage-branch"
-import { PREDEFINED_CONVERSIONS } from "@/lib/unit-conversions"
 
 function StockManager({ item, accountId, onUpdate, disabled }: { item: any; accountId: string; onUpdate: () => void; disabled?: boolean }) {
   const [loading, setLoading] = useState(false)
-  const [mode, setMode] = useState<'in' | 'out' | null>(null)
+  const [mode, setMode] = useState<'out' | null>(null)
   const [amount, setAmount] = useState("")
-  const [expirationDate, setExpirationDate] = useState("")
   const [source, setSource] = useState("")
 
   const handleApply = async () => {
     const val = Number(amount)
     if (!mode || isNaN(val) || val <= 0) return
-    if (mode === 'in' && !source.trim()) {
-      alert("Sumber penerimaan wajib diisi");
-      return;
-    }
     setLoading(true)
-    const result = await updateStockAction(item._id, accountId, mode, val, mode === 'in' ? expirationDate : undefined, source.trim() || undefined)
+    const result = await updateStockAction(item._id, accountId, mode, val, undefined, source.trim() || undefined)
     if (result.success) {
       setMode(null)
       setAmount("")
-      setExpirationDate("")
       setSource("")
       onUpdate()
     } else {
@@ -46,34 +40,11 @@ function StockManager({ item, accountId, onUpdate, disabled }: { item: any; acco
             value={amount}
             onChange={e => setAmount(e.target.value)}
             className="w-24 px-2 py-1.5 text-sm border border-slate-300 dark:border-slate-700 dark:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 shrink-0"
-            placeholder={`Jml (${mode === 'in' ? item.stockUnit : item.usageUnit})`}
+            placeholder={`Jml (${item.usageUnit})`}
             autoFocus
             disabled={loading}
           />
-          {mode === 'in' && item.hasExpiry !== false && (
-            <input
-              type="date"
-              value={expirationDate}
-              onChange={e => setExpirationDate(e.target.value)}
-              className="w-32 px-2 py-1.5 text-sm border border-slate-300 dark:border-slate-700 dark:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 shrink-0"
-              placeholder="Kedaluwarsa"
-              title="Tanggal Kedaluwarsa (opsional)"
-              disabled={loading}
-            />
-          )}
         </div>
-        {mode === 'in' && (
-          <input
-            type="text"
-            value={source}
-            onChange={e => setSource(e.target.value)}
-            className="w-full px-2 py-1.5 text-sm border border-slate-300 dark:border-slate-700 dark:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            placeholder="Sumber Penerimaan"
-            title="Sumber Penerimaan (wajib)"
-            disabled={loading}
-            required
-          />
-        )}
         {mode === 'out' && (
           <input
             type="text"
@@ -88,7 +59,7 @@ function StockManager({ item, accountId, onUpdate, disabled }: { item: any; acco
           <button onClick={handleApply} disabled={loading} className="px-3 py-1.5 bg-indigo-600 text-white rounded-md text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors shadow-sm">
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "OK"}
           </button>
-          <button onClick={() => { setMode(null); setAmount(""); setExpirationDate(""); setSource(""); }} disabled={loading} className="px-3 py-1.5 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium rounded-md text-sm hover:bg-slate-300 dark:hover:bg-slate-600 disabled:opacity-50 transition-colors shadow-sm">
+          <button onClick={() => { setMode(null); setAmount(""); setSource(""); }} disabled={loading} className="px-3 py-1.5 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium rounded-md text-sm hover:bg-slate-300 dark:hover:bg-slate-600 disabled:opacity-50 transition-colors shadow-sm">
             Batal
           </button>
         </div>
@@ -100,18 +71,10 @@ function StockManager({ item, accountId, onUpdate, disabled }: { item: any; acco
     <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
       <div className="flex items-center gap-1">
         <button
-          onClick={() => setMode('in')}
-          disabled={disabled}
-          className="p-1.5 bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 rounded-md transition-colors border border-emerald-200 dark:border-emerald-500/30 shadow-sm disabled:opacity-30"
-          title={disabled ? "" : "Tambah Stock (IN)"}
-        >
-          <ArrowUpCircle size={18} />
-        </button>
-        <button
           onClick={() => setMode('out')}
           disabled={disabled}
           className="p-1.5 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 rounded-md transition-colors border border-rose-200 dark:border-rose-500/30 shadow-sm disabled:opacity-30"
-          title={disabled ? "" : "Kurangi Stock (OUT)"}
+          title={disabled ? "" : "Buang Stock (rusak/waste)"}
         >
           <ArrowDownCircle size={18} />
         </button>
@@ -132,14 +95,17 @@ export default function ManageInventoryItemsPage() {
   const [branches, setBranches] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
 
-  const [name, setName] = useState("")
-  const [stockUnit, setStockUnit] = useState("KG")
-  const [isContinuousWeight, setIsContinuousWeight] = useState(false)
-  const [hasExpiry, setHasExpiry] = useState(true)
-  const [costPerUsageUnit, setCostPerUsageUnit] = useState("")
   const [branchId, setBranchId] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState("")
+
+  // Item inventory cabang kini hanya didaftarkan dari item Purchase.
+  const [purchaseItems, setPurchaseItems] = useState<any[]>([])
+  const [selectedPurchaseItemId, setSelectedPurchaseItemId] = useState("")
+  const availablePurchaseItems = purchaseItems.filter(
+    (p) => !items.some((i) => i.purchaseItemId && String(i.purchaseItemId) === String(p._id))
+  )
+  const selectedPurchaseItem = purchaseItems.find((p) => p._id === selectedPurchaseItemId)
 
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null)
   const [itemBatches, setItemBatches] = useState<any[]>([])
@@ -193,6 +159,9 @@ export default function ManageInventoryItemsPage() {
       getBranchesAction(accountId).then(res => {
         if (res.success) setBranches(res.data || [])
       })
+      getPurchaseItemsAction(accountId).then(res => {
+        if (res.success) setPurchaseItems(res.data || [])
+      })
       if (!isSuperadmin && userBranch) {
         setBranchId(userBranch)
       }
@@ -204,18 +173,16 @@ export default function ManageInventoryItemsPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!name.trim() || !stockUnit || !branchId) {
-      setError("Nama, satuan, dan cabang wajib diisi.")
+    if (!selectedPurchaseItemId || !branchId) {
+      setError("Item purchase dan cabang wajib dipilih.")
       return
     }
     setSubmitting(true)
     setError("")
 
-    const result = await addInventoryItemAction(inventoryTypeId, accountId, name, stockUnit, branchId, hasExpiry, isContinuousWeight, Number(costPerUsageUnit) || 0)
+    const result = await addInventoryItemAction(selectedPurchaseItemId, accountId, inventoryTypeId, branchId)
     if (result.success) {
-      setName("")
-      setStockUnit("KG")
-      setCostPerUsageUnit("")
+      setSelectedPurchaseItemId("")
       if (!(!isSuperadmin && userBranch)) setBranchId("")
       loadData()
     } else {
@@ -278,131 +245,35 @@ export default function ManageInventoryItemsPage() {
           )}
           {error && <div className="mb-4 text-red-500 text-sm font-medium">{error}</div>}
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            {/* Toggles row */}
-            <div className="flex flex-wrap items-center gap-3">
-              {/* Toggle continuous weight */}
-              <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
-                <button
-                  type="button"
-                  onClick={() => setIsContinuousWeight(prev => !prev)}
-                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 focus:outline-none ${isContinuousWeight
-                    ? 'bg-indigo-600'
-                    : 'bg-slate-300 dark:bg-slate-600'
-                    }`}
-                  role="switch"
-                  aria-checked={isContinuousWeight}
-                  id="toggle-continuous-weight"
-                >
-                  <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-200 ${isContinuousWeight ? 'translate-x-6' : 'translate-x-1'
-                      }`}
-                  />
-                </button>
-                <label htmlFor="toggle-continuous-weight" className="text-sm font-semibold text-slate-700 dark:text-slate-200 cursor-pointer select-none">
-                  Continuous Weight
-                </label>
-              </div>
-
-              {/* Toggle has expiry */}
-              <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
-                <button
-                  type="button"
-                  onClick={() => setHasExpiry(prev => !prev)}
-                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 focus:outline-none ${hasExpiry
-                    ? 'bg-amber-500'
-                    : 'bg-slate-300 dark:bg-slate-600'
-                    }`}
-                  role="switch"
-                  aria-checked={hasExpiry}
-                  id="toggle-has-expiry"
-                >
-                  <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-200 ${hasExpiry ? 'translate-x-6' : 'translate-x-1'
-                      }`}
-                  />
-                </button>
-                <label htmlFor="toggle-has-expiry" className="text-sm font-semibold text-slate-700 dark:text-slate-200 cursor-pointer select-none">
-                  Has Expired Date
-                </label>
-              </div>
-            </div>
-
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              Item hanya bisa didaftarkan dari daftar item Purchase yang dibuat pusat. HPP diambil otomatis dari harga pokok rata-rata pusat.
+            </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="flex flex-col lg:col-span-1">
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Nama Barang</label>
-                <input
-                  type="text"
-                  placeholder="Contoh: Daging Ayam, Kopi"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+              <div className="flex flex-col gap-1 lg:col-span-2">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Item Purchase</label>
+                <select
+                  value={selectedPurchaseItemId}
+                  onChange={(e) => setSelectedPurchaseItemId(e.target.value)}
+                  className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-indigo-500 outline-none transition-all appearance-none"
                   required
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Satuan Stock</label>
-                {isContinuousWeight ? (
-                  <select
-                    value={stockUnit}
-                    onChange={(e) => setStockUnit(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-indigo-500 outline-none transition-all appearance-none"
-                    required
-                  >
-                    {Object.keys(PREDEFINED_CONVERSIONS).map((unit) => (
-                      <option key={unit} value={unit} className="dark:bg-slate-900">
-                        {PREDEFINED_CONVERSIONS[unit].label} ({unit})
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    type="text"
-                    placeholder="Contoh: Pcs, Porsi, Botol"
-                    value={stockUnit}
-                    onChange={(e) => setStockUnit(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
-                    required
-                  />
+                >
+                  <option value="" disabled className="dark:bg-slate-900">Pilih Item Purchase</option>
+                  {availablePurchaseItems.map((p) => (
+                    <option key={p._id} value={p._id} className="dark:bg-slate-900">
+                      {p.name} ({p.stockUnit}{p.isContinuousWeight ? ` → ${p.usageUnit}` : ""})
+                    </option>
+                  ))}
+                </select>
+                {selectedPurchaseItem && (
+                  <p className="text-xs text-slate-400">
+                    HPP saat ini: Rp {(selectedPurchaseItem.averageCostPerUsageUnit || 0).toLocaleString("id-ID", { maximumFractionDigits: 2 })} / {selectedPurchaseItem.usageUnit}
+                  </p>
                 )}
-              </div>
-              {isContinuousWeight ? (
-                <>
-                  <div className="flex flex-col gap-1">
-                    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Equivalent Unit</label>
-                    <div className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-medium">
-                      {PREDEFINED_CONVERSIONS[stockUnit]?.usageUnit || "-"}
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Satuan Penggunaan</label>
-                  <div className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-sm flex items-center gap-2">
-                    <span className="text-base">🔗</span>
-                    <span>{stockUnit || <span className="italic">Sama dengan satuan stock</span>}</span>
-                  </div>
-                </div>
-              )}
-              <div className="flex flex-col gap-1">
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Harga Pokok / Satuan Penggunaan</label>
-                <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-medium">Rp</span>
-                  <input
-                    type="number"
-                    min={0}
-                    step="any"
-                    inputMode="decimal"
-                    placeholder="0"
-                    value={costPerUsageUnit}
-                    onChange={(e) => setCostPerUsageUnit(e.target.value)}
-                    className="w-full pl-12 pr-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-indigo-500 outline-none transition-all tabular-nums"
-                  />
-                </div>
-                <p className="text-xs text-slate-400">Dipakai untuk menghitung HPP tiap porsi menu.</p>
               </div>
               {isSuperadmin ? (
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Cabang</label>                  <select
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Cabang</label>
+                  <select
                     value={branchId}
                     onChange={(e) => setBranchId(e.target.value)}
                     className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-indigo-500 outline-none transition-all appearance-none"
@@ -421,11 +292,11 @@ export default function ManageInventoryItemsPage() {
             <div className="flex justify-end">
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || availablePurchaseItems.length === 0}
                 className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl font-semibold transition-all flex items-center justify-center gap-2 whitespace-nowrap"
               >
                 {submitting ? <Loader2 className="animate-spin w-5 h-5" /> : <Plus className="w-5 h-5" />}
-                <span>Tambah Item</span>
+                <span>Daftarkan Item</span>
               </button>
             </div>
           </form>
@@ -494,30 +365,9 @@ export default function ManageInventoryItemsPage() {
                           <td className="px-6 py-4">
                             <div className="flex items-center gap-1">
                               <span className="text-xs text-slate-400 font-medium">Rp</span>
-                              <input
-                                type="number"
-                                min={0}
-                                step="any"
-                                inputMode="decimal"
-                                defaultValue={item.costPerUsageUnit ?? 0}
-                                disabled={!canManageInventory}
-                                aria-label={`Harga pokok per ${item.usageUnit} untuk ${item.name}`}
-                                onBlur={async (e) => {
-                                  const next = Number(e.target.value)
-                                  const prev = Number(item.costPerUsageUnit ?? 0)
-                                  if (!Number.isFinite(next) || next < 0) {
-                                    e.target.value = String(prev)
-                                    return
-                                  }
-                                  if (next === prev) return
-                                  const res = await updateInventoryItemCostAction(item._id, accountId!, next)
-                                  if (!res.success) {
-                                    setError(res.message || "Gagal menyimpan harga pokok.")
-                                    e.target.value = String(prev)
-                                  }
-                                }}
-                                className="w-24 px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm tabular-nums focus:ring-2 focus:ring-indigo-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed"
-                              />
+                              <span className="text-sm tabular-nums font-medium">
+                                {(Number(item.costPerUsageUnit) || 0).toLocaleString("id-ID", { maximumFractionDigits: 2 })}
+                              </span>
                             </div>
                           </td>
                           <td className="px-6 py-4">

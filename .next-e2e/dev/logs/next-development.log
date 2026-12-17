@@ -1,0 +1,14 @@
+[00:00:04.757] Server  LOG     
+[00:00:04.757] Server  LOG        We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+[00:00:04.758] Server  LOG        The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+
+[00:00:04.758] Server  LOG        	- include was updated to add '.next-e2e/types/**/*.ts'
+[00:00:04.758] Server  LOG        	- include was updated to add '.next-e2e/dev/types/**/*.ts'
+[00:00:04.758] Server  LOG     
+[00:00:05.653] Server  LOG      ✓ Ready in 4.7s
+[00:00:12.034] Server  LOG      ○ Compiling /login ...
+[00:00:51.493] Server  WARN     ⚠ Blocked cross-origin request from 127.0.0.1 to /_next/* resource. To allow this, configure "allowedDevOrigins" in next.config
+Read more: https://nextjs.org/docs/app/api-reference/config/next-config-js/allowedDevOrigins
+[00:01:02.500] Server  ERROR   MongoDB Error: "getaddrinfo ENOTFOUND vjjurvn7qo2ohlhykp4yxbja"
+[00:01:17.197] Server  ERROR   MongoDB Error: "getaddrinfo ENOTFOUND vjjurvn7qo2ohlhykp4yxbja"
+[00:04:06.961] Server  LOG      ○ Compiling /_not-found ...
