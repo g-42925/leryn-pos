@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { X, ShoppingCart, Plus, Minus, Search, Users, Edit3, Trash2 } from "lucide-react"
+import { X, ShoppingCart, Plus, Minus, Search, Users, Edit3, Trash2, ArrowLeft } from "lucide-react"
 import { updateDraftOrderAction } from "@/app/actions/staff-orders"
 import { ToppingPicker, type Topping } from "@/components/ToppingPicker"
 import { useRouter } from "next/navigation"
@@ -43,6 +43,7 @@ export function EditDraftModal({ order, menus, categories, toppings = [], onClos
   const [cart, setCart] = useState<any[]>(initialCart)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [toppingMenu, setToppingMenu] = useState<any | null>(null)
+  const [mobileCartOpen, setMobileCartOpen] = useState(false)
 
   // Filter menus
   const filteredMenus = menus.filter(m => {
@@ -145,24 +146,24 @@ export function EditDraftModal({ order, menus, categories, toppings = [], onClos
   return (
     <div className="fixed inset-0 z-50 flex bg-black/60 backdrop-blur-sm">
       {/* Menu Selection (Left Side) */}
-      <div className="flex-1 bg-gray-50 flex flex-col h-full">
+      <div className="flex-1 min-w-0 bg-gray-50 flex flex-col h-full">
         {/* Header */}
-        <div className="p-4 bg-white border-b flex items-center justify-between shadow-sm">
-          <div>
+        <div className="p-3 sm:p-4 bg-white border-b flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 shadow-sm">
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <div className="w-7 h-7 bg-amber-100 text-amber-600 rounded-lg flex items-center justify-center">
+              <div className="w-7 h-7 shrink-0 bg-amber-100 text-amber-600 rounded-lg flex items-center justify-center">
                 <Edit3 size={16} />
               </div>
-              <h2 className="text-xl font-bold text-gray-800">Edit Pesanan Draft</h2>
+              <h2 className="text-base sm:text-xl font-bold text-gray-800 truncate">Edit Pesanan Draft</h2>
             </div>
             <p className="text-sm text-gray-500 mt-0.5">
               {order.orderType === "take-away" ? "Take Away" : `Meja ${order.tableName}`}
               {order.orderNumber && ` · #${order.orderNumber}`}
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto">
             {/* Pax adjuster */}
-            <div className="flex items-center gap-2 bg-gray-100 rounded-xl px-3 py-1.5">
+            <div className="flex items-center gap-1.5 sm:gap-2 bg-gray-100 rounded-xl px-2.5 sm:px-3 py-1.5 shrink-0">
               <Users size={16} className="text-gray-500" />
               <span className="text-sm font-semibold text-gray-700">Pax:</span>
               <button
@@ -180,7 +181,7 @@ export function EditDraftModal({ order, menus, categories, toppings = [], onClos
               </button>
             </div>
             {/* Search */}
-            <div className="relative w-56">
+            <div className="relative flex-1 min-w-0 sm:flex-none sm:w-56">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
               <input
                 type="text"
@@ -221,15 +222,15 @@ export function EditDraftModal({ order, menus, categories, toppings = [], onClos
         </div>
 
         {/* Menu Grid */}
-        <div className="flex-1 p-6 overflow-auto">
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+        <div className="flex-1 p-3 sm:p-6 overflow-auto">
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4">
             {filteredMenus.map(menu => {
               const inCart = cart.some(i => i.key.startsWith(`${menu._id}::`) && i.seat === activeSeat)
               return (
                 <div
                   key={menu._id}
                   onClick={() => addToCart(menu)}
-                  className={`bg-white p-4 rounded-2xl border cursor-pointer transition-all flex flex-col h-full group shadow-sm ${
+                  className={`bg-white p-3 sm:p-4 rounded-2xl border cursor-pointer transition-all flex flex-col h-full group shadow-sm ${
                     inCart
                       ? "border-amber-300 shadow-md shadow-amber-100 ring-1 ring-amber-200"
                       : "border-gray-100 hover:shadow-md hover:border-amber-200"
@@ -259,13 +260,31 @@ export function EditDraftModal({ order, menus, categories, toppings = [], onClos
             </div>
           )}
         </div>
+
+        {/* Mobile cart bar */}
+        <div className="sm:hidden shrink-0 p-3 bg-white border-t border-gray-200 flex items-center gap-3 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
+          <div className="flex-1 min-w-0">
+            <p className="text-xs text-gray-500">{cart.reduce((acc, i) => acc + i.quantity, 0)} item</p>
+            <p className="font-black text-teal-600 truncate">Rp {grandTotal.toLocaleString("id-ID")}</p>
+          </div>
+          <button
+            onClick={() => setMobileCartOpen(true)}
+            className="px-4 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white font-bold text-sm flex items-center gap-2 shrink-0"
+          >
+            <ShoppingCart size={16} />
+            Lihat Keranjang
+          </button>
+        </div>
       </div>
 
       {/* Cart (Right Side) */}
-      <div className="w-[420px] bg-white h-full flex flex-col shadow-2xl z-10 border-l border-gray-200">
+      <div className={`fixed inset-0 z-30 sm:static sm:z-10 sm:w-[420px] bg-white h-full flex-col shadow-2xl border-l border-gray-200 ${mobileCartOpen ? "flex" : "hidden sm:flex"}`}>
         {/* Cart Header */}
-        <div className="p-4 border-b flex items-center justify-between bg-amber-500 text-white">
+        <div className="p-3 sm:p-4 border-b flex items-center justify-between gap-2 bg-amber-500 text-white">
           <div className="flex items-center gap-2">
+            <button onClick={() => setMobileCartOpen(false)} className="sm:hidden p-1.5 hover:bg-white/20 rounded-full transition-colors" aria-label="Kembali ke menu">
+              <ArrowLeft size={20} />
+            </button>
             <ShoppingCart size={20} />
             <h2 className="font-bold text-lg">Keranjang Edit</h2>
           </div>

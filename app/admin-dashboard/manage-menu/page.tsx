@@ -6,7 +6,12 @@ import { Utensils, Plus, Loader2, RefreshCw, BookOpen, Edit, X } from "lucide-re
 import useGlobalState from "@/store/global"
 import { getBranchesAction } from "@/app/actions/manage-branch"
 import { getTaxesAction } from "@/app/actions/manage-tax"
-import { getMenusAction, getBranchRecipesAction, addMenuAction, getBranchCategoriesAction, addMenuCategoryAction, editMenuAction, toggleMenuAvailabilityAction } from "@/app/actions/manage-menu"
+import { getMenusAction, getBranchRecipesAction, addMenuAction, getBranchCategoriesAction, addMenuCategoryAction, editMenuAction, toggleMenuAvailabilityAction, getRecipeCostAction } from "@/app/actions/manage-menu"
+
+const formatRupiah = (value: number) =>
+  new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value)
+
+const roundUpTo500 = (value: number) => Math.ceil(value / 500) * 500
 
 export default function ManageMenuPage() {
   const { accountId, role, branch: userBranch, hasHydrated, permission } = useGlobalState()
@@ -51,6 +56,49 @@ export default function ManageMenuPage() {
 
   const [isAddingCategory, setIsAddingCategory] = useState(false)
   const [newCategoryName, setNewCategoryName] = useState("")
+
+  // HPP per porsi dari resep terpilih
+  const [recipeCost, setRecipeCost] = useState<any>(null)
+  const [loadingRecipeCost, setLoadingRecipeCost] = useState(false)
+  const [recipeCostError, setRecipeCostError] = useState("")
+  const [marginPercent, setMarginPercent] = useState<number | "">(25)
+  const [costReload, setCostReload] = useState(0)
+
+  useEffect(() => {
+    if (!recipeId || !accountId) {
+      setRecipeCost(null)
+      setRecipeCostError("")
+      return
+    }
+    let cancelled = false
+    setLoadingRecipeCost(true)
+    setRecipeCostError("")
+    getRecipeCostAction(recipeId, accountId)
+      .then((result) => {
+        if (cancelled) return
+        if (result.success) {
+          setRecipeCost(result.data)
+        } else {
+          setRecipeCost(null)
+          setRecipeCostError(result.message || "Gagal menghitung biaya resep")
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRecipeCostError("Gagal menghitung biaya resep")
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingRecipeCost(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [recipeId, accountId, costReload])
+
+  const totalHpp = recipeCost?.totalCost || 0
+  const suggestedPrice =
+    totalHpp > 0 && typeof marginPercent === "number" && marginPercent >= 0 && marginPercent < 100
+      ? roundUpTo500(totalHpp / (1 - marginPercent / 100))
+      : 0
 
 
   const loadData = async () => {
@@ -365,6 +413,121 @@ export default function ManageMenuPage() {
                   </p>
                 )}
               </div>
+
+              {recipeId && (
+                <div
+                  aria-live="polite"
+                  className="md:col-span-2 rounded-[10px] border border-[#C05621]/25 bg-[#F7F5F0] dark:bg-slate-900 p-4 sm:p-5 space-y-4"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9A4014] dark:text-orange-400">
+                        Kalkulasi Biaya Menu
+                      </p>
+                      <p className="text-sm text-slate-600 dark:text-slate-400">
+                        Modal per porsi dari resep {recipeCost?.recipeName ? <span className="font-semibold text-[#1F2933] dark:text-slate-100">{recipeCost.recipeName}</span> : "terpilih"}
+                      </p>
+                    </div>
+                    {loadingRecipeCost && <Loader2 className="animate-spin w-4 h-4 text-[#C05621] shrink-0" />}
+                  </div>
+
+                  {recipeCostError ? (
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+                      <span>{recipeCostError}</span>
+                      <button
+                        type="button"
+                        onClick={() => setCostReload((n) => n + 1)}
+                        className="shrink-0 font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-[#C05621] rounded"
+                      >
+                        Coba lagi
+                      </button>
+                    </div>
+                  ) : loadingRecipeCost && !recipeCost ? (
+                    <div className="space-y-2" aria-hidden="true">
+                      <div className="h-8 w-40 rounded bg-slate-200 dark:bg-slate-800 animate-pulse" />
+                      <div className="h-4 w-full rounded bg-slate-200 dark:bg-slate-800 animate-pulse" />
+                      <div className="h-4 w-2/3 rounded bg-slate-200 dark:bg-slate-800 animate-pulse" />
+                    </div>
+                  ) : recipeCost ? (
+                    <>
+                      <div className="flex flex-wrap items-end justify-between gap-3">
+                        <div>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">Total HPP per porsi</p>
+                          <p className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1F2933] dark:text-slate-50 tabular-nums">
+                            {formatRupiah(totalHpp)}
+                          </p>
+                        </div>
+                        {recipeCost.breakdown.length === 0 && (
+                          <p className="text-sm text-slate-500 dark:text-slate-400">
+                            Resep ini belum berisi bahan.{" "}
+                            <Link href="/admin-dashboard/manage-recipe" className="font-semibold text-[#9A4014] underline underline-offset-2">
+                              Tambah bahan ke resep
+                            </Link>
+                          </p>
+                        )}
+                      </div>
+
+                      {recipeCost.breakdown.length > 0 && (
+                        <ul className="divide-y divide-[#C05621]/15 dark:divide-slate-800 rounded-lg bg-white/70 dark:bg-slate-950/40 border border-[#C05621]/10">
+                          {recipeCost.breakdown.map((row: any, idx: number) => (
+                            <li key={idx} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                              <div className="min-w-0">
+                                <p className="font-medium text-[#1F2933] dark:text-slate-100 truncate">{row.name}</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                                  {row.quantity} {row.usageUnit} × {formatRupiah(row.unitCost)}
+                                </p>
+                              </div>
+                              <span className="font-semibold text-[#1F2933] dark:text-slate-100 tabular-nums shrink-0">
+                                {formatRupiah(row.lineCost)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      {recipeCost.missingCost.length > 0 && (
+                        <p className="text-xs text-amber-700 dark:text-amber-400">
+                          HPP per satuan belum diisi untuk: {recipeCost.missingCost.join(", ")}. Modal di atas belum menghitung bahan tersebut.
+                        </p>
+                      )}
+
+                      {totalHpp > 0 && (
+                        <div className="flex flex-col sm:flex-row sm:items-end gap-3 pt-1">
+                          <div className="space-y-1">
+                            <label htmlFor="margin-hpp" className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                              Target margin (%)
+                            </label>
+                            <input
+                              id="margin-hpp"
+                              type="number"
+                              inputMode="decimal"
+                              min="0"
+                              max="99"
+                              value={marginPercent}
+                              onChange={(e) => setMarginPercent(e.target.value === "" ? "" : Number(e.target.value))}
+                              className="w-full sm:w-28 min-h-11 px-3 rounded-lg border border-[#C05621]/30 dark:border-slate-700 bg-white dark:bg-slate-950 focus:ring-2 focus:ring-[#C05621] outline-none tabular-nums"
+                            />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-xs text-slate-500 dark:text-slate-400">Saran harga jual</p>
+                            <p className="text-lg font-bold text-[#9A4014] dark:text-orange-400 tabular-nums">
+                              {suggestedPrice > 0 ? formatRupiah(suggestedPrice) : "—"}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={suggestedPrice <= 0}
+                            onClick={() => setPrice(suggestedPrice)}
+                            className="min-h-11 px-4 rounded-lg bg-[#C05621] text-white text-sm font-semibold hover:bg-[#a3471a] active:bg-[#8a3c15] disabled:opacity-50 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C05621]"
+                          >
+                            Pakai harga {suggestedPrice > 0 ? formatRupiah(suggestedPrice) : ""}
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  ) : null}
+                </div>
+              )}
 
               <div className="space-y-2">
                 <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Nama Menu (Tampil di POS)</label>

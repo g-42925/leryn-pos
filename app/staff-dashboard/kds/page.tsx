@@ -217,19 +217,19 @@ export default function KdsPage() {
   ]
 
   return (
-    <div className="min-h-screen bg-slate-100 p-6 sm:p-8">
+    <div className="min-h-screen bg-slate-100 p-3 sm:p-6 md:p-8">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 mb-4 sm:mb-6">
         <div>
-          <div className="flex items-center gap-3 text-teal-700 mb-2">
-            <CookingPot size={28} />
-            <h1 className="text-3xl font-black tracking-tight">Kitchen Display</h1>
+          <div className="flex items-center gap-2 sm:gap-3 text-teal-700 mb-1 sm:mb-2">
+            <CookingPot size={24} className="shrink-0 sm:w-7 sm:h-7" />
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight">Kitchen Display</h1>
           </div>
-          <p className="text-slate-500 font-medium">Pantau dan kelola antrean pesanan</p>
+          <p className="text-sm sm:text-base text-slate-500 font-medium">Pantau dan kelola antrean pesanan</p>
         </div>
 
-        <div className="flex items-center gap-4">
-          <label className="flex items-center gap-2 text-sm font-bold text-slate-600 bg-white px-4 py-2 rounded-xl shadow-sm cursor-pointer">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-4">
+          <label className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-slate-600 bg-white px-2.5 sm:px-4 py-2 rounded-xl shadow-sm cursor-pointer">
             <input
               type="checkbox"
               checked={autoRefresh}
@@ -238,7 +238,7 @@ export default function KdsPage() {
             />
             Auto-Refresh
           </label>
-          <label className="flex items-center gap-2 text-sm font-bold text-slate-600 bg-white px-4 py-2 rounded-xl shadow-sm cursor-pointer">
+          <label className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-slate-600 bg-white px-2.5 sm:px-4 py-2 rounded-xl shadow-sm cursor-pointer">
             <input
               type="checkbox"
               checked={soundEnabled}
@@ -250,14 +250,14 @@ export default function KdsPage() {
           <button
             onClick={() => loadData()}
             disabled={isRefreshing}
-            className="flex items-center gap-2 bg-teal-600 hover:bg-teal-700 text-white px-5 py-2.5 rounded-xl font-bold transition-all shadow-lg shadow-teal-500/30 disabled:opacity-50"
+            className="flex items-center gap-1.5 sm:gap-2 bg-teal-600 hover:bg-teal-700 text-white px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-sm sm:text-base font-bold transition-all shadow-lg shadow-teal-500/30 disabled:opacity-50"
           >
             <RefreshCw size={18} className={isRefreshing ? "animate-spin" : ""} />
             {isRefreshing ? "Memuat..." : "Refresh"}
           </button>
           <button
             onClick={() => staffLogoutAction()}
-            className="flex items-center gap-2 bg-white hover:bg-red-50 text-red-500 hover:text-red-700 px-4 py-2.5 rounded-xl font-bold transition-all shadow-sm border border-red-100"
+            className="flex items-center gap-1.5 sm:gap-2 bg-white hover:bg-red-50 text-red-500 hover:text-red-700 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-sm sm:text-base font-bold transition-all shadow-sm border border-red-100"
             title="Keluar / Ganti Mode"
           >
             <LogOut size={16} />
@@ -267,7 +267,7 @@ export default function KdsPage() {
       </div>
 
       {/* Shift Selector */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 mb-6">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-3 sm:p-4 mb-4 sm:mb-6">
         <div className="flex items-center gap-3 mb-3">
           <Users size={18} className="text-teal-600" />
           <span className="font-bold text-slate-700 text-sm">Filter Shift Kasir</span>
@@ -280,7 +280,7 @@ export default function KdsPage() {
           <div className="flex flex-wrap gap-2">
             <button
               onClick={() => setSelectedShiftId("")}
-              className={`px-4 py-2 rounded-xl text-sm font-bold border transition-all ${
+              className={`px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all ${
                 selectedShiftId === ""
                   ? "bg-teal-600 text-white border-teal-600 shadow-md shadow-teal-200"
                   : "bg-slate-50 text-slate-600 border-slate-200 hover:border-teal-400 hover:text-teal-600"
@@ -296,7 +296,7 @@ export default function KdsPage() {
               <button
                 key={shift._id}
                 onClick={() => setSelectedShiftId(shift._id)}
-                className={`px-4 py-2 rounded-xl text-sm font-bold border transition-all flex items-center gap-2 ${
+                className={`px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all flex items-center gap-1.5 sm:gap-2 max-w-full ${
                   selectedShiftId === shift._id
                     ? "bg-teal-600 text-white border-teal-600 shadow-md shadow-teal-200"
                     : "bg-slate-50 text-slate-600 border-slate-200 hover:border-teal-400 hover:text-teal-600"
@@ -330,18 +330,18 @@ export default function KdsPage() {
       </div>
 
       {/* Statistik */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
-          <p className="text-slate-500 text-sm font-bold uppercase tracking-wider mb-1">Menunggu Dimasak</p>
-          <p className="text-3xl font-black text-slate-800">{totalPending} <span className="text-base font-medium text-slate-400">porsi</span></p>
+      <div className="grid grid-cols-3 gap-2 sm:gap-4 mb-4 sm:mb-8">
+        <div className="bg-white p-3 sm:p-5 rounded-2xl shadow-sm border border-slate-200">
+          <p className="text-slate-500 text-[10px] sm:text-sm font-bold uppercase tracking-wider mb-1 leading-tight">Menunggu Dimasak</p>
+          <p className="text-xl sm:text-3xl font-black text-slate-800">{totalPending} <span className="text-xs sm:text-base font-medium text-slate-400">porsi</span></p>
         </div>
-        <div className="bg-amber-50 p-5 rounded-2xl shadow-sm border border-amber-200">
-          <p className="text-amber-700 text-sm font-bold uppercase tracking-wider mb-1">Sedang Dimasak</p>
-          <p className="text-3xl font-black text-amber-600">{totalPreparing} <span className="text-base font-medium text-amber-400">porsi</span></p>
+        <div className="bg-amber-50 p-3 sm:p-5 rounded-2xl shadow-sm border border-amber-200">
+          <p className="text-amber-700 text-[10px] sm:text-sm font-bold uppercase tracking-wider mb-1 leading-tight">Sedang Dimasak</p>
+          <p className="text-xl sm:text-3xl font-black text-amber-600">{totalPreparing} <span className="text-xs sm:text-base font-medium text-amber-400">porsi</span></p>
         </div>
-        <div className="bg-teal-50 p-5 rounded-2xl shadow-sm border border-teal-200">
-          <p className="text-teal-700 text-sm font-bold uppercase tracking-wider mb-1">Siap Disajikan</p>
-          <p className="text-3xl font-black text-teal-600">{totalReady} <span className="text-base font-medium text-teal-400">porsi</span></p>
+        <div className="bg-teal-50 p-3 sm:p-5 rounded-2xl shadow-sm border border-teal-200">
+          <p className="text-teal-700 text-[10px] sm:text-sm font-bold uppercase tracking-wider mb-1 leading-tight">Siap Disajikan</p>
+          <p className="text-xl sm:text-3xl font-black text-teal-600">{totalReady} <span className="text-xs sm:text-base font-medium text-teal-400">porsi</span></p>
         </div>
       </div>
 

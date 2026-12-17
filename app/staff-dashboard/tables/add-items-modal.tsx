@@ -182,7 +182,7 @@ export function AddItemsModal({ table, menus, categories, toppings, onClose }: A
                 </button>
               ))}
               {filteredMenus.length === 0 && (
-                <p className="col-span-full text-center text-sm text-gray-400 py-10">Menu tidak ditemukan</p>
+                <p className="col-span-full text-center text-sm text-gray-600 py-10">Menu tidak ditemukan</p>
               )}
             </div>
           </div>
@@ -201,7 +201,7 @@ export function AddItemsModal({ table, menus, categories, toppings, onClose }: A
 
             <div className="flex-1 overflow-y-auto p-4 space-y-2">
               {cart.length === 0 && (
-                <p className="text-sm text-gray-400 text-center py-10">Belum ada item</p>
+                <p className="text-sm text-gray-600 text-center py-10">Belum ada item</p>
               )}
               {cart.map((item) => (
                 <div key={item.key} className="bg-white rounded-xl p-3 border border-gray-100">

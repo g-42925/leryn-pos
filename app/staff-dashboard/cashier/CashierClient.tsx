@@ -138,57 +138,59 @@ export function CashierClient({ activeOrders, activeShift: initialShift }: Cashi
       {!currentShift && (
         <StartShiftModal onShiftOpened={(shift) => setCurrentShift(shift)} />
       )}
-      <header className="flex items-center justify-between px-6 py-4 bg-white border-b shadow-sm sticky top-0 z-10 shrink-0">
-        <div className="flex items-center gap-4">
-          <a href="/staff-login" title="Ganti Mode Kerja" className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-500 transition-colors">
+      <header className="bg-white border-b shadow-sm z-10 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 sm:flex-nowrap sm:gap-4 sm:px-6 sm:py-4">
+          <a href="/staff-login" title="Ganti Mode Kerja" aria-label="Ganti Mode Kerja" className="w-10 h-10 shrink-0 flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-500 transition-colors">
             <ArrowLeft size={20} />
           </a>
-        </div>
 
-        <div className="flex flex-1 max-w-md mx-6">
-          <div className="relative w-full">
-            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-              <Search size={18} className="text-slate-400" />
+          <div className="order-last w-full sm:order-none sm:flex-1 sm:max-w-md sm:mx-6">
+            <div className="relative w-full">
+              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                <Search size={18} className="text-slate-400" />
+              </div>
+              <input
+                type="text"
+                placeholder="Cari pesanan (No Meja / ID)..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-10 pr-4 py-2.5 bg-slate-100 border-none rounded-xl text-sm focus:ring-2 focus:ring-blue-500 transition-all outline-none"
+              />
             </div>
-            <input
-              type="text"
-              placeholder="Cari pesanan (No Meja / ID)..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 bg-slate-100 border-none rounded-xl text-sm focus:ring-2 focus:ring-blue-500 transition-all outline-none"
-            />
           </div>
-        </div>
 
-        <div className="flex items-center gap-3">
-          {currentShift && (
-            <>
-              <button
-                onClick={() => setShowCashModal(true)}
-                className="px-4 py-2 bg-indigo-50 text-indigo-700 rounded-xl font-bold text-sm flex items-center gap-2 hover:bg-indigo-100 border border-indigo-200 transition-colors"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="20" height="12" x="2" y="6" rx="2" /><circle cx="12" cy="12" r="2" /><path d="M6 12h.01M18 12h.01" /></svg>
-                Manajemen Kas
-              </button>
-              <button
-                id="btn-close-shift"
-                onClick={() => setShowCloseShiftModal(true)}
-                className="px-4 py-2 bg-amber-50 text-amber-700 rounded-xl font-bold text-sm flex items-center gap-2 hover:bg-amber-100 border border-amber-200 transition-colors"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
-                Tutup Shift
-              </button>
-            </>
-          )}
-          <button onClick={handleLogout} className="px-4 py-2 bg-red-50 text-red-600 rounded-xl font-bold text-sm flex items-center gap-2 hover:bg-red-100 transition-colors">
-            <LogOut size={16} /> Keluar
-          </button>
+          <div className="flex items-center gap-2 sm:gap-3 ml-auto shrink-0">
+            {currentShift && (
+              <>
+                <button
+                  onClick={() => setShowCashModal(true)}
+                  aria-label="Manajemen Kas"
+                  className="min-h-[40px] px-3 sm:px-4 py-2 bg-indigo-50 text-indigo-700 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 whitespace-nowrap hover:bg-indigo-100 border border-indigo-200 transition-colors"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0"><rect width="20" height="12" x="2" y="6" rx="2" /><circle cx="12" cy="12" r="2" /><path d="M6 12h.01M18 12h.01" /></svg>
+                  <span className="sm:hidden">Kas</span>
+                  <span className="hidden sm:inline">Manajemen Kas</span>
+                </button>
+                <button
+                  id="btn-close-shift"
+                  onClick={() => setShowCloseShiftModal(true)}
+                  className="min-h-[40px] px-3 sm:px-4 py-2 bg-amber-50 text-amber-700 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 whitespace-nowrap hover:bg-amber-100 border border-amber-200 transition-colors"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
+                  Tutup Shift
+                </button>
+              </>
+            )}
+            <button onClick={handleLogout} className="min-h-[40px] px-3 sm:px-4 py-2 bg-red-50 text-red-600 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 whitespace-nowrap hover:bg-red-100 transition-colors">
+              <LogOut size={16} className="shrink-0" /> <span className="hidden sm:inline">Keluar</span>
+            </button>
+          </div>
         </div>
       </header>
 
-      <main className="flex-1 flex overflow-hidden">
+      <main className="flex-1 flex overflow-hidden min-h-0">
         {/* Kolom Kiri: Daftar Pesanan */}
-        <section className="flex-1 border-r bg-[#f8fafc] overflow-y-auto p-6">
+        <section className="flex-1 min-w-0 border-r bg-[#f8fafc] overflow-y-auto p-3 sm:p-6">
           {filteredOrders.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full text-slate-400">
               <ShoppingBag size={48} className="mb-4 opacity-50" />
@@ -200,14 +202,14 @@ export function CashierClient({ activeOrders, activeShift: initialShift }: Cashi
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
               {filteredOrders.map((order: any) => {
                 const isSelected = selectedOrder?._id === order._id
                 return (
                   <div
                     key={order._id}
                     onClick={() => setSelectedOrder(order)}
-                    className={`bg-white rounded-2xl p-5 border transition-all cursor-pointer group flex flex-col justify-between ${isSelected ? "border-blue-500 shadow-md ring-2 ring-blue-500/20" : "shadow-sm hover:shadow-md hover:border-blue-300"
+                    className={`bg-white rounded-2xl p-4 sm:p-5 border transition-all cursor-pointer group flex flex-col justify-between ${isSelected ? "border-blue-500 shadow-md ring-2 ring-blue-500/20" : "shadow-sm hover:shadow-md hover:border-blue-300"
                       }`}
                   >
                     <div>
@@ -240,7 +242,10 @@ export function CashierClient({ activeOrders, activeShift: initialShift }: Cashi
         </section>
 
         {/* Kolom Kanan: Detail Checkout */}
-        <aside className="w-[420px] shrink-0 bg-white flex flex-col shadow-[-4px_0_15px_rgba(0,0,0,0.03)] z-10">
+        <aside className={`bg-white flex flex-col z-30 ${selectedOrder
+          ? "fixed inset-0 md:static md:inset-auto md:w-[420px] md:shrink-0 md:shadow-[-4px_0_15px_rgba(0,0,0,0.03)]"
+          : "hidden md:flex md:w-[420px] md:shrink-0 md:shadow-[-4px_0_15px_rgba(0,0,0,0.03)]"
+          }`}>
           {!selectedOrder ? (
             <div className="p-6 border-b flex items-center justify-center bg-slate-50/50 h-full">
               <div className="text-center">
@@ -250,13 +255,22 @@ export function CashierClient({ activeOrders, activeShift: initialShift }: Cashi
               </div>
             </div>
           ) : (
-            <div className="flex flex-col h-full">
-              <div className="p-5 border-b bg-slate-50">
-                <div className="flex justify-between items-start mb-1">
-                  <h2 className="text-xl font-bold text-slate-800">
-                    {selectedOrder.tableId ? selectedOrder.tableName : (selectedOrder.orderType === "take-away" ? "Takeaway" : "Order")}
-                  </h2>
-                  <span className="text-sm font-mono text-slate-500">#{selectedOrder.orderNumber ? selectedOrder.orderNumber : selectedOrder._id.slice(-6).toUpperCase()}</span>
+            <div className="flex flex-col h-full min-h-0">
+              <div className="p-4 sm:p-5 border-b bg-slate-50">
+                <div className="flex justify-between items-start gap-2 mb-1">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <button
+                      onClick={() => setSelectedOrder(null)}
+                      aria-label="Kembali ke daftar pesanan"
+                      className="md:hidden w-9 h-9 -ml-1 shrink-0 flex items-center justify-center rounded-full text-slate-600 hover:bg-slate-200/70 active:bg-slate-200 transition-colors"
+                    >
+                      <ArrowLeft size={20} />
+                    </button>
+                    <h2 className="text-lg sm:text-xl font-bold text-slate-800 truncate">
+                      {selectedOrder.tableId ? selectedOrder.tableName : (selectedOrder.orderType === "take-away" ? "Takeaway" : "Order")}
+                    </h2>
+                  </div>
+                  <span className="text-xs sm:text-sm font-mono text-slate-500 shrink-0 mt-2 md:mt-0">#{selectedOrder.orderNumber ? selectedOrder.orderNumber : selectedOrder._id.slice(-6).toUpperCase()}</span>
                 </div>
                 <p className="text-sm text-slate-500 flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
@@ -264,7 +278,7 @@ export function CashierClient({ activeOrders, activeShift: initialShift }: Cashi
                 </p>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
                 <div className="space-y-3">
                   {selectedOrder.items.map((item: any, idx: number) => {
                     const addTotal = (item.additionals || []).reduce((a: number, x: any) => a + x.price, 0)
@@ -284,7 +298,7 @@ export function CashierClient({ activeOrders, activeShift: initialShift }: Cashi
                 </div>
               </div>
 
-              <div className="p-5 border-t bg-slate-50 space-y-4">
+              <div className="p-4 sm:p-5 border-t bg-slate-50 space-y-4 shrink-0">
                 <div className="space-y-2">
                   <div className="flex justify-between text-sm">
                     <span className="text-slate-500">Subtotal</span>

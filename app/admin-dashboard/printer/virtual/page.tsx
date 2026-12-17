@@ -110,7 +110,7 @@ export default function VirtualPrinterPage() {
     }
   }
 
-  const useForBranch = async (p: VirtualPrinterView) => {
+  const applyForBranch = async (p: VirtualPrinterView) => {
     if (!accountId || !branchId) {
       setMessage({ ok: false, text: "Pilih cabang dulu sebelum mendaftarkan printer." })
       return
@@ -278,7 +278,7 @@ export default function VirtualPrinterPage() {
                     <button
                       onClick={(e) => {
                         e.stopPropagation()
-                        useForBranch(p)
+                        applyForBranch(p)
                       }}
                       className="rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:border-teal-500 transition-colors"
                     >

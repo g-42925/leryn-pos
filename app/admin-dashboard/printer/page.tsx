@@ -138,7 +138,7 @@ export default function PrinterPage() {
     }
   }
 
-  const useDiscovered = (p: { name: string; host: string; port: number; station?: string }) => {
+  const applyDiscovered = (p: { name: string; host: string; port: number; station?: string }) => {
     setForm({
       _id: "",
       name: p.name,
@@ -274,7 +274,7 @@ export default function PrinterPage() {
                   <button
                     key={`${d.host}:${d.port}:${i}`}
                     type="button"
-                    onClick={() => useDiscovered(d)}
+                    onClick={() => applyDiscovered(d)}
                     className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-left text-xs hover:border-teal-500 transition-colors"
                   >
                     <span className="flex items-center gap-1.5 font-bold">

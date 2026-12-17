@@ -75,7 +75,7 @@ export function OfflineSyncIndicator() {
   }, [])
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2">
+    <div className="fixed bottom-20 md:bottom-4 right-4 z-50 flex items-center gap-2">
       {message && (
         <div className="bg-slate-900 text-white text-xs px-3 py-1.5 rounded-lg shadow-lg animate-fade-in border border-slate-700">
           {message}

@@ -14,17 +14,17 @@ export function OrdersNavigation() {
   ]
 
   return (
-    <div className="flex items-center gap-4 bg-white px-8 py-4 border-b border-gray-200 sticky top-0 z-10 shadow-sm">
-      <h2 className="text-xl font-extrabold text-gray-800 mr-4">Daftar Pesanan</h2>
-      <div className="flex items-center gap-2 bg-gray-100 p-1.5 rounded-2xl">
+    <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 bg-white px-4 sm:px-8 py-3 sm:py-4 border-b border-gray-200 sticky top-0 z-10 shadow-sm">
+      <h2 className="text-lg sm:text-xl font-extrabold text-gray-800 sm:mr-4">Daftar Pesanan</h2>
+      <div className="flex items-center gap-1.5 sm:gap-2 bg-gray-100 p-1 sm:p-1.5 rounded-2xl overflow-x-auto scrollbar-hide max-w-full">
         {tabs.map((tab) => {
           const isActive = pathname === tab.path
           return (
-            <Link key={tab.path} href={tab.path}>
+            <Link key={tab.path} href={tab.path} className="shrink-0">
               <div
-                className={`px-6 py-2.5 rounded-xl font-semibold text-sm transition-all shadow-sm ${
+                className={`px-3.5 sm:px-6 py-2 sm:py-2.5 rounded-xl font-semibold text-sm whitespace-nowrap transition-all shadow-sm ${
                   isActive
-                    ? `shadow-md ring-1 ${tab.activeColor} scale-105`
+                    ? `shadow-md ring-1 ${tab.activeColor} sm:scale-105`
                     : `text-gray-500 hover:text-gray-900 hover:bg-gray-200`
                 }`}
               >

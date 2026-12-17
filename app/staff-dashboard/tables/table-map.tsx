@@ -64,59 +64,61 @@ export function TableMap({ areas, tables, menus, categories, taxes, promotions, 
   }
 
   // ── Layar: Pilih Shift (jika ada lebih dari 1 shift, atau belum dipilih) ──
-  if (chosenShiftId === null) {
-    return (
-      <div className="h-full flex items-center justify-center p-4">
-        <div className="bg-white rounded-3xl shadow-2xl border border-gray-100 p-6 sm:p-10 w-full max-w-[420px] flex flex-col items-center gap-6">
-          <div className="w-16 h-16 bg-teal-50 text-teal-600 rounded-full flex items-center justify-center">
-            <LogIn size={32} />
-          </div>
-          <div className="text-center">
-            <h2 className="text-2xl font-black text-gray-800 mb-1">Pilih Shift Aktif</h2>
-            <p className="text-gray-500 text-sm">
-              Setiap pesanan akan dikaitkan dengan shift yang Anda pilih. Nomor pesanan akan berurut sesuai shift.
-            </p>
-          </div>
-
-          <div className="w-full space-y-3">
-            {activeShifts.map((shift: any) => (
-              <button
-                key={shift._id}
-                onClick={() => setTempShiftId(shift._id)}
-                className={`w-full flex items-center gap-4 p-4 rounded-2xl border-2 transition-all text-left ${
-                  tempShiftId === shift._id
-                    ? "border-teal-500 bg-teal-50"
-                    : "border-gray-100 bg-gray-50 hover:border-gray-300"
-                }`}
-              >
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
-                  tempShiftId === shift._id ? "bg-teal-500 text-white" : "bg-gray-200 text-gray-500"
-                }`}>
-                  <Clock size={18} />
-                </div>
-                <div>
-                  <p className={`font-bold text-sm ${tempShiftId === shift._id ? "text-teal-900" : "text-gray-700"}`}>
-                    Shift Kasir
-                  </p>
-                  <p className={`text-xs font-medium ${tempShiftId === shift._id ? "text-teal-600" : "text-gray-400"}`}>
-                    Dibuka pukul {new Date(shift.openedAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}
-                    {" · "}Pesanan ke-{(shift.orderCounter || 0) + 1} berikutnya
-                  </p>
-                </div>
-              </button>
-            ))}
-          </div>
-
-          <button
-            disabled={!tempShiftId}
-            onClick={() => setChosenShiftId(tempShiftId)}
-            className="w-full py-3.5 bg-teal-500 disabled:bg-teal-200 text-white font-bold rounded-2xl hover:bg-teal-600 transition-all shadow-lg shadow-teal-500/30"
-          >
-            Mulai Terima Pesanan
-          </button>
+  const shiftPicker = (
+    <div className="h-full flex items-center justify-center p-4">
+      <div className="bg-white rounded-3xl shadow-2xl border border-gray-100 p-6 sm:p-10 w-full max-w-[420px] flex flex-col items-center gap-6">
+        <div className="w-16 h-16 bg-teal-50 text-teal-600 rounded-full flex items-center justify-center">
+          <LogIn size={32} />
         </div>
+        <div className="text-center">
+          <h2 className="text-2xl font-black text-gray-800 mb-1">Pilih Shift Aktif</h2>
+          <p className="text-gray-500 text-sm">
+            Setiap pesanan akan dikaitkan dengan shift yang Anda pilih. Nomor pesanan akan berurut sesuai shift.
+          </p>
+        </div>
+
+        <div className="w-full space-y-3">
+          {activeShifts.map((shift: any) => (
+            <button
+              key={shift._id}
+              onClick={() => setTempShiftId(shift._id)}
+              className={`w-full flex items-center gap-4 p-4 rounded-2xl border-2 transition-all text-left ${
+                tempShiftId === shift._id
+                  ? "border-teal-500 bg-teal-50"
+                  : "border-gray-100 bg-gray-50 hover:border-gray-300"
+              }`}
+            >
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
+                tempShiftId === shift._id ? "bg-teal-600 text-white" : "bg-gray-200 text-gray-700"
+              }`}>
+                <Clock size={18} />
+              </div>
+              <div>
+                <p className={`font-bold text-sm ${tempShiftId === shift._id ? "text-teal-900" : "text-gray-700"}`}>
+                  Shift Kasir
+                </p>
+                <p suppressHydrationWarning className={`text-xs font-medium ${tempShiftId === shift._id ? "text-teal-800" : "text-gray-600"}`}>
+                  Dibuka pukul {new Date(shift.openedAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}
+                  {" · "}Pesanan ke-{(shift.orderCounter || 0) + 1} berikutnya
+                </p>
+              </div>
+            </button>
+          ))}
+        </div>
+
+        <button
+          disabled={!tempShiftId}
+          onClick={() => setChosenShiftId(tempShiftId)}
+          className="w-full py-3.5 bg-teal-600 disabled:bg-teal-100 disabled:text-teal-900 text-white font-bold rounded-2xl hover:bg-teal-700 transition-all shadow-lg shadow-teal-600/30"
+        >
+          Mulai Terima Pesanan
+        </button>
       </div>
-    )
+    </div>
+  )
+
+  if (chosenShiftId === null) {
+    return shiftPicker
   }
 
   // ── Layar Utama: Peta Meja ─────────────────────────────────────────────────
@@ -133,12 +135,19 @@ export function TableMap({ areas, tables, menus, categories, taxes, promotions, 
           <span className="hidden sm:inline text-teal-700 text-xs font-medium whitespace-nowrap">
             · Pesanan #{String((chosenShift?.orderCounter || 0) + 1).padStart(3, "0")} berikutnya
           </span>
-          <button
-            onClick={() => setChosenShiftId(null)}
-            className="ml-auto sm:ml-2 text-xs text-teal-700 hover:text-teal-900 font-semibold underline underline-offset-2 px-2 py-1.5"
-          >
-            Ganti
-          </button>
+          <details className="ml-auto sm:ml-2">
+            <summary
+              role="button"
+              onClick={(e) => {
+                e.preventDefault()
+                setChosenShiftId(null)
+              }}
+              className="list-none cursor-pointer text-xs text-teal-700 hover:text-teal-900 font-semibold underline underline-offset-2 px-2 py-1.5"
+            >
+              Ganti
+            </summary>
+            <div className="fixed inset-0 z-50 overflow-auto bg-[#f8fafc]">{shiftPicker}</div>
+          </details>
         </div>
 
         <div className="flex items-center gap-2 flex-1 overflow-x-auto">
@@ -185,12 +194,12 @@ export function TableMap({ areas, tables, menus, categories, taxes, promotions, 
             >
               <div className="font-black text-lg mb-1">{table.name}</div>
               <div className={`flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full ${
-                isOccupied ? "bg-red-200/50 text-red-700" : "bg-gray-100 text-gray-500"
+                isOccupied ? "bg-red-100 text-red-800" : "bg-gray-100 text-gray-700"
               }`}>
                 <Users size={12} /> {table.capacity}
               </div>
               <div className={`text-[10px] font-black uppercase tracking-wider mt-2 ${
-                isOccupied ? "text-red-500" : "text-teal-500"
+                isOccupied ? "text-red-700" : "text-teal-700"
               }`}>
                 {isOccupied ? "Terisi" : "Tersedia"}
               </div>
@@ -198,7 +207,7 @@ export function TableMap({ areas, tables, menus, categories, taxes, promotions, 
           )
         })}
         {activeTables.length === 0 && (
-          <div className="absolute inset-0 flex items-center justify-center text-gray-400 font-medium bg-white/50 backdrop-blur-sm">
+          <div className="absolute inset-0 flex items-center justify-center text-gray-600 font-medium bg-white/50 backdrop-blur-sm">
             Belum ada meja di area ini
           </div>
         )}

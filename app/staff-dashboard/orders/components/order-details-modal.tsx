@@ -78,10 +78,10 @@ export function OrderDetailsModal({ order, onClose }: { order: any, onClose: () 
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-sm">
-      <div className="bg-white rounded-3xl w-full max-w-lg shadow-2xl flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-gray-900/40 backdrop-blur-sm">
+      <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-lg shadow-2xl flex flex-col max-h-[92vh] sm:max-h-[90vh]">
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-100">
+        <div className="flex items-center justify-between p-4 sm:p-6 border-b border-gray-100">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-teal-50 rounded-full flex items-center justify-center text-teal-600">
               <Receipt size={20} />
@@ -97,7 +97,7 @@ export function OrderDetailsModal({ order, onClose }: { order: any, onClose: () 
         </div>
 
         {/* Content */}
-        <div className="p-6 overflow-y-auto flex-1 bg-gray-50/50">
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1 bg-gray-50/50">
           {error && (
             <div className="mb-4 bg-red-50 text-red-600 p-4 rounded-xl flex items-start gap-3 border border-red-100 text-sm font-medium">
               <AlertCircle size={18} className="shrink-0 mt-0.5" />
@@ -190,10 +190,10 @@ export function OrderDetailsModal({ order, onClose }: { order: any, onClose: () 
                   const itemTotal = (item.price + additionalsTotal) * item.quantity
                   return (
                     <li key={idx} className="flex justify-between items-start text-sm">
-                      <div className="flex gap-3">
-                        <span className="font-bold text-teal-600">{item.quantity}x</span>
-                        <div>
-                          <p className="font-medium text-gray-800">{item.menuName}</p>
+                      <div className="flex gap-3 min-w-0">
+                        <span className="font-bold text-teal-600 shrink-0">{item.quantity}x</span>
+                        <div className="min-w-0">
+                          <p className="font-medium text-gray-800 break-words">{item.menuName}</p>
                           {item.additionals?.length > 0 && (
                             <p className="text-xs text-gray-500 mt-0.5">
                               + {item.additionals.map((a: any) => a.name).join(", ")}

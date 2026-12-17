@@ -344,7 +344,7 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
             })}
           </div>
           {filteredMenus.length === 0 && (
-            <div className="h-full flex items-center justify-center text-gray-400 font-medium">
+            <div className="h-full flex items-center justify-center text-gray-600 font-medium px-4 text-center">
               Tidak ada menu yang ditemukan.
             </div>
           )}
@@ -406,7 +406,7 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
 
         <div className="flex-1 overflow-auto p-4 flex flex-col gap-4 bg-gray-50/50">
           {activeCart.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-gray-400 gap-3">
+            <div className="h-full flex flex-col items-center justify-center text-gray-600 gap-3">
               <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center">
                 <ShoppingCart size={24} className="text-gray-300" />
               </div>

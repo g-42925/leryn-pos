@@ -32,7 +32,7 @@ export function StaffNavigation({ name, branchName, role = "cashier", module: st
       <div className="hidden md:flex w-64 bg-teal-900 border-r border-teal-800 flex-col h-screen text-white sticky top-0 shrink-0 shadow-2xl">
         <div className="p-6 border-b border-teal-800 bg-teal-950/50">
           <h1 className="text-2xl font-black tracking-tight text-white flex items-center gap-2">
-            <span>Leryn</span><span className="text-teal-400">POS</span>
+            <span>Leryn</span><span className="text-teal-300">POS</span>
           </h1>
           <div className="mt-4 flex items-center gap-3">
             <div className="w-10 h-10 rounded-full bg-teal-500/20 flex items-center justify-center font-bold text-teal-300 ring-1 ring-teal-400">
@@ -83,7 +83,7 @@ export function StaffNavigation({ name, branchName, role = "cashier", module: st
             </div>
             <div className="min-w-0">
               <p className="text-sm font-black leading-tight truncate">
-                Leryn<span className="text-teal-400">POS</span> · {name}
+                Leryn<span className="text-teal-300">POS</span> · {name}
               </p>
               <p className="text-teal-100 text-xs flex items-center gap-1 truncate">
                 <Store size={11} className="shrink-0" /> {branchName}
@@ -105,7 +105,7 @@ export function StaffNavigation({ name, branchName, role = "cashier", module: st
         aria-label="Navigasi utama"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-teal-900 text-white border-t border-teal-800 shadow-[0_-4px_16px_-6px_rgba(0,0,0,0.35)] pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="flex overflow-x-auto">
+        <div className="flex items-stretch">
           {tabs.map((tab) => {
             const isActive = pathname.startsWith(tab.prefix)
             return (
@@ -113,12 +113,12 @@ export function StaffNavigation({ name, branchName, role = "cashier", module: st
                 key={tab.href}
                 href={tab.href}
                 aria-current={isActive ? "page" : undefined}
-                className={`flex-1 min-w-[64px] flex flex-col items-center justify-center gap-1 px-1 py-2.5 min-h-[56px] text-[10px] font-semibold text-center leading-tight transition-colors ${
+                className={`flex-1 min-w-0 flex flex-col items-center justify-center gap-1 px-1 h-16 text-[10px] font-semibold text-center transition-colors ${
                   isActive ? "text-teal-300 bg-teal-950/60" : "text-teal-100 active:bg-teal-800/60"
                 }`}
               >
-                <tab.icon size={20} className={isActive ? "text-teal-300" : "text-teal-400"} />
-                <span className="truncate max-w-full">{tab.label}</span>
+                <tab.icon size={20} className="text-teal-300 shrink-0" />
+                <span className="text-[10px] leading-tight whitespace-nowrap">{tab.label}</span>
               </Link>
             )
           })}

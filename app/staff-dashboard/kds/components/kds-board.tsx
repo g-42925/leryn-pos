@@ -42,7 +42,7 @@ export function KdsBoard({ orders, onUpdateItem, readOnly = false }: { orders: a
   }
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 items-start">
+    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-6 items-start">
       {orders.map((order) => {
         // Hanya tampilkan item yang masih pending, preparing, atau ready
         const kdsItems = order.items.filter((i: any) => ["pending", "preparing", "ready"].includes(i.status))
@@ -60,10 +60,10 @@ export function KdsBoard({ orders, onUpdateItem, readOnly = false }: { orders: a
         return (
           <div key={order._id} className="bg-white rounded-3xl shadow-xl shadow-slate-200/50 border border-slate-100 overflow-hidden flex flex-col">
             {/* Ticket Header */}
-            <div className={`p-4 border-b flex justify-between items-center text-white ${isLate ? "bg-red-500" : isWarning ? "bg-amber-500" : "bg-teal-700"}`}>
+            <div className={`p-3 sm:p-4 border-b flex justify-between items-center gap-2 text-white ${isLate ? "bg-red-500" : isWarning ? "bg-amber-500" : "bg-teal-700"}`}>
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="font-black text-xl">#{order.orderNumber ? order.orderNumber : order._id.slice(-6).toUpperCase()}</h3>
+                  <h3 className="font-black text-lg sm:text-xl">#{order.orderNumber ? order.orderNumber : order._id.slice(-6).toUpperCase()}</h3>
                   {!readOnly && (
                     <button
                       onClick={() => window.open(`/staff-dashboard/print/kitchen/${order._id}`, '_blank', 'width=400,height=600')}
@@ -77,7 +77,7 @@ export function KdsBoard({ orders, onUpdateItem, readOnly = false }: { orders: a
                 <p className="text-sm opacity-90 font-medium">Meja {order.tableName || "Takeaway"}</p>
               </div>
               <div className="text-right">
-                <div className="flex items-center gap-1.5 justify-end bg-white/20 px-3 py-1 rounded-full font-bold">
+                <div className="flex items-center gap-1 sm:gap-1.5 justify-end bg-white/20 px-2 sm:px-3 py-1 rounded-full font-bold text-sm sm:text-base whitespace-nowrap">
                   <Clock size={14} />
                   <span>{elapsedMinutes} mnt</span>
                 </div>
@@ -89,14 +89,14 @@ export function KdsBoard({ orders, onUpdateItem, readOnly = false }: { orders: a
 
             {/* Catatan Pesanan */}
             {order.notes && (
-              <div className="bg-yellow-50 px-4 py-3 border-b border-yellow-100 text-sm font-medium text-yellow-800 flex gap-2">
+              <div className="bg-yellow-50 px-3 sm:px-4 py-2.5 sm:py-3 border-b border-yellow-100 text-sm font-medium text-yellow-800 flex gap-2">
                 <span className="shrink-0">📝</span>
                 <p>{order.notes}</p>
               </div>
             )}
 
             {/* Ticket Items */}
-            <div className="p-2 space-y-2 max-h-[500px] overflow-y-auto">
+            <div className="p-2 space-y-2 max-h-[60vh] sm:max-h-[500px] overflow-y-auto">
               {kdsItems.map((item: any) => {
                 const isPending = item.status === "pending"
                 const isPreparing = item.status === "preparing"
@@ -104,7 +104,7 @@ export function KdsBoard({ orders, onUpdateItem, readOnly = false }: { orders: a
                 const isLoading = loadingItems[item._id]
 
                 return (
-                  <div key={item._id} className={`flex items-stretch gap-3 p-3 rounded-2xl border transition-all ${isReady ? "bg-slate-50 border-slate-100 opacity-60" : "bg-white border-slate-200 hover:border-teal-300 shadow-sm"}`}>
+                  <div key={item._id} className={`flex items-stretch gap-2 sm:gap-3 p-2.5 sm:p-3 rounded-2xl border transition-all ${isReady ? "bg-slate-50 border-slate-100 opacity-60" : "bg-white border-slate-200 hover:border-teal-300 shadow-sm"}`}>
 
                     {/* Item Info */}
                     <div className="flex-1 min-w-0">
@@ -117,14 +117,14 @@ export function KdsBoard({ orders, onUpdateItem, readOnly = false }: { orders: a
 
                       {/* Varian / Additionals */}
                       {item.additionals?.length > 0 && (
-                        <div className="ml-10 mt-1 text-xs text-slate-500 font-medium">
+                        <div className="ml-9 sm:ml-10 mt-1 text-xs text-slate-500 font-medium">
                           + {item.additionals.map((a: any) => a.name).join(", ")}
                         </div>
                       )}
 
                       {/* Catatan per item */}
                       {item.notes && (
-                        <div className="ml-10 mt-1 text-xs text-rose-500 font-medium italic">
+                        <div className="ml-9 sm:ml-10 mt-1 text-xs text-rose-500 font-medium italic">
                           {`"${item.notes}"`}
                         </div>
                       )}
@@ -135,7 +135,7 @@ export function KdsBoard({ orders, onUpdateItem, readOnly = false }: { orders: a
                       <button
                         onClick={() => handleUpdate(order._id, item._id, item.status)}
                         disabled={isReady || isLoading}
-                        className={`shrink-0 w-24 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all py-2 ${isReady ? "bg-slate-100 text-slate-400" :
+                        className={`shrink-0 w-20 sm:w-24 min-h-[52px] rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all py-2 active:scale-95 ${isReady ? "bg-slate-100 text-slate-400" :
                             isPreparing ? "bg-amber-100 text-amber-700 hover:bg-amber-200 border border-amber-200" :
                               "bg-teal-100 text-teal-700 hover:bg-teal-200 border border-teal-200"
                           }`}
@@ -160,7 +160,7 @@ export function KdsBoard({ orders, onUpdateItem, readOnly = false }: { orders: a
                         )}
                       </button>
                     ) : (
-                      <div className={`shrink-0 w-24 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 py-2 border ${isReady ? "bg-slate-100 text-slate-400 border-slate-200" :
+                      <div className={`shrink-0 w-20 sm:w-24 min-h-[52px] rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 py-2 border ${isReady ? "bg-slate-100 text-slate-400 border-slate-200" :
                           isPreparing ? "bg-amber-50 text-amber-600 border-amber-200" :
                             "bg-slate-50 text-slate-500 border-slate-200"
                         }`}>

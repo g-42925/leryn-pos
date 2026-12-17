@@ -70,10 +70,10 @@ export function OrderCard({ order, menus = [], categories = [], toppings = [] }:
 
   return (
     <>
-      <div className="bg-white rounded-3xl p-5 shadow-sm ring-1 ring-gray-100 hover:shadow-lg transition-all flex flex-col gap-4 group">
-        <div className="flex justify-between items-start border-b border-gray-100 pb-4">
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center gap-2">
+      <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 shadow-sm ring-1 ring-gray-100 hover:shadow-lg transition-all flex flex-col gap-3 sm:gap-4 group min-w-0">
+        <div className="flex justify-between items-start gap-2 border-b border-gray-100 pb-3 sm:pb-4">
+          <div className="flex flex-col gap-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className={`w-2.5 h-2.5 rounded-full ${statusColor} shadow-sm`} />
               <span className="font-bold text-gray-900 text-lg">
                 {order.orderType === "dine-in" ? "Dine In" : "Take Away"}
@@ -106,9 +106,9 @@ export function OrderCard({ order, menus = [], categories = [], toppings = [] }:
           <ul className="space-y-3">
             {order.items.slice(0, 3).map((item: any, idx: number) => (
               <li key={idx} className="flex justify-between items-start text-sm group-hover:text-gray-900">
-                <div className="flex gap-2">
-                  <span className="font-bold text-teal-600 bg-teal-50 px-1.5 rounded-md h-fit">{item.quantity}x</span>
-                  <span className="font-medium text-gray-700 leading-tight">
+                <div className="flex gap-2 min-w-0">
+                  <span className="font-bold text-teal-600 bg-teal-50 px-1.5 rounded-md h-fit shrink-0">{item.quantity}x</span>
+                  <span className="font-medium text-gray-700 leading-tight min-w-0 break-words">
                     {item.menuName}
                     {item.seat && (
                       <span className="ml-1 text-xs text-gray-400 font-normal">· Seat {item.seat}</span>
@@ -162,7 +162,7 @@ export function OrderCard({ order, menus = [], categories = [], toppings = [] }:
           </div>
         )}
 
-        <div className="pt-4 border-t border-gray-100 flex justify-between items-center mt-auto">
+        <div className="pt-4 border-t border-gray-100 flex justify-between items-center gap-2 mt-auto">
           <span className="text-sm font-bold text-gray-400">Total</span>
           <span className="text-xl font-black text-teal-600">{formatRupiah(order.totalAmount)}</span>
         </div>
@@ -173,13 +173,13 @@ export function OrderCard({ order, menus = [], categories = [], toppings = [] }:
             <div className="flex gap-2">
               <button
                 onClick={() => setShowDetailsModal(true)}
-                className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold transition-colors shadow-sm flex items-center justify-center text-sm"
+                className="flex-1 py-3 sm:py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-bold transition-colors shadow-sm flex items-center justify-center text-sm"
               >
                 Detail
               </button>
               <button
                 onClick={() => setShowEditModal(true)}
-                className="flex-1 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-xl font-bold transition-colors shadow-sm flex items-center justify-center gap-1.5 text-sm"
+                className="flex-1 py-3 sm:py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-xl font-bold transition-colors shadow-sm flex items-center justify-center gap-1.5 text-sm"
               >
                 <Pencil size={14} />
                 Edit
@@ -188,7 +188,7 @@ export function OrderCard({ order, menus = [], categories = [], toppings = [] }:
             <button 
               disabled={isActivating}
               onClick={handleActivate}
-              className="w-full py-2.5 bg-teal-500 hover:bg-teal-600 disabled:bg-teal-300 text-white rounded-xl font-bold transition-colors shadow-sm shadow-teal-500/20 flex items-center justify-center gap-2 text-sm"
+              className="w-full py-3 sm:py-2.5 bg-teal-500 hover:bg-teal-600 disabled:bg-teal-300 text-white rounded-xl font-bold transition-colors shadow-sm shadow-teal-500/20 flex items-center justify-center gap-2 text-sm"
             >
               {isActivating ? (
                 <>

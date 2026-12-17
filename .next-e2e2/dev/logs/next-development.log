@@ -1,0 +1,27 @@
+[00:00:08.271] Server  LOG     
+[00:00:08.271] Server  LOG        We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+[00:00:08.271] Server  LOG        The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+
+[00:00:08.272] Server  LOG        	- include was updated to add '.next-e2e2/types/**/*.ts'
+[00:00:08.272] Server  LOG        	- include was updated to add '.next-e2e2/dev/types/**/*.ts'
+[00:00:08.272] Server  LOG     
+[00:00:09.212] Server  LOG      ✓ Ready in 8.1s
+[00:00:12.311] Server  LOG      ○ Compiling proxy ...
+[00:00:16.990] Server  LOG      ○ Compiling /login ...
+[00:00:54.337] Server  LOG      ○ Compiling /api/tmp-verify ...
+[00:01:12.553] Server  ERROR   MongoDB Error: "getaddrinfo ENOTFOUND vjjurvn7qo2ohlhykp4yxbja"
+[00:01:13.222] Server  ERROR   MongooseServerSelectionError: getaddrinfo ENOTFOUND vjjurvn7qo2ohlhykp4yxbja
+[00:01:28.504] Server  ERROR   MongoDB Error: "getaddrinfo ENOTFOUND vjjurvn7qo2ohlhykp4yxbja"
+[00:01:29.015] Server  ERROR   MongooseServerSelectionError: getaddrinfo ENOTFOUND vjjurvn7qo2ohlhykp4yxbja
+[00:01:34.751] Server  LOG      ○ Compiling /staff-dashboard/tables ...
+[00:01:49.128] Server  ERROR   MongoDB Error: "getaddrinfo ENOTFOUND vjjurvn7qo2ohlhykp4yxbja"
+[00:01:49.129] Server  ERROR   MongoDB Error: "getaddrinfo ENOTFOUND vjjurvn7qo2ohlhykp4yxbja"
+[00:01:49.206] Server  ERROR    ⨯ MongooseServerSelectionError: getaddrinfo ENOTFOUND vjjurvn7qo2ohlhykp4yxbja
+[00:01:54.168] Server  ERROR   MongoDB Error: "getaddrinfo ENOTFOUND vjjurvn7qo2ohlhykp4yxbja"
+[00:01:59.192] Server  ERROR   MongoDB Error: "getaddrinfo ENOTFOUND vjjurvn7qo2ohlhykp4yxbja"
+[00:02:04.843] Server  ERROR   MongoDB Error: "getaddrinfo ENOTFOUND vjjurvn7qo2ohlhykp4yxbja"
+[00:02:09.870] Server  ERROR   MongoDB Error: "getaddrinfo ENOTFOUND vjjurvn7qo2ohlhykp4yxbja"
+[00:02:14.935] Server  ERROR   MongoDB Error: "getaddrinfo ENOTFOUND vjjurvn7qo2ohlhykp4yxbja"
+[00:02:20.057] Server  ERROR   MongoDB Error: "getaddrinfo ENOTFOUND vjjurvn7qo2ohlhykp4yxbja"
+[00:02:25.096] Server  ERROR   MongoDB Error: "getaddrinfo ENOTFOUND vjjurvn7qo2ohlhykp4yxbja"
+[00:02:44.399] Server  ERROR   MongoDB Error: "getaddrinfo ENOTFOUND vjjurvn7qo2ohlhykp4yxbja"

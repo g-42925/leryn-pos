@@ -4,6 +4,7 @@ import { connectToDatabase } from "@/lib/mongodb"
 import Menu from "@/model/menu"
 import Recipe from "@/model/recipe"
 import MenuCategory from "@/model/menu-category"
+import { inventoryItem } from "@/model/inventory-item"
 import mongoose from "mongoose"
 import { guardAdmin, guardBranch, guardRead, UNAUTHORIZED } from "@/lib/action-guard"
 
@@ -44,6 +45,62 @@ export async function getBranchRecipesAction(branchId: string, accountId: string
     return { success: true, data: JSON.parse(JSON.stringify(recipes)) }
   } catch (error: any) {
     return { success: false, message: error.message, data: [] }
+  }
+}
+
+// HPP per porsi untuk satu resep: jumlah bahan x costPerUsageUnit tiap bahan.
+// Dipakai form tambah menu agar pemilik usaha tahu modal per porsi sebelum
+// menetapkan harga jual.
+export async function getRecipeCostAction(recipeId: string, accountId: string) {
+  try {
+    const scope = await guardRead(accountId)
+    if (!scope) return { ...UNAUTHORIZED, data: null }
+    accountId = scope
+
+    await connectToDatabase()
+    if (!mongoose.Types.ObjectId.isValid(recipeId)) {
+      return { success: false, message: "Resep tidak valid", data: null }
+    }
+
+    const recipe = await Recipe.findOne({
+      _id: recipeId,
+      accountId,
+    }).lean()
+    if (!recipe) return { success: false, message: "Resep tidak ditemukan", data: null }
+
+    const ingredientIds = (recipe.ingredients || []).map((i: any) => i.inventoryItemId)
+    const items = await inventoryItem.find({ _id: { $in: ingredientIds }, accountId }).lean()
+    const itemById = new Map((items as any[]).map((i) => [String(i._id), i]))
+
+    let totalCost = 0
+    const missingCost: string[] = []
+    const breakdown = (recipe.ingredients || []).map((ing: any) => {
+      const item: any = itemById.get(String(ing.inventoryItemId))
+      const unitCost = Number(item?.costPerUsageUnit) || 0
+      const quantity = Number(ing.quantity) || 0
+      const lineCost = quantity * unitCost
+      totalCost += lineCost
+      if (item && !unitCost) missingCost.push(item.name)
+      return {
+        name: item?.name || "Bahan tidak ditemukan",
+        quantity,
+        usageUnit: item?.usageUnit || "",
+        unitCost,
+        lineCost,
+      }
+    })
+
+    return {
+      success: true,
+      data: {
+        recipeName: recipe.name,
+        totalCost: Math.round(totalCost * 100) / 100,
+        breakdown,
+        missingCost,
+      },
+    }
+  } catch (error: any) {
+    return { success: false, message: error.message, data: null }
   }
 }
 
