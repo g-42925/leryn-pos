@@ -66,8 +66,23 @@ export async function getPreparedIngredientsAction(accountId: string) {
     accountId = scope
 
     await connectToDatabase()
-    const items = await PreparedIngredient.find({ accountId }).sort({ name: 1 }).lean()
-    return { success: true, data: JSON.parse(JSON.stringify(items)) }
+    const items = await PreparedIngredient.find({ accountId })
+      .sort({ name: 1 })
+      .populate({ path: "sourcePurchaseItemId", model: PurchaseItem, select: "name usageUnit averageCostPerUsageUnit" })
+      .lean()
+    const data = (items as any[]).map((item) => ({
+      ...item,
+      sourcePurchaseItemId: item.sourcePurchaseItemId ? String(item.sourcePurchaseItemId._id ?? item.sourcePurchaseItemId) : null,
+      sourcePurchaseItem: item.sourcePurchaseItemId && item.sourcePurchaseItemId.name
+        ? {
+            _id: String(item.sourcePurchaseItemId._id),
+            name: item.sourcePurchaseItemId.name,
+            usageUnit: item.sourcePurchaseItemId.usageUnit,
+            averageCostPerUsageUnit: item.sourcePurchaseItemId.averageCostPerUsageUnit || 0,
+          }
+        : null,
+    }))
+    return { success: true, data: JSON.parse(JSON.stringify(data)) }
   } catch (error: any) {
     return { success: false, message: error.message, data: [] }
   }
@@ -83,6 +98,13 @@ export async function addPreparedIngredientAction(accountId: string, input: Prep
     if ("error" in normalized) return { success: false, message: normalized.error }
 
     await connectToDatabase()
+    if (normalized.data.sourcePurchaseItemId) {
+      const sourceExists = await PurchaseItem.exists({
+        _id: normalized.data.sourcePurchaseItemId,
+        accountId,
+      })
+      if (!sourceExists) return { success: false, message: "Bahan mentah acuan tidak ditemukan." }
+    }
     const created = await PreparedIngredient.create({ accountId, ...normalized.data })
     return { success: true, data: JSON.parse(JSON.stringify(created)) }
   } catch (error: any) {
@@ -107,6 +129,13 @@ export async function updatePreparedIngredientAction(
     if ("error" in normalized) return { success: false, message: normalized.error }
 
     await connectToDatabase()
+    if (normalized.data.sourcePurchaseItemId) {
+      const sourceExists = await PurchaseItem.exists({
+        _id: normalized.data.sourcePurchaseItemId,
+        accountId,
+      })
+      if (!sourceExists) return { success: false, message: "Bahan mentah acuan tidak ditemukan." }
+    }
     const updated = await PreparedIngredient.findOneAndUpdate(
       { _id: itemId, accountId },
       normalized.data,

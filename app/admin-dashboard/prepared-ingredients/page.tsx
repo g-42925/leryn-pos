@@ -25,6 +25,7 @@ interface PreparedIngredient {
   conversionValue: number
   price: number
   sourcePurchaseItemId?: string | null
+  sourcePurchaseItem?: { _id: string; name: string; usageUnit: string; averageCostPerUsageUnit: number } | null
 }
 
 interface PurchaseReferenceOption {
@@ -432,9 +433,11 @@ export default function PreparedIngredientsPage() {
               <div className="space-y-3">
                 {items.map((item) => {
                   const pricePerUsage = computePreparedCostPerUsageUnit(item.price)
-                  const ref = item.sourcePurchaseItemId
-                    ? referenceById.get(item.sourcePurchaseItemId)
-                    : undefined
+                  const ref = item.sourcePurchaseItem
+                    ? item.sourcePurchaseItem
+                    : item.sourcePurchaseItemId
+                      ? referenceById.get(item.sourcePurchaseItemId)
+                      : undefined
                   const editRef = editForm.sourcePurchaseItemId
                     ? referenceById.get(editForm.sourcePurchaseItemId)
                     : undefined

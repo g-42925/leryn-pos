@@ -2,23 +2,61 @@
 
 import React, { useState, useEffect } from "react"
 import Link from "next/link"
-import { PackageOpen, Plus, Loader2, RefreshCw, ArrowDownCircle, Calendar, List, Layers } from "lucide-react"
+import { PackageOpen, Plus, Loader2, RefreshCw, ArrowDownCircle, Calendar, List, Layers, CookingPot } from "lucide-react"
 import useGlobalState from "@/store/global"
 import { getInventoryItemsAction, addInventoryItemAction, updateStockAction, getInventoryBatchesAction, setReorderPointAction } from "@/app/actions/manage-inventory"
 import { getPurchaseItemsAction } from "@/app/actions/purchase"
 import { getBranchesAction } from "@/app/actions/manage-branch"
+import { getPreparedIngredientsAction } from "@/app/actions/prepared-ingredients"
+import { convertRawToPreparedStockAction } from "@/app/actions/prepared-stock"
 
-function StockManager({ item, accountId, onUpdate, disabled }: { item: any; accountId: string; onUpdate: () => void; disabled?: boolean }) {
+interface PreparedOption {
+  _id: string
+  name: string
+  unit: string
+  usageUnit: string
+  price: number
+  sourcePurchaseItemId?: string | null
+}
+
+function StockManager({ item, accountId, onUpdate, disabled, preparedOptions = [] }: { item: any; accountId: string; onUpdate: () => void; disabled?: boolean; preparedOptions?: PreparedOption[] }) {
   const [loading, setLoading] = useState(false)
-  const [mode, setMode] = useState<'out' | null>(null)
+  const [mode, setMode] = useState<'out' | 'convert' | null>(null)
   const [amount, setAmount] = useState("")
   const [source, setSource] = useState("")
+  const [preparedId, setPreparedId] = useState("")
+  const [resultQty, setResultQty] = useState("")
+  const selectedPrepared = preparedOptions.find((p) => p._id === preparedId) || null
+
+  const handleConvert = async () => {
+    const rawAmount = Number(amount)
+    if (!preparedId || !Number.isFinite(rawAmount) || rawAmount <= 0) return
+    setLoading(true)
+    const result = await convertRawToPreparedStockAction(
+      accountId,
+      item._id,
+      preparedId,
+      rawAmount,
+      resultQty.trim() === "" ? undefined : Number(resultQty)
+    )
+    if (result.success) {
+      setMode(null)
+      setAmount("")
+      setResultQty("")
+      setPreparedId("")
+      onUpdate()
+    } else {
+      alert(result.message)
+    }
+    setLoading(false)
+  }
 
   const handleApply = async () => {
     const val = Number(amount)
-    if (!mode || isNaN(val) || val <= 0) return
+    const activeMode = mode === 'convert' ? null : mode
+    if (!activeMode || isNaN(val) || val <= 0) return
     setLoading(true)
-    const result = await updateStockAction(item._id, accountId, mode, val, undefined, source.trim() || undefined)
+    const result = await updateStockAction(item._id, accountId, activeMode, val, undefined, source.trim() || undefined)
     if (result.success) {
       setMode(null)
       setAmount("")
@@ -28,6 +66,61 @@ function StockManager({ item, accountId, onUpdate, disabled }: { item: any; acco
       alert(result.message)
     }
     setLoading(false)
+  }
+
+  if (mode === 'convert') {
+    return (
+      <div className="flex flex-col gap-2 min-w-[240px] max-w-[320px]">
+        <select
+          value={preparedId}
+          onChange={(e) => setPreparedId(e.target.value)}
+          disabled={loading}
+          aria-label={`Prepared ingredient tujuan ${item.name}`}
+          className="w-full px-2 py-1.5 text-sm border border-slate-300 dark:border-slate-700 dark:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-500"
+        >
+          <option value="">Pilih prepared ingredient…</option>
+          {preparedOptions.map((p) => (
+            <option key={p._id} value={p._id}>{p.name}</option>
+          ))}
+        </select>
+        <input
+          type="number"
+          min="0"
+          step="any"
+          value={amount}
+          onChange={e => setAmount(e.target.value)}
+          className="w-full px-2 py-1.5 text-sm border border-slate-300 dark:border-slate-700 dark:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-500"
+          placeholder={`Jumlah pakai (${item.usageUnit})`}
+          aria-label={`Jumlah pakai bahan mentah ${item.name}`}
+          autoFocus
+          disabled={loading}
+        />
+        <input
+          type="number"
+          min="0"
+          step="any"
+          value={resultQty}
+          onChange={e => setResultQty(e.target.value)}
+          className="w-full px-2 py-1.5 text-sm border border-slate-300 dark:border-slate-700 dark:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-500"
+          placeholder={selectedPrepared ? `Hasil prepared stock (${selectedPrepared.usageUnit}), kosongkan = sama` : "Hasil prepared stock (opsional)"}
+          aria-label={`Hasil prepared stock ${item.name}`}
+          disabled={loading}
+        />
+        {selectedPrepared && (
+          <p className="text-xs text-slate-600 dark:text-slate-300 tabular-nums">
+            HPP {selectedPrepared.name}: Rp{Number(selectedPrepared.price).toLocaleString("id-ID")} / {selectedPrepared.usageUnit}
+          </p>
+        )}
+        <div className="flex items-center gap-2">
+          <button onClick={handleConvert} disabled={loading || !preparedId} className="px-3 py-1.5 bg-teal-600 text-white rounded-md text-sm font-medium hover:bg-teal-700 disabled:opacity-50 transition-colors shadow-sm">
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Ubah"}
+          </button>
+          <button onClick={() => { setMode(null); setAmount(""); setResultQty(""); setPreparedId("") }} disabled={loading} className="px-3 py-1.5 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium rounded-md text-sm hover:bg-slate-300 dark:hover:bg-slate-600 disabled:opacity-50 transition-colors shadow-sm">
+            Batal
+          </button>
+        </div>
+      </div>
+    )
   }
 
   if (mode) {
@@ -77,6 +170,17 @@ function StockManager({ item, accountId, onUpdate, disabled }: { item: any; acco
         >
           <ArrowDownCircle size={18} />
         </button>
+        {preparedOptions.length > 0 && (
+          <button
+            onClick={() => { setMode('convert'); setAmount(""); setResultQty(""); setPreparedId(preparedOptions[0]._id) }}
+            disabled={disabled}
+            className="p-1.5 bg-teal-50 dark:bg-teal-500/10 hover:bg-teal-100 dark:hover:bg-teal-500/20 text-teal-600 dark:text-teal-400 rounded-md transition-colors border border-teal-200 dark:border-teal-500/30 shadow-sm disabled:opacity-30"
+            title={disabled ? "" : "Ubah menjadi Prepared Stock"}
+            aria-label={`Ubah ${item.name} menjadi Prepared Stock`}
+          >
+            <CookingPot size={18} />
+          </button>
+        )}
       </div>
     </div>
   )
@@ -96,6 +200,7 @@ export default function ManageInventoryPage() {
   const [error, setError] = useState("")
 
   const [purchaseItems, setPurchaseItems] = useState<any[]>([])
+  const [preparedOptions, setPreparedOptions] = useState<PreparedOption[]>([])
   const [selectedPurchaseItemId, setSelectedPurchaseItemId] = useState("")
   const availablePurchaseItems = purchaseItems.filter(
     (p) => !items.some((i) => i.purchaseItemId && String(i.purchaseItemId) === String(p._id))
@@ -155,6 +260,9 @@ export default function ManageInventoryPage() {
       })
       getPurchaseItemsAction(accountId).then(res => {
         if (res.success) setPurchaseItems(res.data || [])
+      })
+      getPreparedIngredientsAction(accountId).then(res => {
+        if (res.success) setPreparedOptions((res.data || []) as PreparedOption[])
       })
       if (!isSuperadmin && userBranch) {
         setBranchId(userBranch)
@@ -389,6 +497,7 @@ export default function ManageInventoryPage() {
                               <StockManager
                                 item={item}
                                 accountId={accountId!}
+                                preparedOptions={preparedOptions}
                                 onUpdate={() => {
                                   loadData();
                                   if (expandedItemId === item._id) {

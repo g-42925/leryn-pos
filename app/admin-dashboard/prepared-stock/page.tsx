@@ -1,0 +1,219 @@
+"use client"
+
+import { useCallback, useEffect, useState } from "react"
+import Link from "next/link"
+import { ArrowLeft, Boxes, Loader2, RefreshCw, MinusCircle } from "lucide-react"
+import useGlobalState from "@/store/global"
+import { getPreparedStocksAction, reducePreparedStockAction } from "@/app/actions/prepared-stock"
+
+interface PreparedStockItem {
+  _id: string
+  name: string
+  stockUnit: string
+  usageUnit: string
+  conversionValue: number
+  usageQty: number
+  stockQty: number
+  costPerUsageUnit: number
+  branchId?: { _id: string; name: string } | string | null
+}
+
+function formatNumber(value: number) {
+  return value.toLocaleString("id-ID", { maximumFractionDigits: 4 })
+}
+
+function formatRupiah(value: number) {
+  return `Rp${value.toLocaleString("id-ID", { maximumFractionDigits: 2 })}`
+}
+
+export default function PreparedStockPage() {
+  const { accountId } = useGlobalState()
+  const [items, setItems] = useState<PreparedStockItem[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
+  const [reducingId, setReducingId] = useState<string | null>(null)
+  const [amount, setAmount] = useState("")
+  const [reason, setReason] = useState("")
+  const [saving, setSaving] = useState(false)
+
+  const load = useCallback(async () => {
+    if (!accountId) return
+    setLoading(true)
+    setError("")
+    try {
+      const res = await getPreparedStocksAction(accountId)
+      if (!res.success) {
+        setError(res.message || "Gagal memuat prepared stock")
+        return
+      }
+      setItems(res.data as PreparedStockItem[])
+    } catch (e) {
+      console.error(e)
+      setError("Gagal memuat prepared stock")
+    } finally {
+      setLoading(false)
+    }
+  }, [accountId])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const submitReduce = async (item: PreparedStockItem) => {
+    if (!accountId) return
+    setError("")
+    setSaving(true)
+    try {
+      const res = await reducePreparedStockAction(accountId, item._id, Number(amount), reason)
+      if (!res.success) {
+        setError(res.message || "Gagal mengurangi prepared stock")
+        return
+      }
+      setReducingId(null)
+      setAmount("")
+      setReason("")
+      await load()
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-50 p-4 sm:p-10 w-full">
+      <div className="max-w-6xl mx-auto space-y-8">
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+          <div>
+            <Link
+              href="/admin-dashboard"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-teal-600 dark:hover:text-teal-400 transition-colors min-h-11"
+            >
+              <ArrowLeft className="w-4 h-4" /> Kembali
+            </Link>
+            <h1 className="text-3xl font-extrabold tracking-tight flex items-center gap-2 mt-2">
+              <Boxes className="w-7 h-7 text-teal-600 dark:text-teal-400" /> Prepared Stock
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-slate-300 mt-2 max-w-2xl">
+              Stok bahan siap pakai per cabang hasil konversi dari raw stock di halaman Raw Stock. HPP mengikuti harga prepared ingredient.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={load}
+            disabled={loading}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 transition-colors min-h-11"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} /> Muat ulang
+          </button>
+        </div>
+
+        {error && (
+          <div className="p-4 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded-xl text-sm font-medium border border-red-200 dark:border-red-800">
+            {error}
+          </div>
+        )}
+
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold">Daftar Prepared Stock</h2>
+          <span className="text-sm text-slate-600 dark:text-slate-300 tabular-nums">{items.length} item</span>
+        </div>
+
+        {loading ? (
+          <div className="space-y-3" aria-label="Memuat prepared stock">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 animate-pulse space-y-3">
+                <div className="h-5 w-40 bg-slate-200 dark:bg-slate-800 rounded" />
+                <div className="h-4 w-64 bg-slate-200 dark:bg-slate-800 rounded" />
+              </div>
+            ))}
+          </div>
+        ) : items.length === 0 ? (
+          <div className="bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-10 text-center space-y-2">
+            <Boxes className="w-10 h-10 mx-auto text-slate-300 dark:text-slate-600" />
+            <p className="font-semibold">Belum ada prepared stock</p>
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Ubah item raw stock menjadi prepared stock dari halaman Raw Stock.
+            </p>
+            <Link
+              href="/admin-dashboard/manage-inventory"
+              className="inline-flex items-center justify-center rounded-xl bg-teal-600 hover:bg-teal-700 text-white px-4 py-2.5 text-sm font-semibold transition-colors min-h-11 mt-2"
+            >
+              Buka Raw Stock
+            </Link>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {items.map((item) => {
+              const branchName = item.branchId && typeof item.branchId === "object" ? item.branchId.name : "-"
+              const isReducing = reducingId === item._id
+              return (
+                <div key={item._id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <h3 className="font-bold text-base">{item.name}</h3>
+                      <p className="text-sm text-slate-600 dark:text-slate-300 tabular-nums">
+                        Stok: <span className="font-semibold text-slate-900 dark:text-slate-50">{formatNumber(Number(item.usageQty) || 0)} {item.usageUnit}</span>
+                        {" "}· {formatNumber(Number(item.stockQty) || 0)} {item.stockUnit}
+                      </p>
+                      <p className="text-sm text-teal-700 dark:text-teal-400 tabular-nums">
+                        HPP <span className="font-semibold">{formatRupiah(Number(item.costPerUsageUnit) || 0)}</span> / {item.usageUnit}
+                      </p>
+                      <p className="text-xs text-slate-600 dark:text-slate-300">Cabang: {branchName}</p>
+                    </div>
+                    <div className="shrink-0">
+                      {!isReducing && (
+                        <button
+                          type="button"
+                          onClick={() => { setReducingId(item._id); setAmount(""); setReason("") }}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-900 px-3 py-2.5 text-sm font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition-colors min-h-11"
+                        >
+                          <MinusCircle className="w-4 h-4" /> Kurangi
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {isReducing && (
+                    <div className="mt-4 flex flex-col sm:flex-row sm:items-center gap-2">
+                      <input
+                        aria-label={`Jumlah pengurangan ${item.name}`}
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={amount}
+                        onChange={(e) => setAmount(e.target.value)}
+                        placeholder={`Jml (${item.usageUnit})`}
+                        className="w-full sm:w-40 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm tabular-nums focus:ring-2 focus:ring-teal-500 outline-none min-h-11"
+                      />
+                      <input
+                        aria-label={`Alasan pengurangan ${item.name}`}
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                        placeholder="Alasan (opsional)"
+                        className="w-full sm:w-56 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm focus:ring-2 focus:ring-teal-500 outline-none min-h-11"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => submitReduce(item)}
+                        disabled={saving}
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white px-4 py-2.5 text-sm font-semibold disabled:opacity-50 transition-colors min-h-11"
+                      >
+                        {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                        Simpan
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setReducingId(null)}
+                        className="inline-flex items-center justify-center rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2.5 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors min-h-11"
+                      >
+                        Batal
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

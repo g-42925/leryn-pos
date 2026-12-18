@@ -50,4 +50,10 @@ const PreparedIngredientSchema = new Schema(
 
 PreparedIngredientSchema.index({ accountId: 1, name: 1 }, { unique: true });
 
+// Model yang di-cache dev server bisa masih memakai skema lama tanpa field baru;
+// buang agar field seperti sourcePurchaseItemId tidak ikut terbuang saat disimpan.
+if (models.PreparedIngredient && !models.PreparedIngredient.schema.path("sourcePurchaseItemId")) {
+  delete models.PreparedIngredient;
+}
+
 export default models.PreparedIngredient || model("PreparedIngredient", PreparedIngredientSchema);
