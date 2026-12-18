@@ -4,6 +4,8 @@ import { connectToDatabase } from "@/lib/mongodb"
 import Recipe from "@/model/recipe"
 import { inventoryItem as InventoryItem } from "@/model/inventory-item"
 import PurchaseItem from "@/model/purchase-item"
+import PreparedIngredient from "@/model/prepared-ingredient"
+import { computePreparedCostPerUsageUnit } from "@/lib/prepared-ingredient"
 import { guardAdmin, UNAUTHORIZED } from "@/lib/action-guard"
 import { resolveAdminScope } from "@/lib/auth"
 
@@ -29,9 +31,10 @@ export async function getRecipeInventoryItemsAction(accountId: string) {
       filter.branchId = session.branchId
     }
 
-    const [purchaseItems, inventoryItems] = await Promise.all([
+    const [purchaseItems, inventoryItems, preparedItems] = await Promise.all([
       PurchaseItem.find({ accountId, isActive: true }).sort({ name: 1 }).lean(),
       InventoryItem.find(filter).sort({ name: 1 }).lean(),
+      PreparedIngredient.find({ accountId }).sort({ name: 1 }).lean(),
     ])
 
     const options = [
@@ -44,6 +47,12 @@ export async function getRecipeInventoryItemsAction(accountId: string) {
       ...(inventoryItems as any[])
         .filter((item) => !item.purchaseItemId)
         .map((item) => ({ ...item, source: "inventory" })),
+      ...(preparedItems as any[]).map((item) => ({
+        ...item,
+        stockUnit: item.unit,
+        costPerUsageUnit: computePreparedCostPerUsageUnit(item.price),
+        source: "prepared",
+      })),
     ].sort((a, b) => String(a.name).localeCompare(String(b.name)))
 
     return { success: true, data: JSON.parse(JSON.stringify(options)) }

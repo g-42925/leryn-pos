@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { Utensils, PlusSquare, Calculator, Settings, Grid, Users, PieChart, Package, GitBranch, Shield, BookOpen, UserCog, Wallet, CalendarDays, Award, Printer, Truck, Trash2, ScrollText, Warehouse } from "lucide-react"
+import { Utensils, PlusSquare, Calculator, Settings, Grid, Users, PieChart, Package, GitBranch, Shield, BookOpen, UserCog, Wallet, CalendarDays, Award, Printer, Truck, Trash2, ScrollText, Warehouse, CookingPot } from "lucide-react"
 import useGlobalState from "@/store/global"
 
 const allMenuItems = [
@@ -11,6 +11,7 @@ const allMenuItems = [
   { title: "Manage Menu", icon: Utensils, href: "/admin-dashboard/manage-menu", color: "from-emerald-500 to-teal-600" },
   { title: "Stock", icon: Package, href: "/admin-dashboard/manage-inventory", color: "from-orange-500 to-red-600" },
   { title: "Manage Branch", icon: GitBranch, href: "/admin-dashboard/manage-branch", color: "from-sky-500 to-cyan-600", superadminOnly: true },
+  { title: "Prepared Ingredients", icon: CookingPot, href: "/admin-dashboard/prepared-ingredients", color: "from-teal-500 to-emerald-600" },
   { title: "Manage Recipe", icon: BookOpen, href: "/admin-dashboard/manage-recipe", color: "from-amber-500 to-orange-600" },
   { title: "Manage Additional Menu", icon: PlusSquare, href: "/admin-dashboard/manage-additional-menu", color: "from-amber-500 to-orange-600" },
   { title: "Manage Tax", icon: Calculator, href: "/admin-dashboard/manage-tax", color: "from-purple-500 to-fuchsia-600", superadminOnly: true },
