@@ -358,7 +358,7 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
         className={`sm:hidden fixed bottom-4 left-4 right-4 z-30 flex items-center justify-between gap-3 rounded-2xl bg-teal-600 text-white px-4 py-3.5 font-bold shadow-xl shadow-teal-900/30 ${mobileCartOpen ? "hidden" : ""}`}
       >
         <span className="flex items-center gap-2">
-          <ShoppingCart size={18} /> Keranjang ({cart.reduce((s, i) => s + i.qty, 0)})
+          <ShoppingCart size={18} /> Keranjang ({cart.reduce((s, i) => s + i.quantity, 0)})
         </span>
         <span>Rp {Math.round(grandTotal).toLocaleString("id-ID")}</span>
       </button>

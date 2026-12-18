@@ -293,7 +293,7 @@ export default function ManageInventoryPage() {
     setSubmitting(false)
   }
 
-  if (!hasHydrated || loading) {
+  if (!hasHydrated) {
     return (
       <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-slate-950" role="status" aria-label="Memuat data inventory">
         <Loader2 className="animate-spin w-10 h-10 text-indigo-600" />
@@ -303,8 +303,24 @@ export default function ManageInventoryPage() {
 
   if (!accountId) {
     return (
-      <div className="p-10 text-center text-red-500 font-bold">
-        Error: Account ID tidak ditemukan. Harap login ulang.
+      <main className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-50 p-6 sm:p-10 font-sans w-full">
+        <div className="max-w-6xl mx-auto space-y-8">
+          <header>
+            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Item Inventory</h1>
+            <p className="text-slate-700 dark:text-slate-300 mt-2">Kelola daftar barang, satuan, dan penyesuaian stock (in/out) di sini.</p>
+          </header>
+          <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl text-center text-red-600 dark:text-red-400 font-semibold">
+            Error: Account ID tidak ditemukan. Harap login ulang.
+          </div>
+        </div>
+      </main>
+    )
+  }
+
+  if (loading) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-slate-950" role="status" aria-label="Memuat data inventory">
+        <Loader2 className="animate-spin w-10 h-10 text-indigo-600" />
       </div>
     )
   }
@@ -315,7 +331,7 @@ export default function ManageInventoryPage() {
         <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Item Inventory</h1>
-            <p className="text-slate-600 dark:text-slate-400 mt-2">Kelola daftar barang, satuan, dan penyesuaian stock (in/out) di sini.</p>
+            <p className="text-slate-700 dark:text-slate-300 mt-2">Kelola daftar barang, satuan, dan penyesuaian stock (in/out) di sini.</p>
           </div>
           <div className="flex flex-wrap gap-4">
             <Link
