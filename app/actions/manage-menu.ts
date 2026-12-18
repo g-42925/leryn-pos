@@ -36,13 +36,7 @@ export async function getBranchRecipesAction(branchId: string, accountId: string
     branchId = scope.branchId
 
     await connectToDatabase()
-    if (!mongoose.Types.ObjectId.isValid(branchId)) {
-      return { success: true, data: [] }
-    }
-    const recipes = await Recipe.find({
-      branchId: new mongoose.Types.ObjectId(branchId),
-      accountId
-    }).sort({ name: 1 }).lean()
+    const recipes = await Recipe.find({ accountId }).sort({ name: 1 }).lean()
     return { success: true, data: JSON.parse(JSON.stringify(recipes)) }
   } catch (error: any) {
     return { success: false, message: error.message, data: [] }

@@ -36,6 +36,7 @@ export default function ManageStockPage() {
   const [items, setItems] = useState<PurchaseItemRow[]>([])
   const [branches, setBranches] = useState<BranchRow[]>([])
   const [branchStocks, setBranchStocks] = useState<BranchStockRow[]>([])
+  const [stockBranchFilter, setStockBranchFilter] = useState("")
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
@@ -102,6 +103,9 @@ export default function ManageStockPage() {
   }
 
   const distItem = items.find((i) => i._id === distItemId)
+  const visibleBranchStocks = stockBranchFilter
+    ? branchStocks.filter((s) => (s.branchId?._id || "") === stockBranchFilter)
+    : []
 
   const fieldClass = "w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-slate-900 dark:text-slate-50 placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
   const cardClass = "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4"
@@ -190,7 +194,20 @@ export default function ManageStockPage() {
       </div>
 
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-sm font-semibold text-slate-700 dark:text-slate-300">Stok Cabang</div>
+        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">Stok Cabang</span>
+          <select
+            value={stockBranchFilter}
+            onChange={(e) => setStockBranchFilter(e.target.value)}
+            aria-label="Filter cabang stok"
+            className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-50 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            <option value="">Pilih cabang…</option>
+            {branches.map((b) => (
+              <option key={b._id} value={b._id}>{b.name}</option>
+            ))}
+          </select>
+        </div>
         <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 dark:bg-slate-800/60 text-left text-slate-600 dark:text-slate-300">
@@ -202,9 +219,11 @@ export default function ManageStockPage() {
             </tr>
           </thead>
           <tbody>
-            {branchStocks.length === 0 ? (
+            {!stockBranchFilter ? (
+              <tr><td colSpan={4} className="px-4 py-6 text-center text-slate-500 dark:text-slate-400">Pilih cabang untuk melihat stok.</td></tr>
+            ) : visibleBranchStocks.length === 0 ? (
               <tr><td colSpan={4} className="px-4 py-6 text-center text-slate-500 dark:text-slate-400">Belum ada stok cabang.</td></tr>
-            ) : branchStocks.map((s, idx) => (
+            ) : visibleBranchStocks.map((s, idx) => (
               <tr key={`${s._id}-${idx}`} className="border-t border-slate-200 dark:border-slate-800">
                 <td className="px-4 py-3 font-medium">{s.name}</td>
                 <td className="px-4 py-3">{s.branchId?.name || "—"}</td>
