@@ -65,6 +65,17 @@ const OrderItemSchema = new Schema(
       type: Boolean,
       default: false,
     },
+    // Snapshot pajak menu saat item dipesan; tanpa ini pajak spesifik menu
+    // terbuang saat order disimpan dan dihitung ulang memakai pajak global.
+    taxes: {
+      type: [
+        {
+          name: { type: String, required: true },
+          percentage: { type: Number, required: true },
+        }
+      ],
+      default: undefined,
+    },
     // Field untuk melacak asal item saat proses merge tabel
     // Kosong = item asli dari order ini. Terisi = item yang dipindahkan dari order lain.
     mergedFromOrderId: {

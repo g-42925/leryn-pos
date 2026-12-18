@@ -73,3 +73,25 @@ test("computeTotals: menu taxIncluded tidak menambah pajak ke total", async () =
   })
   assert.equal(exclusive.grandTotal, 30_000 + 1_500 + Math.round(0.11 * 31_500) + Math.round(0.5 * 31_500))
 })
+
+test("item dengan taxes kosong tidak kena pajak global (regresi PPN/PBJT pada bayar sebagian)", async () => {
+  const { computeTotals } = await import("../lib/pricing.ts")
+  const totals = computeTotals({
+    items: [{ price: 19000, quantity: 2, taxes: [] }],
+    taxes: [
+      { name: "PPN", percentage: 11 },
+      { name: "pbjt", percentage: 9.29 },
+    ],
+  })
+  assert.equal(totals.taxes.length, 0)
+  assert.equal(totals.grandTotal, 38000)
+})
+
+test("skema item order menyimpan snapshot taxes per item", async () => {
+  const { readFileSync } = await import("node:fs")
+  const source = readFileSync(new URL("../model/order.js", import.meta.url), "utf8")
+  const start = source.indexOf("OrderItemSchema")
+  const end = source.indexOf("PaymentTransactionSchema")
+  const itemSchemaSource = source.slice(start, end)
+  assert.match(itemSchemaSource, /\btaxes:\s*\{/, "item order harus punya field taxes agar tidak terbuang Mongoose")
+})
