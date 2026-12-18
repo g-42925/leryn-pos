@@ -6,6 +6,7 @@ import { inventoryBatch } from "@/model/inventory-batch"
 import { inventoryTransaction } from "@/model/inventory-transaction"
 import { guardAdmin, guardRead, UNAUTHORIZED } from "@/lib/action-guard"
 import PurchaseItem from "@/model/purchase-item"
+import WasteLog from "@/model/waste-log"
 import { resolveAdminScope } from "@/lib/auth"
 
 export async function getInventoryItemsAction(accountId: string) {
@@ -157,6 +158,25 @@ export async function updateStockAction(itemId: string, accountId: string, type:
       amount,
       source: source || null,
       isEditable
+    })
+
+    const wasteReasons = ["expired", "spoiled", "damaged", "overproduction", "other"] as const
+    const normalizedSource = (source || "").trim().toLowerCase()
+    const reason = (wasteReasons as readonly string[]).includes(normalizedSource)
+      ? (normalizedSource as (typeof wasteReasons)[number])
+      : "other"
+
+    await WasteLog.create({
+      accountId,
+      branchId: item.branchId || null,
+      location: item.branchId ? "branch" : "central",
+      inventoryItemId: item._id,
+      itemName: item.name,
+      quantity: amount,
+      unit: item.usageUnit,
+      reason,
+      costAmount: amount * (item.costPerUsageUnit || 0),
+      notes: source || "",
     })
 
     return { success: true, data: JSON.parse(JSON.stringify(item)) }

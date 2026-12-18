@@ -3,6 +3,7 @@
 import { connectToDatabase } from "@/lib/mongodb"
 import PurchaseOrder from "@/model/purchase-order"
 import WasteLog from "@/model/waste-log"
+import Branch from "@/model/branch"
 import { inventoryItem } from "@/model/inventory-item"
 import { guardBranch, guardSuperadmin, UNAUTHORIZED } from "@/lib/action-guard"
 import { applyStockMovement } from "@/lib/inventory"
@@ -149,7 +150,7 @@ export async function listWasteLogsAction(accountId: string, branchId: string) {
     const scope = await guardBranch(accountId, branchId)
     if (!scope) return UNAUTHORIZED
     await connectToDatabase()
-    const rows = await WasteLog.find({ accountId, branchId }).sort({ createdAt: -1 }).limit(200).lean()
+    const rows = await WasteLog.find({ accountId: scope.accountId, branchId: scope.branchId }).sort({ createdAt: -1 }).limit(200).lean()
     return { success: true, data: JSON.parse(JSON.stringify(rows)) }
   } catch (error: unknown) {
     return { success: false, message: (error as Error).message }
@@ -162,7 +163,7 @@ export async function listAllWasteLogsAction(accountId: string) {
     if (!scope) return { success: false, message: UNAUTHORIZED.message, data: [] }
     await connectToDatabase()
     const rows = await WasteLog.find({ accountId: scope })
-      .populate("branchId", "name")
+      .populate({ path: "branchId", model: Branch, select: "name" })
       .sort({ createdAt: -1 })
       .limit(300)
       .lean()
@@ -192,7 +193,7 @@ export async function createWasteLogAction(
     }
 
     await connectToDatabase()
-    const item = await inventoryItem.findOne({ _id: payload.inventoryItemId, accountId, branchId })
+    const item = await inventoryItem.findOne({ _id: payload.inventoryItemId, accountId: scope.accountId, branchId: scope.branchId })
     if (!item) return { success: false, message: "Item inventori tidak ditemukan." }
 
     const result = await applyStockMovement({
@@ -206,8 +207,8 @@ export async function createWasteLogAction(
     if (!result.success) return { success: false, message: result.message }
 
     await WasteLog.create({
-      accountId,
-      branchId,
+      accountId: scope.accountId,
+      branchId: scope.branchId,
       inventoryItemId: item._id,
       itemName: item.name,
       quantity,

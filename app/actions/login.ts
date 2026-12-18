@@ -21,14 +21,22 @@ export interface LoginResponse {
 
 export async function loginAction<T>(prevState: FormState<T>, formData: FormData): Promise<FormState<T>> {
   try {
-    await connectToDatabase()
-
     const email = formData.get("email") as string
     const password = formData.get("password") as string
 
     if (!email || !password) return {
       success: false,
       message: "Email dan password wajib diisi!",
+    }
+
+    try {
+      await connectToDatabase()
+    } catch (error: unknown) {
+      console.error("Login: gagal terhubung ke database:", error)
+      return {
+        success: false,
+        message: "Server sedang tidak dapat terhubung ke database. Coba lagi beberapa saat lagi.",
+      }
     }
 
     const limit = checkRateLimit(`account:${email.trim().toLowerCase()}`)
@@ -93,9 +101,10 @@ export async function loginAction<T>(prevState: FormState<T>, formData: FormData
     }
   }
   catch (error: unknown) {
+    console.error("Login: kesalahan tak terduga:", error)
     return {
       success: false,
-      message: error instanceof Error ? error.message : "",
+      message: "Terjadi kesalahan pada server. Coba lagi beberapa saat lagi.",
     }
   }
 }

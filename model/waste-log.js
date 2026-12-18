@@ -4,7 +4,7 @@ const WasteLogSchema = new Schema(
   {
     accountId: { type: String, required: true, trim: true },
     // null bila waste berasal dari stok pusat.
-    branchId: { type: Schema.Types.ObjectId, default: null },
+    branchId: { type: Schema.Types.ObjectId, ref: "Branch", default: null },
     location: { type: String, enum: ["branch", "central"], default: "branch" },
     inventoryItemId: { type: Schema.Types.ObjectId, default: null },
     purchaseItemId: { type: Schema.Types.ObjectId, default: null },
