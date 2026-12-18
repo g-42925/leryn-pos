@@ -3,24 +3,60 @@
 import { connectToDatabase } from "@/lib/mongodb"
 import Recipe from "@/model/recipe"
 import { inventoryItem as InventoryItem } from "@/model/inventory-item"
+import PurchaseItem from "@/model/purchase-item"
 import { guardAdmin, UNAUTHORIZED } from "@/lib/action-guard"
+import { resolveAdminScope } from "@/lib/auth"
 
 export async function getRecipesAction(accountId: string) {
   try {
     if (!(await guardAdmin(accountId))) return { ...UNAUTHORIZED, data: [] }
     await connectToDatabase()
-    const recipes = await Recipe.find({ accountId }).populate('branchId', 'name').sort({ createdAt: -1 }).lean()
+    const recipes = await Recipe.find({ accountId }).sort({ createdAt: -1 }).lean()
     return { success: true, data: JSON.parse(JSON.stringify(recipes)) }
   } catch (error: any) {
     return { success: false, message: error.message, data: [] }
   }
 }
 
+export async function getRecipeInventoryItemsAction(accountId: string) {
+  try {
+    if (!(await guardAdmin(accountId))) return { ...UNAUTHORIZED, data: [] }
+    await connectToDatabase()
+
+    const filter: Record<string, unknown> = { accountId }
+    const session = await resolveAdminScope(accountId)
+    if (session && session.role !== "superadmin" && session.branchId) {
+      filter.branchId = session.branchId
+    }
+
+    const [purchaseItems, inventoryItems] = await Promise.all([
+      PurchaseItem.find({ accountId, isActive: true }).sort({ name: 1 }).lean(),
+      InventoryItem.find(filter).sort({ name: 1 }).lean(),
+    ])
+
+    const options = [
+      ...(purchaseItems as any[]).map((item) => ({
+        ...item,
+        usageUnit: item.usageUnit || item.stockUnit,
+        costPerUsageUnit: Number(item.averageCostPerUsageUnit) || 0,
+        source: "purchase",
+      })),
+      ...(inventoryItems as any[])
+        .filter((item) => !item.purchaseItemId)
+        .map((item) => ({ ...item, source: "inventory" })),
+    ].sort((a, b) => String(a.name).localeCompare(String(b.name)))
+
+    return { success: true, data: JSON.parse(JSON.stringify(options)) }
+  } catch (error: any) {
+    return { success: false, message: error.message, data: [] }
+  }
+}
+
+// Used by purchase-order and waste pages, which are still branch-scoped.
 export async function getBranchInventoryItemsAction(branchId: string, accountId: string) {
   try {
     if (!(await guardAdmin(accountId))) return { ...UNAUTHORIZED, data: [] }
     await connectToDatabase()
-    // Query inventory items directly by branchId (InventoryItem has a branchId field)
     const items = await InventoryItem.find({ branchId, accountId }).sort({ name: 1 }).lean()
     return { success: true, data: JSON.parse(JSON.stringify(items)) }
   } catch (error: any) {
@@ -28,7 +64,7 @@ export async function getBranchInventoryItemsAction(branchId: string, accountId:
   }
 }
 
-export async function addRecipeAction(accountId: string, branchId: string, name: string, ingredients: { inventoryItemId: string, quantity: number }[]) {
+export async function addRecipeAction(accountId: string, name: string, ingredients: { inventoryItemId: string, quantity: number }[]) {
   try {
     if (!(await guardAdmin(accountId))) return UNAUTHORIZED
     await connectToDatabase()
@@ -45,7 +81,6 @@ export async function addRecipeAction(accountId: string, branchId: string, name:
 
     const newRecipe = await Recipe.create({
       accountId,
-      branchId,
       name: name.trim(),
       ingredients
     })

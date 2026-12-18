@@ -238,7 +238,8 @@ export default function ManageMenuPage() {
     }
   }
 
-  const handleOpenEdit = async (menu: any) => {    setEditingMenu(menu)
+  const handleOpenEdit = async (menu: any) => {
+    setEditingMenu(menu)
     setEditName(menu.name)
     setEditPrice(menu.price)
     setEditTaxIncluded(menu.taxIncluded || false)
@@ -246,7 +247,7 @@ export default function ManageMenuPage() {
     setEditSelectedTaxIds(menu.taxIds === undefined || menu.taxIds === null ? null : menu.taxIds.map((t: any) => String(t._id ?? t)))
     setEditCategoryId(menu.categoryId?._id || "")
     setIsEditModalOpen(true)
-    
+
     // Fetch categories for this menu's branch
     const bId = typeof menu.branchId === 'object' ? menu.branchId._id : menu.branchId
     if (bId && accountId) {
@@ -260,15 +261,15 @@ export default function ManageMenuPage() {
   const handleEditSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!editName.trim() || editPrice === "" || !editCategoryId) {
-       return
+      return
     }
     setEditingSubmitting(true)
     const result = await editMenuAction(editingMenu._id, accountId, editName, Number(editPrice), editTaxIncluded, editCategoryId, editSelectedTaxIds)
     if (result.success) {
-       setIsEditModalOpen(false)
-       loadData()
+      setIsEditModalOpen(false)
+      loadData()
     } else {
-       alert(result.message)
+      alert(result.message)
     }
     setEditingSubmitting(false)
   }
@@ -309,11 +310,11 @@ export default function ManageMenuPage() {
 
         <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm relative">
           {!canAddMenu && (
-             <div className="absolute inset-0 z-10 bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] rounded-2xl flex items-center justify-center">
-                <div className="bg-slate-800 text-white px-6 py-3 rounded-xl shadow-xl font-medium flex items-center gap-2">
-                  <span className="text-xl">🔒</span> Anda tidak memiliki izin untuk menambahkan menu.
-                </div>
-             </div>
+            <div className="absolute inset-0 z-10 bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] rounded-2xl flex items-center justify-center">
+              <div className="bg-slate-800 text-white px-6 py-3 rounded-xl shadow-xl font-medium flex items-center gap-2">
+                <span className="text-xl">🔒</span> Anda tidak memiliki izin untuk menambahkan menu.
+              </div>
+            </div>
           )}
           <h2 className="text-xl font-bold mb-6">Tambah Menu Baru</h2>
           {error && <div className="mb-4 p-4 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded-xl text-sm font-medium border border-red-200 dark:border-red-800">{error}</div>}
@@ -490,40 +491,6 @@ export default function ManageMenuPage() {
                           HPP per satuan belum diisi untuk: {recipeCost.missingCost.join(", ")}. Modal di atas belum menghitung bahan tersebut.
                         </p>
                       )}
-
-                      {totalHpp > 0 && (
-                        <div className="flex flex-col sm:flex-row sm:items-end gap-3 pt-1">
-                          <div className="space-y-1">
-                            <label htmlFor="margin-hpp" className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                              Target margin (%)
-                            </label>
-                            <input
-                              id="margin-hpp"
-                              type="number"
-                              inputMode="decimal"
-                              min="0"
-                              max="99"
-                              value={marginPercent}
-                              onChange={(e) => setMarginPercent(e.target.value === "" ? "" : Number(e.target.value))}
-                              className="w-full sm:w-28 min-h-11 px-3 rounded-lg border border-[#C05621]/30 dark:border-slate-700 bg-white dark:bg-slate-950 focus:ring-2 focus:ring-[#C05621] outline-none tabular-nums"
-                            />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-xs text-slate-500 dark:text-slate-400">Saran harga jual</p>
-                            <p className="text-lg font-bold text-[#9A4014] dark:text-orange-400 tabular-nums">
-                              {suggestedPrice > 0 ? formatRupiah(suggestedPrice) : "—"}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={suggestedPrice <= 0}
-                            onClick={() => setPrice(suggestedPrice)}
-                            className="min-h-11 px-4 rounded-lg bg-[#C05621] text-white text-sm font-semibold hover:bg-[#a3471a] active:bg-[#8a3c15] disabled:opacity-50 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C05621]"
-                          >
-                            Pakai harga {suggestedPrice > 0 ? formatRupiah(suggestedPrice) : ""}
-                          </button>
-                        </div>
-                      )}
                     </>
                   ) : null}
                 </div>
@@ -676,7 +643,7 @@ export default function ManageMenuPage() {
 
                   <div className="flex justify-between items-start mb-1">
                     <h3 className="text-xl font-bold text-slate-900 dark:text-white">{menu.name}</h3>
-                    <button 
+                    <button
                       onClick={() => handleOpenEdit(menu)}
                       disabled={!canEditMenu}
                       className="p-2 text-slate-400 hover:text-emerald-600 disabled:opacity-30 disabled:hover:text-slate-400 transition-colors"
@@ -695,11 +662,10 @@ export default function ManageMenuPage() {
                     disabled={!canEditMenu}
                     aria-pressed={menu.isAvailable !== false}
                     title={canEditMenu ? "Tandai menu habis atau tersedia" : "Anda tidak memiliki izin edit"}
-                    className={`w-full min-h-[44px] mb-2 rounded-xl border px-4 text-sm font-bold flex items-center justify-between transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-                      menu.isAvailable !== false
+                    className={`w-full min-h-[44px] mb-2 rounded-xl border px-4 text-sm font-bold flex items-center justify-between transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${menu.isAvailable !== false
                         ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300"
                         : "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900 dark:bg-rose-900/20 dark:text-rose-300"
-                    }`}
+                      }`}
                   >
                     <span>{menu.isAvailable !== false ? "Tersedia" : "Habis"}</span>
                     <span
@@ -733,92 +699,92 @@ export default function ManageMenuPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
           <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-md overflow-hidden relative">
             <button onClick={() => setIsEditModalOpen(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
-               <X size={24} />
+              <X size={24} />
             </button>
             <div className="p-6 border-b border-slate-100 dark:border-slate-800">
-               <h3 className="text-xl font-bold">Edit Menu</h3>
+              <h3 className="text-xl font-bold">Edit Menu</h3>
             </div>
             <form onSubmit={handleEditSubmit} className="p-6 space-y-4">
-               <div>
-                  <label className="text-sm font-semibold mb-1 block">Nama Menu</label>
-                  <input type="text" required value={editName} onChange={e => setEditName(e.target.value)} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500" />
-               </div>
-               <div>
-                  <label className="text-sm font-semibold mb-1 block">Harga (Rp)</label>
-                  <input type="number" min="0" required value={editPrice} onChange={e => setEditPrice(e.target.value ? Number(e.target.value) : "")} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500" />
-               </div>
-               <div>
-                  <label className="text-sm font-semibold mb-1 block">Kategori</label>
-                  <select required value={editCategoryId} onChange={e => setEditCategoryId(e.target.value)} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500">
-                     <option value="" disabled>Pilih Kategori</option>
-                     {editCategories.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}
-                  </select>
-               </div>
-               <div>
-                  <label className="text-sm font-semibold mb-1 block">Termasuk Pajak?</label>
-                  <select value={editTaxIncluded ? "yes" :"no"} onChange={e => setEditTaxIncluded(e.target.value === "yes")} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500">
-                     <option value="no">Tidak</option>
-                     <option value="yes">Ya</option>
-                  </select>
-               </div>
-               {editTaxIncluded === false && (
-                  <div>
-                     <label className="text-sm font-semibold mb-1 block">Pajak yang Dikenakan</label>
-                     {editTaxes.length === 0 ? (
-                        <p className="text-xs text-amber-600 dark:text-amber-400">Belum ada pajak terdaftar di akun ini.</p>
-                     ) : (
-                        <div className="border border-slate-300 dark:border-slate-700 rounded-xl p-3 space-y-2">
-                           <label className="flex items-center gap-2 text-sm cursor-pointer">
+              <div>
+                <label className="text-sm font-semibold mb-1 block">Nama Menu</label>
+                <input type="text" required value={editName} onChange={e => setEditName(e.target.value)} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500" />
+              </div>
+              <div>
+                <label className="text-sm font-semibold mb-1 block">Harga (Rp)</label>
+                <input type="number" min="0" required value={editPrice} onChange={e => setEditPrice(e.target.value ? Number(e.target.value) : "")} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500" />
+              </div>
+              <div>
+                <label className="text-sm font-semibold mb-1 block">Kategori</label>
+                <select required value={editCategoryId} onChange={e => setEditCategoryId(e.target.value)} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500">
+                  <option value="" disabled>Pilih Kategori</option>
+                  {editCategories.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-sm font-semibold mb-1 block">Termasuk Pajak?</label>
+                <select value={editTaxIncluded ? "yes" : "no"} onChange={e => setEditTaxIncluded(e.target.value === "yes")} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500">
+                  <option value="no">Tidak</option>
+                  <option value="yes">Ya</option>
+                </select>
+              </div>
+              {editTaxIncluded === false && (
+                <div>
+                  <label className="text-sm font-semibold mb-1 block">Pajak yang Dikenakan</label>
+                  {editTaxes.length === 0 ? (
+                    <p className="text-xs text-amber-600 dark:text-amber-400">Belum ada pajak terdaftar di akun ini.</p>
+                  ) : (
+                    <div className="border border-slate-300 dark:border-slate-700 rounded-xl p-3 space-y-2">
+                      <label className="flex items-center gap-2 text-sm cursor-pointer">
+                        <input
+                          type="radio"
+                          name="tax-scope-edit"
+                          checked={editSelectedTaxIds === null}
+                          onChange={() => setEditSelectedTaxIds(null)}
+                          className="accent-emerald-600 w-4 h-4"
+                        />
+                        Semua pajak akun
+                      </label>
+                      <label className="flex items-center gap-2 text-sm cursor-pointer">
+                        <input
+                          type="radio"
+                          name="tax-scope-edit"
+                          checked={editSelectedTaxIds !== null}
+                          onChange={() => setEditSelectedTaxIds([])}
+                          className="accent-emerald-600 w-4 h-4"
+                        />
+                        Pilih pajak tertentu:
+                      </label>
+                      {editSelectedTaxIds !== null && (
+                        <div className="pl-6 space-y-1">
+                          {editTaxes.map((tax) => (
+                            <label key={tax._id} className="flex items-center gap-2 text-sm cursor-pointer">
                               <input
-                                 type="radio"
-                                 name="tax-scope-edit"
-                                 checked={editSelectedTaxIds === null}
-                                 onChange={() => setEditSelectedTaxIds(null)}
-                                 className="accent-emerald-600 w-4 h-4"
+                                type="checkbox"
+                                checked={editSelectedTaxIds.includes(tax._id)}
+                                onChange={(e) => {
+                                  setEditSelectedTaxIds(e.target.checked
+                                    ? [...editSelectedTaxIds, tax._id]
+                                    : editSelectedTaxIds.filter(id => id !== tax._id))
+                                }}
+                                className="accent-emerald-600 w-4 h-4"
                               />
-                              Semua pajak akun
-                           </label>
-                           <label className="flex items-center gap-2 text-sm cursor-pointer">
-                              <input
-                                 type="radio"
-                                 name="tax-scope-edit"
-                                 checked={editSelectedTaxIds !== null}
-                                 onChange={() => setEditSelectedTaxIds([])}
-                                 className="accent-emerald-600 w-4 h-4"
-                              />
-                              Pilih pajak tertentu:
-                           </label>
-                           {editSelectedTaxIds !== null && (
-                              <div className="pl-6 space-y-1">
-                                 {editTaxes.map((tax) => (
-                                    <label key={tax._id} className="flex items-center gap-2 text-sm cursor-pointer">
-                                       <input
-                                          type="checkbox"
-                                          checked={editSelectedTaxIds.includes(tax._id)}
-                                          onChange={(e) => {
-                                             setEditSelectedTaxIds(e.target.checked
-                                                ? [...editSelectedTaxIds, tax._id]
-                                                : editSelectedTaxIds.filter(id => id !== tax._id))
-                                          }}
-                                          className="accent-emerald-600 w-4 h-4"
-                                       />
-                                       {tax.name} ({tax.percentage}%)
-                                    </label>
-                                 ))}
-                                 {editSelectedTaxIds.length === 0 && (
-                                    <p className="text-xs text-slate-500 dark:text-slate-400">Tidak ada pajak yang dikenakan untuk menu ini.</p>
-                                 )}
-                              </div>
-                           )}
+                              {tax.name} ({tax.percentage}%)
+                            </label>
+                          ))}
+                          {editSelectedTaxIds.length === 0 && (
+                            <p className="text-xs text-slate-500 dark:text-slate-400">Tidak ada pajak yang dikenakan untuk menu ini.</p>
+                          )}
                         </div>
-                     )}
-                  </div>
-               )}
-               <div className="pt-4">
-                  <button type="submit" disabled={editingSubmitting} className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold transition disabled:opacity-50">
-                     {editingSubmitting ? "Menyimpan..." : "Simpan Perubahan"}
-                  </button>
-               </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+              <div className="pt-4">
+                <button type="submit" disabled={editingSubmitting} className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold transition disabled:opacity-50">
+                  {editingSubmitting ? "Menyimpan..." : "Simpan Perubahan"}
+                </button>
+              </div>
             </form>
           </div>
         </div>

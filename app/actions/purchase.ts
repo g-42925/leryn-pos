@@ -3,6 +3,7 @@
 import { connectToDatabase } from "@/lib/mongodb"
 import PurchaseItem from "@/model/purchase-item"
 import Purchase from "@/model/purchase"
+import StockUnit from "@/model/stock-unit"
 import { inventoryItem } from "@/model/inventory-item"
 import { guardRead, guardSuperadmin, UNAUTHORIZED } from "@/lib/action-guard"
 import { resolveAdminScope } from "@/lib/auth"
@@ -22,11 +23,106 @@ export async function getPurchaseItemsAction(accountId: string) {
   }
 }
 
+export async function getStockUnitsAction(accountId: string) {
+  try {
+    const scope = await guardRead(accountId)
+    if (!scope) return { success: false, message: UNAUTHORIZED.message, data: [] }
+    await connectToDatabase()
+    const rows = await StockUnit.find({ accountId: scope }).sort({ stockUnit: 1 }).lean()
+    return { success: true, data: JSON.parse(JSON.stringify(rows)) }
+  } catch (error: unknown) {
+    return { success: false, message: (error as Error).message, data: [] }
+  }
+}
+
+export async function createStockUnitAction(
+  accountId: string,
+  payload: {
+    stockUnit: string
+    usageUnit?: string
+    conversionValue?: number
+    isContinuousWeight: boolean
+  }
+) {
+  try {
+    const scope = await guardSuperadmin(accountId)
+    if (!scope) return UNAUTHORIZED
+    accountId = scope
+
+    const stockUnit = (payload.stockUnit || "").trim().toUpperCase()
+    if (!stockUnit) return { success: false, message: "Satuan stok wajib diisi." }
+
+    let usageUnit = stockUnit
+    let conversionValue = 1
+    if (payload.isContinuousWeight) {
+      usageUnit = (payload.usageUnit || "").trim().toUpperCase()
+      conversionValue = Number(payload.conversionValue)
+      if (!usageUnit) return { success: false, message: "Satuan pakai wajib diisi." }
+      if (!Number.isFinite(conversionValue) || conversionValue < 1) {
+        return { success: false, message: "Nilai konversi harus minimal 1." }
+      }
+    }
+
+    if (PREDEFINED_CONVERSIONS[stockUnit]) {
+      return { success: false, message: `Satuan ${stockUnit} sudah tersedia di daftar bawaan.` }
+    }
+
+    await connectToDatabase()
+    const duplicate = await StockUnit.findOne({ accountId, stockUnit, usageUnit }).lean()
+    if (duplicate) return { success: false, message: "Satuan stok tersebut sudah ada." }
+
+    const created = await StockUnit.create({
+      accountId,
+      stockUnit,
+      usageUnit,
+      conversionValue,
+      isContinuousWeight: !!payload.isContinuousWeight,
+    })
+    return { success: true, data: JSON.parse(JSON.stringify(created)) }
+  } catch (error: unknown) {
+    return { success: false, message: (error as Error).message }
+  }
+}
+
+async function resolveItemUnit(
+  accountId: string,
+  payload: { stockUnit?: string; stockUnitId?: string; isContinuousWeight?: boolean }
+): Promise<{ error?: string; unit?: { stockUnitId: string | null; stockUnit: string; usageUnit: string; conversionValue: number; isContinuousWeight: boolean } }> {
+  if (payload.stockUnitId) {
+    const custom = await StockUnit.findOne({ _id: payload.stockUnitId, accountId }).lean()
+    if (!custom) return { error: "Satuan stok tidak ditemukan." }
+    return {
+      unit: {
+        stockUnitId: String(custom._id),
+        stockUnit: custom.stockUnit,
+        usageUnit: custom.usageUnit,
+        conversionValue: custom.conversionValue,
+        isContinuousWeight: !!custom.isContinuousWeight,
+      },
+    }
+  }
+
+  const stockUnit = (payload.stockUnit || "").trim().toUpperCase()
+  if (!stockUnit) return { error: "Satuan stok wajib diisi." }
+  let usageUnit = stockUnit
+  let conversionValue = 1
+  if (payload.isContinuousWeight) {
+    const conv = PREDEFINED_CONVERSIONS[stockUnit]
+    if (!conv) {
+      return { error: "Satuan continuous weight harus salah satu dari KG, L, atau M, atau buat satuan baru." }
+    }
+    usageUnit = conv.usageUnit
+    conversionValue = conv.factor
+  }
+  return { unit: { stockUnitId: null, stockUnit, usageUnit, conversionValue, isContinuousWeight: !!payload.isContinuousWeight } }
+}
+
 export async function createPurchaseItemAction(
   accountId: string,
   payload: {
     name: string
     stockUnit: string
+    stockUnitId?: string
     isContinuousWeight: boolean
     hasExpiry: boolean
   }
@@ -37,21 +133,12 @@ export async function createPurchaseItemAction(
     accountId = scope
 
     const name = (payload.name || "").trim()
-    const stockUnit = (payload.stockUnit || "").trim().toUpperCase()
     if (!name) return { success: false, message: "Nama item wajib diisi." }
 
-    let usageUnit = stockUnit
-    let conversionValue = 1
-    if (payload.isContinuousWeight) {
-      const conv = PREDEFINED_CONVERSIONS[stockUnit]
-      if (!conv) {
-        return { success: false, message: "Satuan continuous weight harus salah satu dari KG, L, atau M." }
-      }
-      usageUnit = conv.usageUnit
-      conversionValue = conv.factor
-    }
-
     await connectToDatabase()
+    const resolved = await resolveItemUnit(accountId, payload)
+    if (!resolved.unit) return { success: false, message: resolved.error || "Satuan stok tidak valid." }
+    const { stockUnitId, stockUnit, usageUnit, conversionValue, isContinuousWeight } = resolved.unit
 
     const exists = await PurchaseItem.findOne({ accountId, name }).lean()
     if (exists) return { success: false, message: "Nama item purchase sudah digunakan." }
@@ -59,10 +146,11 @@ export async function createPurchaseItemAction(
     const created = await PurchaseItem.create({
       accountId,
       name,
+      stockUnitId,
       stockUnit,
       usageUnit,
       conversionValue,
-      isContinuousWeight: !!payload.isContinuousWeight,
+      isContinuousWeight,
       hasExpiry: payload.hasExpiry !== false,
       averageCostPerUsageUnit: 0,
       centralUsageQty: 0,
@@ -77,10 +165,88 @@ export async function createPurchaseItemAction(
       action: "purchase_item.created",
       entity: "purchase_item",
       entityId: String(created._id),
-      details: { name, stockUnit, usageUnit, conversionValue, isContinuousWeight: !!payload.isContinuousWeight },
+      details: { name, stockUnit, usageUnit, conversionValue, isContinuousWeight },
     })
 
     return { success: true, data: JSON.parse(JSON.stringify(created)) }
+  } catch (error: unknown) {
+    return { success: false, message: (error as Error).message }
+  }
+}
+
+export async function updatePurchaseItemAction(
+  accountId: string,
+  purchaseItemId: string,
+  payload: {
+    name: string
+    stockUnit: string
+    stockUnitId?: string
+    isContinuousWeight: boolean
+    hasExpiry: boolean
+  }
+) {
+  try {
+    const scope = await guardSuperadmin(accountId)
+    if (!scope) return UNAUTHORIZED
+    accountId = scope
+
+    const name = (payload.name || "").trim()
+    if (!name) return { success: false, message: "Nama item wajib diisi." }
+
+    await connectToDatabase()
+    const resolved = await resolveItemUnit(accountId, payload)
+    if (!resolved.unit) return { success: false, message: resolved.error || "Satuan stok tidak valid." }
+    const { stockUnitId, stockUnit, usageUnit, conversionValue, isContinuousWeight } = resolved.unit
+
+    const item = await PurchaseItem.findOne({ _id: purchaseItemId, accountId, isActive: true })
+    if (!item) return { success: false, message: "Item purchase tidak ditemukan." }
+
+    const duplicate = await PurchaseItem.findOne({ accountId, name, _id: { $ne: item._id } }).lean()
+    if (duplicate) return { success: false, message: "Nama item purchase sudah digunakan." }
+
+    const unitChanged =
+      item.stockUnit !== stockUnit ||
+      item.usageUnit !== usageUnit ||
+      item.conversionValue !== conversionValue ||
+      !!item.isContinuousWeight !== isContinuousWeight
+
+    if (unitChanged) {
+      const hasHistory = await Purchase.exists({ accountId, purchaseItemId: item._id })
+      const hasBranchItem = await inventoryItem.exists({ accountId, purchaseItemId: item._id })
+      if ((item.centralUsageQty || 0) > 0 || hasHistory || hasBranchItem) {
+        return {
+          success: false,
+          message: "Satuan tidak bisa diubah karena item sudah memiliki riwayat pembelian atau stok.",
+        }
+      }
+    }
+
+    item.name = name
+    item.stockUnitId = stockUnitId
+    item.stockUnit = stockUnit
+    item.usageUnit = usageUnit
+    item.conversionValue = conversionValue
+    item.isContinuousWeight = isContinuousWeight
+    item.hasExpiry = payload.hasExpiry !== false
+    await item.save()
+
+    await inventoryItem.updateMany(
+      { accountId, purchaseItemId: item._id },
+      { $set: { name, stockUnit, usageUnit } }
+    )
+
+    const session = await resolveAdminScope(accountId)
+    await logAudit({
+      accountId,
+      actorType: "admin",
+      actorId: session?.sub,
+      action: "purchase_item.updated",
+      entity: "purchase_item",
+      entityId: String(item._id),
+      details: { name, stockUnit, usageUnit, conversionValue, isContinuousWeight, hasExpiry: item.hasExpiry },
+    })
+
+    return { success: true, data: JSON.parse(JSON.stringify(item)) }
   } catch (error: unknown) {
     return { success: false, message: (error as Error).message }
   }
@@ -93,7 +259,6 @@ export async function recordPurchaseAction(
     quantity: number
     unitPrice: number
     supplier?: string
-    invoiceNumber?: string
     purchaseDate?: string
     expirationDate?: string
     notes?: string
@@ -139,7 +304,6 @@ export async function recordPurchaseAction(
       itemName: item.name,
       purchaseDate,
       supplier: (payload.supplier || "").trim(),
-      invoiceNumber: (payload.invoiceNumber || "").trim(),
       quantity,
       stockUnit: item.stockUnit,
       usageQty: cost.usageQty,

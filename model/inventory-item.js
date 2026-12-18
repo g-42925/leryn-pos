@@ -2,11 +2,6 @@ import { Schema, model, models } from "mongoose";
 
 const InventoryItemSchema = new Schema(
   {
-    inventoryTypeId: {
-      type: Schema.Types.ObjectId,
-      ref: 'InventoryType',
-      required: true,
-    },
     accountId: {
       type: String,
       required: true,
@@ -78,7 +73,7 @@ const InventoryItemSchema = new Schema(
   }
 );
 
-InventoryItemSchema.index({ inventoryTypeId: 1, branchId: 1, name: 1 }, { unique: true });
+InventoryItemSchema.index({ accountId: 1, branchId: 1, name: 1 }, { unique: true });
 InventoryItemSchema.index({ purchaseItemId: 1, branchId: 1 }, { unique: true, sparse: true });
 
 const inventoryItem = models.InventoryItem || model("InventoryItem", InventoryItemSchema);

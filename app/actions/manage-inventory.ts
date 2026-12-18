@@ -1,7 +1,6 @@
 "use server"
 
 import { connectToDatabase } from "@/lib/mongodb"
-import { inventoryType } from "@/model/inventory-type"
 import { inventoryItem } from "@/model/inventory-item"
 import { inventoryBatch } from "@/model/inventory-batch"
 import { inventoryTransaction } from "@/model/inventory-transaction"
@@ -9,40 +8,13 @@ import { guardAdmin, guardRead, UNAUTHORIZED } from "@/lib/action-guard"
 import PurchaseItem from "@/model/purchase-item"
 import { resolveAdminScope } from "@/lib/auth"
 
-export async function getInventoryTypesAction(accountId: string) {
+export async function getInventoryItemsAction(accountId: string) {
   const scope = await guardRead(accountId)
-  if (!scope) return []
+  if (!scope) return { success: false, message: UNAUTHORIZED.message, items: [] }
   accountId = scope
   await connectToDatabase()
-  const types = await inventoryType.find({ accountId }).sort({ createdAt: -1 }).lean()
-  return JSON.parse(JSON.stringify(types))
-}
 
-export async function addInventoryTypeAction(accountId: string, name: string) {
-  try {
-    const scope = await guardAdmin(accountId)
-    if (!scope) return UNAUTHORIZED
-    accountId = scope
-
-    await connectToDatabase()
-    const newType = await inventoryType.create({ accountId, name })
-    return { success: true, data: JSON.parse(JSON.stringify(newType)) }
-  } catch (error: any) {
-    return { success: false, message: error.message }
-  }
-}
-
-export async function getInventoryItemsAction(typeId: string, accountId: string) {
-  const scope = await guardRead(accountId)
-  if (!scope) return { success: false, message: UNAUTHORIZED.message }
-  accountId = scope
-  await connectToDatabase()
-  const type = await inventoryType.findOne({ _id: typeId, accountId }).lean()
-  if (!type) {
-    return { success: false, message: "Jenis inventory tidak ditemukan" }
-  }
-
-  const filter: Record<string, unknown> = { inventoryTypeId: typeId, accountId }
+  const filter: Record<string, unknown> = { accountId }
   const session = await resolveAdminScope(accountId)
   if (session && session.role !== "superadmin" && session.branchId) {
     filter.branchId = session.branchId
@@ -52,7 +24,6 @@ export async function getInventoryItemsAction(typeId: string, accountId: string)
 
   return {
     success: true,
-    type: JSON.parse(JSON.stringify(type)),
     items: JSON.parse(JSON.stringify(items))
   }
 }
@@ -64,7 +35,6 @@ export async function getInventoryItemsAction(typeId: string, accountId: string)
 export async function addInventoryItemAction(
   purchaseItemId: string,
   accountId: string,
-  typeId: string,
   branchId: string
 ) {
   try {
@@ -89,7 +59,6 @@ export async function addInventoryItemAction(
     if (existing) return { success: false, message: "Item ini sudah terdaftar di cabang tersebut." }
 
     const newItem = await inventoryItem.create({
-      inventoryTypeId: typeId,
       accountId,
       branchId,
       purchaseItemId: source._id,

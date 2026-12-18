@@ -4,6 +4,7 @@ const PurchaseItemSchema = new Schema(
   {
     accountId: { type: String, required: true, trim: true },
     name: { type: String, required: true, trim: true },
+    stockUnitId: { type: Schema.Types.ObjectId, ref: "StockUnit", default: null },
     stockUnit: { type: String, required: true, trim: true },
     usageUnit: { type: String, required: true, trim: true },
     conversionValue: { type: Number, required: true, min: 1 },

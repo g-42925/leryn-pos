@@ -12,31 +12,7 @@ export async function getBranchesAction(accountId: string) {
 
     await connectToDatabase()
 
-    // We can also fetch the inventory type details using aggregation or simply fetching after
-    const branches = await branch.aggregate([
-      { $match: { accountId } },
-      {
-        $lookup: {
-          from: "inventorytypes",
-          let: { invId: { $toObjectId: "$inventoryId" } },
-          pipeline: [
-            { $match: { $expr: { $eq: ["$_id", "$$invId"] } } }
-          ],
-          as: "inventoryData"
-        }
-      },
-      {
-        $addFields: {
-          inventoryName: { $arrayElemAt: ["$inventoryData.name", 0] }
-        }
-      },
-      {
-        $project: {
-          inventoryData: 0
-        }
-      },
-      { $sort: { createdAt: -1 } }
-    ])
+    const branches = await branch.find({ accountId }).sort({ createdAt: -1 }).lean()
 
     return { success: true, data: JSON.parse(JSON.stringify(branches)) }
   }
@@ -45,7 +21,7 @@ export async function getBranchesAction(accountId: string) {
   }
 }
 
-export async function addBranchAction(accountId: string, name: string, address: string, inventoryId: string) {
+export async function addBranchAction(accountId: string, name: string, address: string) {
   try {
     const scope = await guardSuperadmin(accountId)
     if (!scope) return UNAUTHORIZED
@@ -54,7 +30,7 @@ export async function addBranchAction(accountId: string, name: string, address: 
 
     await connectToDatabase()
 
-    const newBranch = await branch.create({ accountId, name, address, inventoryId })
+    const newBranch = await branch.create({ accountId, name, address })
     return { success: true, data: JSON.parse(JSON.stringify(newBranch)) }
   }
   catch (error: any) {

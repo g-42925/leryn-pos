@@ -16,10 +16,6 @@ const BranchSchema = new Schema(
       type: String,
       default: "",
     },
-    inventoryId: {
-      type: String,
-      required: true,
-    },
     reserveToken: {
       type: String,
       default: "",

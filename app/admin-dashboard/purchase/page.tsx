@@ -2,9 +2,132 @@
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
-import { Truck, Loader2, Plus, ClipboardList, ArrowLeft, X } from "lucide-react"
+import { Truck, Loader2, Plus, ClipboardList, ArrowLeft, X, Pencil } from "lucide-react"
 import useGlobalState from "@/store/global"
-import { createPurchaseItemAction, getPurchaseItemsAction, listPurchasesAction, recordPurchaseAction } from "@/app/actions/purchase"
+import { createPurchaseItemAction, createStockUnitAction, getPurchaseItemsAction, getStockUnitsAction, listPurchasesAction, recordPurchaseAction, updatePurchaseItemAction } from "@/app/actions/purchase"
+
+interface UnitOption {
+  key: string
+  stockUnit: string
+  usageUnit: string
+  conversionValue: number
+  isContinuousWeight: boolean
+}
+
+interface StockUnitRow {
+  _id: string
+  stockUnit: string
+  usageUnit: string
+  conversionValue: number
+  isContinuousWeight: boolean
+}
+
+const BUILTIN_UNITS: UnitOption[] = [
+  { key: "KG", stockUnit: "KG", usageUnit: "G", conversionValue: 1000, isContinuousWeight: true },
+  { key: "L", stockUnit: "L", usageUnit: "ML", conversionValue: 1000, isContinuousWeight: true },
+  { key: "M", stockUnit: "M", usageUnit: "CM", conversionValue: 100, isContinuousWeight: true },
+  { key: "PCS", stockUnit: "PCS", usageUnit: "PCS", conversionValue: 1, isContinuousWeight: false },
+  { key: "PACK", stockUnit: "PACK", usageUnit: "PACK", conversionValue: 1, isContinuousWeight: false },
+  { key: "BOX", stockUnit: "BOX", usageUnit: "BOX", conversionValue: 1, isContinuousWeight: false },
+];
+
+function unitLabel(u: UnitOption) {
+  return u.isContinuousWeight ? `${u.stockUnit} → ${u.usageUnit} (×${u.conversionValue})` : u.stockUnit
+}
+
+function StockUnitBuilder({ accountId, onCreated, onCancel }: { accountId: string; onCreated: (u: StockUnitRow) => void; onCancel: () => void }) {
+  const [continuous, setContinuous] = useState(false)
+  const [stockUnit, setStockUnit] = useState("")
+  const [usageUnit, setUsageUnit] = useState("")
+  const [conversion, setConversion] = useState("")
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState("")
+
+  const submit = async () => {
+    setError("")
+    setSaving(true)
+    try {
+      const res = await createStockUnitAction(accountId, {
+        stockUnit,
+        usageUnit: continuous ? usageUnit : stockUnit,
+        conversionValue: continuous ? Number(conversion) : 1,
+        isContinuousWeight: continuous,
+      })
+      if (!res.success) { setError(res.message || "Gagal membuat satuan"); return }
+      onCreated(res.data)
+    } finally { setSaving(false) }
+  }
+
+  return (
+    <div className="p-4 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/20 space-y-4">
+      <p className="text-sm font-semibold">Buat satuan stok baru</p>
+      <div className="flex flex-wrap gap-6 text-sm">
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input type="radio" name="unitType" checked={continuous} onChange={() => setContinuous(true)} className="accent-indigo-600" />
+          Continuous weight (mis. KG → G)
+        </label>
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input type="radio" name="unitType" checked={!continuous} onChange={() => setContinuous(false)} className="accent-indigo-600" />
+          Non continuous weight (mis. butir)
+        </label>
+      </div>
+      {error && <p className="text-sm text-red-600 dark:text-red-400 font-medium">{error}</p>}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="space-y-1">
+          <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">{continuous ? "Satuan simpan" : "Satuan"}</label>
+          <input
+            value={stockUnit}
+            onChange={(e) => setStockUnit(e.target.value.toUpperCase())}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submit() } }}
+            placeholder={continuous ? "Contoh: ONS" : "Contoh: BUTIR"}
+            className={fieldClass}
+          />
+        </div>
+        {continuous && (
+          <>
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Satuan pakai</label>
+              <input
+                value={usageUnit}
+                onChange={(e) => setUsageUnit(e.target.value.toUpperCase())}
+                placeholder="Contoh: G"
+                className={fieldClass}
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Nilai konversi</label>
+              <input
+                value={conversion}
+                onChange={(e) => setConversion(e.target.value)}
+                type="number"
+                min="1"
+                step="any"
+                placeholder="Contoh: 1000"
+                className={fieldClass}
+              />
+            </div>
+          </>
+        )}
+      </div>
+      {continuous && stockUnit && usageUnit && conversion && (
+        <p className="text-xs text-slate-600 dark:text-slate-400">1 {stockUnit} = {conversion} {usageUnit}</p>
+      )}
+      <div className="flex justify-end gap-3">
+        <button type="button" onClick={onCancel} className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium hover:bg-white dark:hover:bg-slate-800 transition-colors">
+          Batal
+        </button>
+        <button
+          type="button"
+          onClick={submit}
+          disabled={saving || !stockUnit || (continuous && (!usageUnit || !conversion || Number(conversion) < 1))}
+          className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold disabled:opacity-50 transition-colors flex items-center gap-2"
+        >
+          {saving && <Loader2 className="w-4 h-4 animate-spin" />} Simpan Satuan
+        </button>
+      </div>
+    </div>
+  )
+}
 
 interface PurchaseItemRow {
   _id: string
@@ -25,7 +148,6 @@ interface PurchaseRow {
   itemName: string
   purchaseDate: string
   supplier: string
-  invoiceNumber: string
   quantity: number
   stockUnit: string
   usageQty: number
@@ -42,6 +164,7 @@ const labelClass = "text-sm font-semibold text-slate-700 dark:text-slate-300"
 export default function PurchasePage() {
   const { accountId } = useGlobalState()
   const [items, setItems] = useState<PurchaseItemRow[]>([])
+  const [customUnits, setCustomUnits] = useState<StockUnitRow[]>([])
   const [purchases, setPurchases] = useState<PurchaseRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
@@ -52,11 +175,17 @@ export default function PurchasePage() {
   const [newContinuous, setNewContinuous] = useState(false)
   const [newHasExpiry, setNewHasExpiry] = useState(true)
 
+  const [editingItem, setEditingItem] = useState<PurchaseItemRow | null>(null)
+  const [editName, setEditName] = useState("")
+  const [editStockUnit, setEditStockUnit] = useState("")
+  const [editContinuous, setEditContinuous] = useState(false)
+  const [editHasExpiry, setEditHasExpiry] = useState(true)
+  const [editError, setEditError] = useState("")
+
   const [recItemId, setRecItemId] = useState("")
   const [recQuantity, setRecQuantity] = useState("")
   const [recUnitPrice, setRecUnitPrice] = useState("")
   const [recSupplier, setRecSupplier] = useState("")
-  const [recInvoice, setRecInvoice] = useState("")
   const [recDate, setRecDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [recExpiry, setRecExpiry] = useState("")
   const [recNotes, setRecNotes] = useState("")
@@ -66,9 +195,13 @@ export default function PurchasePage() {
     if (!accountId) return
     setLoading(true)
     try {
-      const resItems = await getPurchaseItemsAction(accountId)
+      const [resItems, resUnits] = await Promise.all([
+        getPurchaseItemsAction(accountId),
+        getStockUnitsAction(accountId),
+      ])
       if (resItems.success) setItems(resItems.data)
       else setError(resItems.message || "Terjadi kesalahan")
+      if (resUnits.success) setCustomUnits(resUnits.data)
     } catch (e) {
       console.error(e)
       setError("Gagal memuat data purchase")
@@ -85,21 +218,67 @@ export default function PurchasePage() {
     if (res.success) setPurchases(res.data)
   }, [accountId])
 
+  const allUnits: UnitOption[] = [
+    ...BUILTIN_UNITS,
+    ...customUnits.map((u) => ({
+      key: `custom:${u._id}`,
+      stockUnit: u.stockUnit,
+      usageUnit: u.usageUnit,
+      conversionValue: u.conversionValue,
+      isContinuousWeight: u.isContinuousWeight,
+    })),
+  ]
+  const findUnit = (key: string) => allUnits.find((u) => u.key === key)
+
   const submitNewItem = async () => {
     if (!accountId) return
+    const selectedUnit = findUnit(newStockUnit)
+    if (!selectedUnit) { setError("Pilih satuan stok terlebih dahulu."); return }
     setError("")
     setSaving(true)
     try {
       const res = await createPurchaseItemAction(accountId, {
         name: newName,
-        stockUnit: newStockUnit,
-        isContinuousWeight: newContinuous,
+        stockUnit: selectedUnit.stockUnit,
+        stockUnitId: newStockUnit.startsWith("custom:") ? selectedUnit.key.slice(7) : undefined,
+        isContinuousWeight: selectedUnit.isContinuousWeight,
         hasExpiry: newHasExpiry,
       })
       if (!res.success) { setError(res.message || "Terjadi kesalahan"); return }
       setShowNewItem(false)
       setNewName(""); setNewStockUnit(""); setNewContinuous(false); setNewHasExpiry(true)
       await load()
+    } finally { setSaving(false) }
+  }
+
+  const startEdit = (item: PurchaseItemRow) => {
+    const custom = customUnits.find((u) => u.stockUnit === item.stockUnit && u.usageUnit === item.usageUnit)
+    setEditingItem(item)
+    setEditName(item.name)
+    setEditStockUnit(custom ? `custom:${custom._id}` : item.stockUnit)
+    setEditContinuous(item.isContinuousWeight)
+    setEditHasExpiry(item.hasExpiry)
+    setEditError("")
+  }
+
+  const submitEdit = async () => {
+    if (!accountId || !editingItem) return
+    const selectedUnit = findUnit(editStockUnit)
+    if (!selectedUnit) { setEditError("Pilih satuan stok terlebih dahulu."); return }
+    setEditError("")
+    setSaving(true)
+    try {
+      const res = await updatePurchaseItemAction(accountId, editingItem._id, {
+        name: editName,
+        stockUnit: selectedUnit.stockUnit,
+        stockUnitId: editStockUnit.startsWith("custom:") ? selectedUnit.key.slice(7) : undefined,
+        isContinuousWeight: selectedUnit.isContinuousWeight,
+        hasExpiry: editHasExpiry,
+      })
+      if (!res.success) { setEditError(res.message || "Terjadi kesalahan"); return }
+      setEditingItem(null)
+      await load()
+      if (recItemId === editingItem._id) await loadPurchases(editingItem._id)
     } finally { setSaving(false) }
   }
 
@@ -113,13 +292,12 @@ export default function PurchasePage() {
         quantity: Number(recQuantity),
         unitPrice: Number(recUnitPrice),
         supplier: recSupplier,
-        invoiceNumber: recInvoice,
         purchaseDate: recDate,
         expirationDate: recExpiry || undefined,
         notes: recNotes,
       })
       if (!res.success) { setError(res.message || "Terjadi kesalahan"); return }
-      setRecQuantity(""); setRecUnitPrice(""); setRecInvoice(""); setRecNotes(""); setRecExpiry("")
+      setRecQuantity(""); setRecUnitPrice(""); setRecNotes(""); setRecExpiry("")
       await load()
       await loadPurchases(recItemId)
     } finally { setSaving(false) }
@@ -138,15 +316,15 @@ export default function PurchasePage() {
   return (
     <main className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-50 p-6 sm:p-10 font-sans w-full">
       <div className="max-w-6xl mx-auto space-y-8">
-        <header className="flex items-center justify-between gap-4">
+        <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <Link href="/admin-dashboard" className="text-sm font-medium text-slate-500 hover:text-indigo-600 transition-colors flex items-center">
+              <Link href="/admin-dashboard" className="text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-indigo-700 dark:hover:text-indigo-400 transition-colors flex items-center">
                 <ArrowLeft size={16} className="mr-1" /> Kembali ke Dashboard
               </Link>
             </div>
-            <h1 className="text-4xl font-extrabold tracking-tight">Purchase</h1>
-            <p className="text-slate-500 dark:text-slate-400 mt-2">Kelola item purchase dan catat pembelian pusat (HPP harga rata-rata).</p>
+            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Purchase</h1>
+            <p className="text-slate-600 dark:text-slate-400 mt-2">Kelola item purchase dan catat pembelian pusat (HPP harga rata-rata).</p>
           </div>
           <div className="flex items-center gap-4 shrink-0">
             <button
@@ -193,17 +371,34 @@ export default function PurchasePage() {
                     className={fieldClass}
                   >
                     <option value="" disabled className="dark:bg-slate-900">Pilih satuan stok</option>
-                    {["KG", "L", "M", "PCS", "PACK", "BOX"].map((u) => (
-                      <option key={u} value={u} className="dark:bg-slate-900">{u}</option>
+                    {BUILTIN_UNITS.map((u) => (
+                      <option key={u.key} value={u.key} className="dark:bg-slate-900">{unitLabel(u)}</option>
                     ))}
+                    {customUnits.map((u) => (
+                      <option key={u._id} value={`custom:${u._id}`} className="dark:bg-slate-900">
+                        {unitLabel({ key: u._id, ...u })}
+                      </option>
+                    ))}
+                    <option value="__new__" className="dark:bg-slate-900 font-semibold">+ Buat satuan stok baru…</option>
                   </select>
                 </div>
               </div>
+              {newStockUnit === "__new__" && (
+                <StockUnitBuilder
+                  accountId={accountId!}
+                  onCreated={(u) => {
+                    setCustomUnits((prev) => [...prev, u])
+                    setNewStockUnit(`custom:${u._id}`)
+                  }}
+                  onCancel={() => setNewStockUnit("")}
+                />
+              )}
               <div className="flex flex-wrap items-center gap-6 text-sm text-slate-700 dark:text-slate-300">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={newContinuous}
+                    checked={newStockUnit.startsWith("custom:") ? !!findUnit(newStockUnit)?.isContinuousWeight : newContinuous}
+                    disabled={newStockUnit.startsWith("custom:")}
                     onChange={(e) => setNewContinuous(e.target.checked)}
                     className="w-4 h-4 accent-indigo-600"
                   />
@@ -219,9 +414,11 @@ export default function PurchasePage() {
                   Ada kadaluarsa
                 </label>
               </div>
-              {newContinuous && newStockUnit && (
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Satuan pakai otomatis: {newStockUnit} → {newStockUnit === "KG" ? "G" : newStockUnit === "L" ? "ML" : newStockUnit === "M" ? "CM" : "-"} (×{newStockUnit === "KG" ? 1000 : newStockUnit === "L" ? 1000 : newStockUnit === "M" ? 100 : 1})
+              {newStockUnit && newStockUnit !== "__new__" && findUnit(newStockUnit) && (
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  {findUnit(newStockUnit)!.isContinuousWeight
+                    ? `1 ${findUnit(newStockUnit)!.stockUnit} = ${findUnit(newStockUnit)!.conversionValue} ${findUnit(newStockUnit)!.usageUnit}`
+                    : `Satuan: ${findUnit(newStockUnit)!.stockUnit}`}
                 </p>
               )}
               <div className="flex justify-end gap-3">
@@ -234,7 +431,7 @@ export default function PurchasePage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={saving || !newName || !newStockUnit}
+                  disabled={saving || !newName || !newStockUnit || newStockUnit === "__new__"}
                   className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold disabled:opacity-50 transition-colors flex items-center gap-2"
                 >
                   {saving && <Loader2 className="w-4 h-4 animate-spin" />} Simpan
@@ -246,30 +443,40 @@ export default function PurchasePage() {
 
         <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 dark:bg-slate-800/60 text-left text-slate-600 dark:text-slate-300">
+            <table className="w-full text-sm sm:min-w-[760px]">
+              <thead className="bg-slate-100 dark:bg-slate-800/60 text-left text-slate-900 [&_th]:whitespace-nowrap">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Nama</th>
                   <th className="px-4 py-3 font-semibold">Satuan stok</th>
-                  <th className="px-4 py-3 font-semibold">Satuan pakai</th>
-                  <th className="px-4 py-3 font-semibold">HPP rata-rata</th>
+                  <th className="px-4 py-3 font-semibold hidden sm:table-cell">Satuan pakai</th>
+                  <th className="px-4 py-3 font-semibold hidden sm:table-cell">HPP rata-rata</th>
                   <th className="px-4 py-3 font-semibold">Stok pusat</th>
-                  <th className="px-4 py-3 font-semibold">Pembelian terakhir</th>
+                  <th className="px-4 py-3 font-semibold hidden sm:table-cell">Pembelian terakhir</th>
+                  <th className="px-4 py-3 font-semibold text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
-                  <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500"><Loader2 className="w-4 h-4 inline animate-spin mr-2" /> Memuat…</td></tr>
+                  <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-500"><Loader2 className="w-4 h-4 inline animate-spin mr-2" /> Memuat…</td></tr>
                 ) : items.length === 0 ? (
-                  <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500 dark:text-slate-400">Belum ada item purchase.</td></tr>
+                  <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-500 dark:text-slate-400">Belum ada item purchase.</td></tr>
                 ) : items.map((it) => (
                   <tr key={it._id} className="border-t border-slate-200 dark:border-slate-800">
                     <td className="px-4 py-3 font-medium">{it.name}</td>
                     <td className="px-4 py-3">{it.stockUnit}</td>
-                    <td className="px-4 py-3">{it.usageUnit}{it.isContinuousWeight ? " (continuous)" : ""}</td>
-                    <td className="px-4 py-3">{it.averageCostPerUsageUnit.toLocaleString("id-ID", { maximumFractionDigits: 2 })} / {it.usageUnit}</td>
+                    <td className="px-4 py-3 hidden sm:table-cell">{it.usageUnit}{it.isContinuousWeight ? ` (×${it.conversionValue})` : ""}</td>
+                    <td className="px-4 py-3 hidden sm:table-cell">{it.averageCostPerUsageUnit.toLocaleString("id-ID", { maximumFractionDigits: 2 })} / {it.usageUnit}</td>
                     <td className="px-4 py-3">{it.centralStockQty.toLocaleString("id-ID", { maximumFractionDigits: 3 })} {it.stockUnit}</td>
-                    <td className="px-4 py-3">{it.lastPurchaseAt ? new Date(it.lastPurchaseAt).toLocaleDateString("id-ID") : "—"}</td>
+                    <td className="px-4 py-3 hidden sm:table-cell">{it.lastPurchaseAt ? new Date(it.lastPurchaseAt).toLocaleDateString("id-ID") : "—"}</td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => startEdit(it)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                      >
+                        <Pencil className="w-3.5 h-3.5" /> Edit
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -339,15 +546,6 @@ export default function PurchasePage() {
                   className={fieldClass}
                 />
               </div>
-              <div className="space-y-2">
-                <label className={labelClass}>No. invoice (opsional)</label>
-                <input
-                  value={recInvoice}
-                  onChange={(e) => setRecInvoice(e.target.value)}
-                  placeholder="Contoh: INV-001"
-                  className={fieldClass}
-                />
-              </div>
               {recItem?.hasExpiry ? (
                 <div className="space-y-2">
                   <label className={labelClass}>Tanggal kadaluarsa</label>
@@ -389,14 +587,14 @@ export default function PurchasePage() {
 
           {purchases.length > 0 && (
             <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 dark:bg-slate-800/60 text-left text-slate-600 dark:text-slate-300">
+              <table className="w-full text-sm sm:min-w-[620px]">
+                <thead className="bg-slate-100 dark:bg-slate-800/60 text-left text-slate-900 [&_th]:whitespace-nowrap">
                   <tr>
                     <th className="px-4 py-3 font-semibold">Tanggal</th>
                     <th className="px-4 py-3 font-semibold">Qty</th>
                     <th className="px-4 py-3 font-semibold">Harga/satuan</th>
                     <th className="px-4 py-3 font-semibold">Total</th>
-                    <th className="px-4 py-3 font-semibold">HPP lama → baru</th>
+                    <th className="px-4 py-3 font-semibold hidden sm:table-cell">HPP lama → baru</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -406,7 +604,7 @@ export default function PurchasePage() {
                       <td className="px-4 py-3">{p.quantity} {p.stockUnit}</td>
                       <td className="px-4 py-3">{p.unitPrice.toLocaleString("id-ID")}</td>
                       <td className="px-4 py-3">{p.totalCost.toLocaleString("id-ID")}</td>
-                      <td className="px-4 py-3">{p.previousAverageCost.toLocaleString("id-ID", { maximumFractionDigits: 2 })} → {p.newAverageCost.toLocaleString("id-ID", { maximumFractionDigits: 2 })}</td>
+                      <td className="px-4 py-3 hidden sm:table-cell">{p.previousAverageCost.toLocaleString("id-ID", { maximumFractionDigits: 2 })} → {p.newAverageCost.toLocaleString("id-ID", { maximumFractionDigits: 2 })}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -414,6 +612,115 @@ export default function PurchasePage() {
             </div>
           )}
         </section>
+
+        {editingItem && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-xl space-y-5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xl font-bold flex items-center gap-2"><Pencil className="w-5 h-5" /> Edit Item Purchase</h2>
+                <button
+                  type="button"
+                  onClick={() => setEditingItem(null)}
+                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  aria-label="Tutup"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              {editError && (
+                <div className="p-3 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded-xl text-sm font-medium border border-red-200 dark:border-red-800">
+                  {editError}
+                </div>
+              )}
+              <form
+                onSubmit={(e) => { e.preventDefault(); submitEdit() }}
+                className="space-y-5"
+              >
+                <div className="space-y-2">
+                  <label className={labelClass}>Nama bahan</label>
+                  <input
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    placeholder="Contoh: Ayam"
+                    className={fieldClass}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className={labelClass}>Satuan stok</label>
+                  <select
+                    value={editStockUnit}
+                    onChange={(e) => setEditStockUnit(e.target.value)}
+                    className={fieldClass}
+                  >
+                    {editStockUnit && editStockUnit !== "__new__" && !findUnit(editStockUnit) && (
+                      <option value={editStockUnit} className="dark:bg-slate-900">{editStockUnit}</option>
+                    )}
+                    {BUILTIN_UNITS.map((u) => (
+                      <option key={u.key} value={u.key} className="dark:bg-slate-900">{unitLabel(u)}</option>
+                    ))}
+                    {customUnits.map((u) => (
+                      <option key={u._id} value={`custom:${u._id}`} className="dark:bg-slate-900">
+                        {unitLabel({ key: u._id, ...u })}
+                      </option>
+                    ))}
+                    <option value="__new__" className="dark:bg-slate-900 font-semibold">+ Buat satuan stok baru…</option>
+                  </select>
+                  {editStockUnit === "__new__" && (
+                    <StockUnitBuilder
+                      accountId={accountId!}
+                      onCreated={(u) => {
+                        setCustomUnits((prev) => [...prev, u])
+                        setEditStockUnit(`custom:${u._id}`)
+                        setEditContinuous(u.isContinuousWeight)
+                      }}
+                      onCancel={() => setEditStockUnit(editingItem?.stockUnit || "")}
+                    />
+                  )}
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Satuan hanya bisa diubah jika item belum memiliki riwayat pembelian atau stok.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-6 text-sm text-slate-700 dark:text-slate-300">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editStockUnit.startsWith("custom:") ? !!findUnit(editStockUnit)?.isContinuousWeight : editContinuous}
+                      disabled={editStockUnit.startsWith("custom:")}
+                      onChange={(e) => setEditContinuous(e.target.checked)}
+                      className="w-4 h-4 accent-indigo-600"
+                    />
+                    Continuous weight
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editHasExpiry}
+                      onChange={(e) => setEditHasExpiry(e.target.checked)}
+                      className="w-4 h-4 accent-indigo-600"
+                    />
+                    Ada kadaluarsa
+                  </label>
+                </div>
+                <div className="flex justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setEditingItem(null)}
+                    className="px-5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving || !editName || !editStockUnit || editStockUnit === "__new__"}
+                    className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold disabled:opacity-50 transition-colors flex items-center gap-2"
+                  >
+                    {saving && <Loader2 className="w-4 h-4 animate-spin" />} Simpan Perubahan
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
       </div>
     </main>
   )

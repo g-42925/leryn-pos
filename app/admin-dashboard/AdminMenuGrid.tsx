@@ -10,7 +10,7 @@ const allMenuItems = [
   { title: "Waste Log", icon: ScrollText, href: "/admin-dashboard/waste-log", color: "from-stone-500 to-neutral-600" },
   { title: "Catat Waste", icon: Trash2, href: "/admin-dashboard/waste", color: "from-rose-500 to-red-600" },
   { title: "Manage Menu", icon: Utensils, href: "/admin-dashboard/manage-menu", color: "from-emerald-500 to-teal-600" },
-  { title: "Manage Inventory", icon: Package, href: "/admin-dashboard/manage-inventory", color: "from-orange-500 to-red-600" },
+  { title: "Stock", icon: Package, href: "/admin-dashboard/manage-inventory", color: "from-orange-500 to-red-600" },
   { title: "Manage Branch", icon: GitBranch, href: "/admin-dashboard/manage-branch", color: "from-sky-500 to-cyan-600", superadminOnly: true },
   { title: "Manage Recipe", icon: BookOpen, href: "/admin-dashboard/manage-recipe", color: "from-amber-500 to-orange-600" },
   { title: "Manage Additional Menu", icon: PlusSquare, href: "/admin-dashboard/manage-additional-menu", color: "from-amber-500 to-orange-600" },

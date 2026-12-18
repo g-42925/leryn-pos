@@ -26,7 +26,7 @@ const RecipeSchema = new Schema(
     branchId: {
       type: Schema.Types.ObjectId,
       ref: 'Branch',
-      required: true,
+      default: null,
     },
     name: {
       type: String,
@@ -40,6 +40,6 @@ const RecipeSchema = new Schema(
   }
 );
 
-RecipeSchema.index({ accountId: 1, branchId: 1, name: 1 }, { unique: true });
+RecipeSchema.index({ accountId: 1, name: 1 }, { unique: true });
 
 export default models.Recipe || model("Recipe", RecipeSchema);

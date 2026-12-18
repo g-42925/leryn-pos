@@ -5,6 +5,7 @@ import Menu from "@/model/menu"
 import Recipe from "@/model/recipe"
 import MenuCategory from "@/model/menu-category"
 import { inventoryItem } from "@/model/inventory-item"
+import PurchaseItem from "@/model/purchase-item"
 import mongoose from "mongoose"
 import { guardAdmin, guardBranch, guardRead, UNAUTHORIZED } from "@/lib/action-guard"
 
@@ -69,8 +70,18 @@ export async function getRecipeCostAction(recipeId: string, accountId: string) {
     if (!recipe) return { success: false, message: "Resep tidak ditemukan", data: null }
 
     const ingredientIds = (recipe.ingredients || []).map((i: any) => i.inventoryItemId)
-    const items = await inventoryItem.find({ _id: { $in: ingredientIds }, accountId }).lean()
+    const [items, purchaseItems] = await Promise.all([
+      inventoryItem.find({ _id: { $in: ingredientIds }, accountId }).lean(),
+      PurchaseItem.find({ _id: { $in: ingredientIds }, accountId }).lean(),
+    ])
     const itemById = new Map((items as any[]).map((i) => [String(i._id), i]))
+    for (const pi of purchaseItems as any[]) {
+      itemById.set(String(pi._id), {
+        ...pi,
+        usageUnit: pi.usageUnit || pi.stockUnit,
+        costPerUsageUnit: Number(pi.averageCostPerUsageUnit) || 0,
+      })
+    }
 
     let totalCost = 0
     const missingCost: string[] = []

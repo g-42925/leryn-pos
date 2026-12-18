@@ -4,20 +4,17 @@ import { useState, useEffect } from "react"
 import Link from "next/link"
 import { GitBranch, Plus, ArrowRight, Loader2, RefreshCw, Store } from "lucide-react"
 import useGlobalState from "@/store/global"
-import { getInventoryTypesAction } from "@/app/actions/manage-inventory"
 import { getBranchesAction, addBranchAction } from "@/app/actions/manage-branch"
 
 export default function ManageBranchPage() {
   const { accountId, hasHydrated } = useGlobalState()
 
   const [branches, setBranches] = useState<any[]>([])
-  const [inventoryTypes, setInventoryTypes] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
 
   // Form State
   const [name, setName] = useState("")
   const [address, setAddress] = useState("")
-  const [inventoryId, setInventoryId] = useState("")
 
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState("")
@@ -26,13 +23,7 @@ export default function ManageBranchPage() {
     if (!accountId) return
     setLoading(true)
     try {
-      // Load both branches and inventory types parallel
-      const [invTypesData, branchesResult] = await Promise.all([
-        getInventoryTypesAction(accountId),
-        getBranchesAction(accountId)
-      ])
-
-      setInventoryTypes(invTypesData || [])
+      const branchesResult = await getBranchesAction(accountId)
 
       if (branchesResult.success) {
         setBranches(branchesResult.data || [])
@@ -58,18 +49,17 @@ export default function ManageBranchPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!name.trim() || !inventoryId) {
-      setError("Nama cabang dan Jenis Inventory wajib diisi!")
+    if (!name.trim()) {
+      setError("Nama cabang wajib diisi!")
       return
     }
     setSubmitting(true)
     setError("")
 
-    const result = await addBranchAction(accountId, name, address, inventoryId)
+    const result = await addBranchAction(accountId, name, address)
     if (result.success) {
       setName("")
       setAddress("")
-      setInventoryId("")
       loadData()
     } else {
       setError(result.message)
@@ -96,15 +86,15 @@ export default function ManageBranchPage() {
   return (
     <main className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-50 p-6 sm:p-10 font-sans">
       <div className="max-w-5xl mx-auto space-y-8">
-        <header className="flex items-center justify-between">
+        <header className="flex items-center justify-between bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <Link href="/admin-dashboard" className="text-sm font-medium text-slate-500 hover:text-sky-600 transition-colors">
+              <Link href="/admin-dashboard" className="text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-sky-700 dark:hover:text-sky-400 transition-colors">
                 &larr; Back to Dashboard
               </Link>
             </div>
-            <h1 className="text-4xl font-extrabold tracking-tight">Manage Branch</h1>
-            <p className="text-slate-500 dark:text-slate-400 mt-2">Kelola daftar cabang dan tetapkan pengelola inventarisasinya.</p>
+            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Manage Branch</h1>
+            <p className="text-slate-600 dark:text-slate-400 mt-2">Kelola daftar cabang dan outlet usaha Anda.</p>
           </div>
           <div className="h-14 w-14 bg-gradient-to-tr from-sky-500 to-cyan-500 rounded-2xl flex items-center justify-center text-white shadow-lg shrink-0 transform rotate-3">
             <GitBranch size={28} />
@@ -115,39 +105,16 @@ export default function ManageBranchPage() {
           <h2 className="text-xl font-bold mb-6">Tambah Cabang Baru</h2>
           {error && <div className="mb-4 p-4 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded-xl text-sm font-medium border border-red-200 dark:border-red-800">{error}</div>}
           <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <div className="space-y-2">
-                <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Nama Cabang / Outlet</label>
-                <input
-                  type="text"
-                  placeholder="Contoh: Cabang Jakarta Pusat"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-sky-500 outline-none transition-all"
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Hubungkan ke Inventory</label>
-                <select
-                  value={inventoryId}
-                  onChange={(e) => setInventoryId(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-sky-500 outline-none transition-all appearance-none"
-                  required
-                >
-                  <option value="" disabled className="dark:bg-slate-900">Pilih Jenis Inventory</option>
-                  {inventoryTypes.map((inv) => (
-                    <option key={inv._id} value={inv._id} className="dark:bg-slate-900">
-                      {inv.name}
-                    </option>
-                  ))}
-                </select>
-                {inventoryTypes.length === 0 && (
-                  <p className="text-xs text-orange-500 mt-1">
-                    Anda belum membuat Inventory. <Link href="/admin-dashboard/manage-inventory" className="underline font-bold">Buat sekarang</Link>.
-                  </p>
-                )}
-              </div>
+            <div className="space-y-2">
+              <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Nama Cabang / Outlet</label>
+              <input
+                type="text"
+                placeholder="Contoh: Cabang Jakarta Pusat"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-sky-500 outline-none transition-all"
+                required
+              />
             </div>
             <div className="space-y-2">
               <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Alamat Cabang (Opsional)</label>
@@ -162,7 +129,7 @@ export default function ManageBranchPage() {
             <div className="flex justify-end">
               <button
                 type="submit"
-                disabled={submitting || inventoryTypes.length === 0}
+                disabled={submitting}
                 className="px-8 py-3 bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white rounded-xl font-semibold transition-all flex items-center justify-center gap-2 shadow-md hover:shadow-lg"
               >
                 {submitting ? <Loader2 className="animate-spin w-5 h-5" /> : <Plus className="w-5 h-5" />}
@@ -173,16 +140,16 @@ export default function ManageBranchPage() {
         </section>
 
         <section className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl px-6 py-4 shadow-sm">
             <h2 className="text-xl font-bold">Daftar Cabang Aktif</h2>
-            <button onClick={loadData} className="text-sky-600 hover:text-sky-700 flex items-center gap-1 text-sm font-medium transition-colors">
+            <button onClick={loadData} className="text-sky-700 dark:text-sky-400 hover:text-sky-800 dark:hover:text-sky-300 flex items-center gap-1 text-sm font-medium transition-colors">
               <RefreshCw size={16} /> <span>Refresh</span>
             </button>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {branches.length === 0 ? (
-              <div className="col-span-full py-16 text-center text-slate-500 dark:text-slate-400 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl">
+              <div className="col-span-full py-16 text-center text-slate-600 dark:text-slate-400 bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl">
                 Belum ada cabang yang terdaftar.
               </div>
             ) : (
@@ -200,15 +167,11 @@ export default function ManageBranchPage() {
                   </div>
 
                   <h3 className="text-xl font-bold mb-1 text-slate-900 dark:text-white">{branch.name}</h3>
-                  <p className="text-sm text-slate-500 dark:text-slate-400 line-clamp-2 min-h-[40px] mb-4">
+                  <p className="text-sm text-slate-600 dark:text-slate-400 line-clamp-2 min-h-[40px] mb-4">
                     {branch.address || "Tidak ada alamat lengkap"}
                   </p>
 
-                  <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center">
-                    <div className="text-xs font-semibold px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-lg">
-                      Inventory: {branch.inventoryName || "Unknown"}
-                    </div>
-                  </div>
+
                 </div>
               ))
             )}

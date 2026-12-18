@@ -11,7 +11,6 @@ const PurchaseSchema = new Schema(
     itemName: { type: String, required: true, trim: true },
     purchaseDate: { type: Date, default: Date.now },
     supplier: { type: String, default: "", trim: true },
-    invoiceNumber: { type: String, default: "", trim: true },
     // Kuantitas dalam satuan stok (stockUnit).
     quantity: { type: Number, required: true, min: 0.0001 },
     stockUnit: { type: String, default: "" },

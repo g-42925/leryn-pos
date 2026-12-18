@@ -83,7 +83,6 @@ export async function distributeStockAction(
 
     if (!branchItemDoc) {
       branchItemDoc = await inventoryItem.create({
-        inventoryTypeId: (targetBranch as any).inventoryId,
         accountId,
         branchId: payload.branchId,
         purchaseItemId: item._id,
