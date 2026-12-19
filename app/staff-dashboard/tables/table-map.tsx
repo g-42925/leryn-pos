@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback } from "react"
+import { getActiveShiftsForBranchAction } from "@/app/actions/manage-shift"
 import { saveMasterDataToOffline } from "@/lib/offline-sync"
 import { Users, Package, Clock, LogIn } from "lucide-react"
 import { OrderModal } from "./order-modal"
@@ -37,14 +38,49 @@ export function TableMap({ areas, tables, menus, categories, taxes, promotions, 
 
   // ── Shift state: pilih shift saat halaman dimuat ──────────────────────────
   // null = belum dipilih, "" = tidak ada shift aktif
+  const [shifts, setShifts] = useState<any[]>(activeShifts)
   const [chosenShiftId, setChosenShiftId] = useState<string | null>(
     activeShifts.length === 1 ? activeShifts[0]._id : (activeShifts.length === 0 ? "" : null)
   )
   const [tempShiftId, setTempShiftId] = useState<string>(activeShifts[0]?._id || "")
 
+  useEffect(() => {
+    setShifts(activeShifts)
+  }, [activeShifts])
+
+  const refreshActiveShifts = useCallback(async () => {
+    const res = await getActiveShiftsForBranchAction(accountId, branchId)
+    if (res.success) setShifts(res.data || [])
+  }, [accountId, branchId])
+
+  // Poll shift aktif agar perubahan dari kasir (buka/tutup shift) langsung terlihat.
+  useEffect(() => {
+    const interval = setInterval(refreshActiveShifts, 3000)
+    const onFocus = () => { refreshActiveShifts() }
+    window.addEventListener("focus", onFocus)
+    document.addEventListener("visibilitychange", onFocus)
+    return () => {
+      clearInterval(interval)
+      window.removeEventListener("focus", onFocus)
+      document.removeEventListener("visibilitychange", onFocus)
+    }
+  }, [refreshActiveShifts])
+
+  // Sinkronkan pilihan shift dengan daftar shift aktif terbaru.
+  useEffect(() => {
+    setChosenShiftId((prev) => {
+      const exists = prev && prev !== "" && shifts.some((s) => s._id === prev)
+      if (exists) return prev
+      if (shifts.length === 0) return ""
+      if (shifts.length === 1) return shifts[0]._id
+      return null
+    })
+    setTempShiftId((prev) => (shifts.some((s) => s._id === prev) ? prev : (shifts[0]?._id || "")))
+  }, [shifts])
+
   const activeTables = tables.filter((t) => t.tableAreaId === activeAreaId)
   const activeArea = areas.find(a => a._id === activeAreaId)
-  const chosenShift = activeShifts.find(s => s._id === chosenShiftId)
+  const chosenShift = shifts.find(s => s._id === chosenShiftId)
 
   // ── Layar: Belum ada shift aktif ──────────────────────────────────────────
   if (chosenShiftId === "") {
@@ -78,7 +114,7 @@ export function TableMap({ areas, tables, menus, categories, taxes, promotions, 
         </div>
 
         <div className="w-full space-y-3">
-          {activeShifts.map((shift: any) => (
+          {shifts.map((shift: any) => (
             <button
               key={shift._id}
               onClick={() => setTempShiftId(shift._id)}
