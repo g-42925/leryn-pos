@@ -4,6 +4,7 @@ import { connectToDatabase } from "@/lib/mongodb"
 import PreparedStock from "@/model/prepared-stock"
 import PreparedIngredient from "@/model/prepared-ingredient"
 import { inventoryItem } from "@/model/inventory-item"
+import Branch from "@/model/branch"
 import { guardAdmin, guardRead, UNAUTHORIZED } from "@/lib/action-guard"
 import { resolveAdminScope } from "@/lib/auth"
 import { applyStockMovement } from "@/lib/inventory"
@@ -22,7 +23,7 @@ export async function getPreparedStocksAction(accountId: string) {
     }
 
     const stocks = await PreparedStock.find(filter)
-      .populate("branchId", "name")
+      .populate({ path: "branchId", model: Branch, select: "name" })
       .sort({ name: 1 })
       .lean()
     return { success: true, data: JSON.parse(JSON.stringify(stocks)) }
