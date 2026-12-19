@@ -28,14 +28,11 @@ function StockManager({ item, accountId, onUpdate, disabled, preparedOptions = [
   const [preparedId, setPreparedId] = useState("")
   const [resultQty, setResultQty] = useState("")
   const [resultUnit, setResultUnit] = useState("")
-  const [rawUnit, setRawUnit] = useState("")
   const selectedPrepared = preparedOptions.find((p) => p._id === preparedId) || null
   const resultUnitOptions = selectedPrepared
     ? Array.from(new Set([selectedPrepared.usageUnit, selectedPrepared.unit]))
     : []
   const activeResultUnit = resultUnit || selectedPrepared?.usageUnit || ""
-  const activeRawUnit = rawUnit || item.usageUnit
-  const rawUnitOptions = item.unit !== item.usageUnit ? [item.usageUnit, item.unit] : [item.usageUnit]
 
   const handleConvert = async () => {
     const rawAmount = Number(amount)
@@ -46,7 +43,6 @@ function StockManager({ item, accountId, onUpdate, disabled, preparedOptions = [
       item._id,
       preparedId,
       rawAmount,
-      activeRawUnit,
       resultQty.trim() === "" ? undefined : Number(resultQty),
       resultQty.trim() === "" ? undefined : activeResultUnit
     )
@@ -95,33 +91,18 @@ function StockManager({ item, accountId, onUpdate, disabled, preparedOptions = [
             <option key={p._id} value={p._id}>{p.name}</option>
           ))}
         </select>
-        <div className="flex items-center gap-2">
-          <input
-            type="number"
-            min="0"
-            step="any"
-            value={amount}
-            onChange={e => setAmount(e.target.value)}
-            className="flex-1 min-w-0 px-2 py-1.5 text-sm border border-slate-300 dark:border-slate-700 dark:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-500"
-            placeholder={`Jumlah pakai (${activeRawUnit})`}
-            aria-label={`Jumlah bahan mentah ${item.name}`}
-            autoFocus
-            disabled={loading}
-          />
-          {rawUnitOptions.length > 1 && (
-            <select
-              value={activeRawUnit}
-              onChange={(e) => setRawUnit(e.target.value)}
-              disabled={loading}
-              aria-label={`Satuan jumlah bahan mentah ${item.name}`}
-              className="px-2 py-1.5 text-sm border border-slate-300 dark:border-slate-700 dark:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-500"
-            >
-              {rawUnitOptions.map((u) => (
-                <option key={u} value={u}>{u}</option>
-              ))}
-            </select>
-          )}
-        </div>
+        <input
+          type="number"
+          min="0"
+          step="any"
+          value={amount}
+          onChange={e => setAmount(e.target.value)}
+          className="w-full px-2 py-1.5 text-sm border border-slate-300 dark:border-slate-700 dark:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-500"
+          placeholder={`Jumlah pakai (${item.usageUnit})`}
+          aria-label={`Jumlah pakai bahan mentah ${item.name}`}
+          autoFocus
+          disabled={loading}
+        />
         <div className="flex items-center gap-2">
           <input
             type="number"
@@ -157,7 +138,7 @@ function StockManager({ item, accountId, onUpdate, disabled, preparedOptions = [
           <button onClick={handleConvert} disabled={loading || !preparedId} className="px-3 py-1.5 bg-teal-600 text-white rounded-md text-sm font-medium hover:bg-teal-700 disabled:opacity-50 transition-colors shadow-sm">
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Ubah"}
           </button>
-          <button onClick={() => { setMode(null); setAmount(""); setResultQty(""); setResultUnit(""); setRawUnit(""); setPreparedId("") }} disabled={loading} className="px-3 py-1.5 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium rounded-md text-sm hover:bg-slate-300 dark:hover:bg-slate-600 disabled:opacity-50 transition-colors shadow-sm">
+          <button onClick={() => { setMode(null); setAmount(""); setResultQty(""); setResultUnit(""); setPreparedId("") }} disabled={loading} className="px-3 py-1.5 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium rounded-md text-sm hover:bg-slate-300 dark:hover:bg-slate-600 disabled:opacity-50 transition-colors shadow-sm">
             Batal
           </button>
         </div>
