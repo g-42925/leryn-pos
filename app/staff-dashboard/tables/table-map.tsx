@@ -82,15 +82,13 @@ export function TableMap({ areas, tables, menus, categories, taxes, promotions, 
             <button
               key={shift._id}
               onClick={() => setTempShiftId(shift._id)}
-              className={`w-full flex items-center gap-4 p-4 rounded-2xl border-2 transition-all text-left ${
-                tempShiftId === shift._id
+              className={`w-full flex items-center gap-4 p-4 rounded-2xl border-2 transition-all text-left ${tempShiftId === shift._id
                   ? "border-teal-500 bg-teal-50"
                   : "border-gray-100 bg-gray-50 hover:border-gray-300"
-              }`}
+                }`}
             >
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
-                tempShiftId === shift._id ? "bg-teal-600 text-white" : "bg-gray-200 text-gray-700"
-              }`}>
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${tempShiftId === shift._id ? "bg-teal-600 text-white" : "bg-gray-200 text-gray-700"
+                }`}>
                 <Clock size={18} />
               </div>
               <div>
@@ -126,40 +124,15 @@ export function TableMap({ areas, tables, menus, categories, taxes, promotions, 
     <div className="h-full flex flex-col gap-4">
       {/* Header bar: info shift aktif + area tabs + take away */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        {/* Shift indicator */}
-        <div className="flex items-center gap-2 bg-teal-50 border border-teal-100 rounded-xl px-3 sm:px-4 py-2 shrink-0 min-w-0">
-          <div className="w-2 h-2 rounded-full bg-teal-500 animate-pulse shrink-0" />
-          <span className="text-teal-700 font-bold text-sm whitespace-nowrap">
-            Shift {new Date(chosenShift?.openedAt || 0).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}
-          </span>
-          <span className="hidden sm:inline text-teal-700 text-xs font-medium whitespace-nowrap">
-            · Pesanan #{String((chosenShift?.orderCounter || 0) + 1).padStart(3, "0")} berikutnya
-          </span>
-          <details className="ml-auto sm:ml-2">
-            <summary
-              role="button"
-              onClick={(e) => {
-                e.preventDefault()
-                setChosenShiftId(null)
-              }}
-              className="list-none cursor-pointer text-xs text-teal-700 hover:text-teal-900 font-semibold underline underline-offset-2 px-2 py-1.5"
-            >
-              Ganti
-            </summary>
-            <div className="fixed inset-0 z-50 overflow-auto bg-[#f8fafc]">{shiftPicker}</div>
-          </details>
-        </div>
-
         <div className="flex items-center gap-2 flex-1 overflow-x-auto">
           {areas.map((area) => (
             <button
               key={area._id}
               onClick={() => setActiveAreaId(area._id)}
-              className={`shrink-0 px-4 sm:px-5 py-2 rounded-xl font-semibold text-sm transition-all shadow-sm ${
-                activeAreaId === area._id
+              className={`shrink-0 px-4 sm:px-5 py-2 rounded-xl font-semibold text-sm transition-all shadow-sm ${activeAreaId === area._id
                   ? "bg-teal-500 text-white shadow-md shadow-teal-500/30 scale-105"
                   : "bg-white text-gray-600 border border-gray-200 hover:bg-gray-50"
-              }`}
+                }`}
             >
               {area.name}
             </button>
@@ -184,23 +157,19 @@ export function TableMap({ areas, tables, menus, categories, taxes, promotions, 
               key={table._id}
               onClick={() => (isOccupied ? setAddItemsTable(table) : setSelectedTable(table))}
               style={{ left: table.x, top: table.y }}
-              className={`absolute w-28 h-28 rounded-2xl flex flex-col items-center justify-center p-3 shadow-xl transition-transform hover:scale-105 ${
-                isOccupied ? "cursor-pointer" : "cursor-pointer"
-              } ring-4 ring-offset-2 ring-transparent ${
-                isOccupied
+              className={`absolute w-28 h-28 rounded-2xl flex flex-col items-center justify-center p-3 shadow-xl transition-transform hover:scale-105 ${isOccupied ? "cursor-pointer" : "cursor-pointer"
+                } ring-4 ring-offset-2 ring-transparent ${isOccupied
                   ? "bg-red-50 text-red-900 border-2 border-red-200 ring-red-100 opacity-80"
                   : "bg-white text-gray-800 border-2 border-gray-200 ring-teal-50 hover:border-teal-500 hover:text-teal-700"
-              }`}
+                }`}
             >
               <div className="font-black text-lg mb-1">{table.name}</div>
-              <div className={`flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full ${
-                isOccupied ? "bg-red-100 text-red-800" : "bg-gray-100 text-gray-700"
-              }`}>
+              <div className={`flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full ${isOccupied ? "bg-red-100 text-red-800" : "bg-gray-100 text-gray-700"
+                }`}>
                 <Users size={12} /> {table.capacity}
               </div>
-              <div className={`text-[10px] font-black uppercase tracking-wider mt-2 ${
-                isOccupied ? "text-red-700" : "text-teal-700"
-              }`}>
+              <div className={`text-[10px] font-black uppercase tracking-wider mt-2 ${isOccupied ? "text-red-700" : "text-teal-700"
+                }`}>
                 {isOccupied ? "Terisi" : "Tersedia"}
               </div>
             </div>
