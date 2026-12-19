@@ -28,7 +28,8 @@ const UNIT_LABELS: Record<string, string> = {
   PCS: "Pieces (pcs)",
 }
 
-function unitLabel(unit: string) {
+function unitLabel(unit?: string) {
+  if (!unit) return ""
   return UNIT_LABELS[unit.toUpperCase()] || unit
 }
 
@@ -41,7 +42,8 @@ function StockManager({ item, accountId, onUpdate, disabled, preparedOptions = [
   const [rawUnit, setRawUnit] = useState("")
   const selectedPrepared = preparedOptions.find((p) => p._id === preparedId) || null
   const activeRawUnit = rawUnit || item.usageUnit
-  const rawUnitOptions = item.unit !== item.usageUnit ? [item.usageUnit, item.unit] : [item.usageUnit]
+  const stockUnit = item.stockUnit || item.unit
+  const rawUnitOptions = stockUnit && stockUnit !== item.usageUnit ? [item.usageUnit, stockUnit] : [item.usageUnit]
 
   const handleConvert = async () => {
     const rawAmount = Number(amount)

@@ -73,7 +73,8 @@ export async function convertRawToPreparedStockAction(
 
     // Jumlah raw bisa diisi dalam satuan stok (mis. KG) atau satuan pakai (mis. G).
     const rawConversion = Number(rawItem.conversionValue) || 1
-    const rawInStockUnit = rawUnit === rawItem.unit && rawItem.unit !== rawItem.usageUnit
+    const rawStockUnit = rawItem.stockUnit || rawItem.unit
+    const rawInStockUnit = rawUnit === rawStockUnit && rawStockUnit !== rawItem.usageUnit
     const rawAmountInUsageUnit = rawInStockUnit ? amount * rawConversion : amount
 
     // Hasil prepared stock mengikuti jumlah raw: 1 KG beras = 1000 G nasi.
