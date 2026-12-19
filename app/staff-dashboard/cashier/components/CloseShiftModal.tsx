@@ -63,7 +63,7 @@ export function CloseShiftModal({ shift, onClose, onShiftClosed }: CloseShiftMod
           onShiftClosed()
         }, 2000)
       } else {
-        setError("Gagal menutup shift, pastikan tidak ada pesanan yang sedang berlangsung.")
+        setError("Gagal menutup shift, pastikan tidak ada pesanan yang sedang berlangsung")
       }
     })
   }
@@ -186,14 +186,14 @@ export function CloseShiftModal({ shift, onClose, onShiftClosed }: CloseShiftMod
                 onChange={handleCashChange}
                 onKeyDown={(e) => { if (e.key === "Enter") handleClose() }}
                 className={`w-full pl-12 pr-4 py-3.5 border-2 rounded-xl text-base font-semibold text-slate-800 transition-colors outline-none focus:ring-2 focus:ring-amber-500/30 ${error
-                    ? "border-red-400 bg-red-50 focus:border-red-500"
-                    : "border-slate-200 bg-slate-50 focus:border-amber-500 focus:bg-white"
+                  ? "border-red-400 bg-red-50 focus:border-red-500"
+                  : "border-slate-200 bg-slate-50 focus:border-amber-500 focus:bg-white"
                   }`}
               />
             </div>
             {error && (
               <p className="mt-2 text-sm text-red-600 flex items-center gap-1.5">
-                <X size={14} /> {error}
+                {error}
               </p>
             )}
           </div>
@@ -201,10 +201,10 @@ export function CloseShiftModal({ shift, onClose, onShiftClosed }: CloseShiftMod
           {/* Selisih live */}
           {actualCash !== "" && (
             <div className={`rounded-xl p-4 flex items-center gap-3 ${difference === 0
-                ? "bg-emerald-50 border border-emerald-100"
-                : difference > 0
-                  ? "bg-blue-50 border border-blue-100"
-                  : "bg-red-50 border border-red-100"
+              ? "bg-emerald-50 border border-emerald-100"
+              : difference > 0
+                ? "bg-blue-50 border border-blue-100"
+                : "bg-red-50 border border-red-100"
               }`}>
               {difference === 0 ? (
                 <Minus size={20} className="text-emerald-500 shrink-0" />
