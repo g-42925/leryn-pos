@@ -63,7 +63,7 @@ export function CloseShiftModal({ shift, onClose, onShiftClosed }: CloseShiftMod
           onShiftClosed()
         }, 2000)
       } else {
-        setError("Gagal menutup shift, pastikan tidak ada pesanan yang sedang berlangsung")
+        setError("Gagal menutup shift, pastikan tidak ada pesanan yang aktif")
       }
     })
   }
