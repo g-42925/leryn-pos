@@ -241,7 +241,7 @@ export async function activateOrderAction(orderId: string, accountId: string, br
       const menu = await Menu.findOne({ _id: item.menuId, accountId, branchId }).lean()
       if (!menu) continue
 
-      const recipe = await Recipe.findOne({ _id: menu.recipeId, accountId, branchId }).lean()
+      const recipe = await Recipe.findOne({ _id: menu.recipeId, accountId }).lean()
       if (!recipe) continue
 
       for (const ingredient of recipe.ingredients) {
@@ -398,7 +398,7 @@ export async function addItemsToActiveOrderAction(
     for (const item of newItems) {
       const menu = await Menu.findOne({ _id: item.menuId, accountId, branchId }).lean()
       if (!menu || !(menu as any).recipeId) continue
-      const recipe = await Recipe.findOne({ _id: (menu as any).recipeId, accountId, branchId }).lean()
+      const recipe = await Recipe.findOne({ _id: (menu as any).recipeId, accountId }).lean()
       if (!recipe) continue
       for (const ingredient of (recipe as any).ingredients) {
         const invId = ingredient.inventoryItemId.toString()
@@ -615,7 +615,7 @@ export async function voidOrderAction(orderId: string, voidReason: string) {
       for (const item of order.items) {
         const menu = await Menu.findOne({ _id: item.menuId, accountId, branchId }).lean()
         if (!menu) continue
-        const recipe = await Recipe.findOne({ _id: menu.recipeId, accountId, branchId }).lean()
+        const recipe = await Recipe.findOne({ _id: menu.recipeId, accountId }).lean()
         if (!recipe) continue
 
         const itemRequirements: Record<string, number> = {}
