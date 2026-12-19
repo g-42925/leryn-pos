@@ -237,7 +237,6 @@ export async function refreshMenuAvailability(
 
   const recipes = await Recipe.find({
     accountId,
-    branchId,
     "ingredients.inventoryItemId": { $in: depleted.map((d: any) => d._id) },
   }).lean()
   if (!recipes.length) return

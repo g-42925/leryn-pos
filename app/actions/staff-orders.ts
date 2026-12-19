@@ -7,12 +7,68 @@ import Order from "@/model/order"
 import Menu from "@/model/menu"
 import Recipe from "@/model/recipe"
 import { inventoryItem } from "@/model/inventory-item"
+import PreparedStock from "@/model/prepared-stock"
 import Table from "@/model/table"
 import { deductStockAtomic, refreshMenuAvailability, restoreStockAtomic } from "@/lib/inventory"
 import { priceOrderInput, totalsForExistingItems } from "@/lib/order-pricing"
 import { refundMidtransTransaction } from "@/app/actions/midtrans"
 import { assertCapability } from "@/lib/staff-permission"
 import Shift from "@/model/shift"
+
+type ResolvedStock =
+  | { kind: "inventory"; itemId: string; name: string }
+  | { kind: "prepared"; stockId: string; name: string }
+
+async function resolveRecipeIngredientStock(
+  refId: string,
+  accountId: string,
+  branchId: string
+): Promise<ResolvedStock | null> {
+  const invById = await inventoryItem.findOne({ _id: refId, accountId }, { name: 1 }).lean()
+  if (invById) return { kind: "inventory", itemId: refId, name: (invById as any).name }
+  const invByPurchase = await inventoryItem.findOne({ purchaseItemId: refId, accountId, branchId }, { name: 1 }).lean()
+  if (invByPurchase) return { kind: "inventory", itemId: String(invByPurchase._id), name: (invByPurchase as any).name }
+  const prepared = await PreparedStock.findOne({ preparedIngredientId: refId, accountId, branchId }, { name: 1 }).lean()
+  if (prepared) return { kind: "prepared", stockId: String(prepared._id), name: (prepared as any).name }
+  return null
+}
+
+async function deductResolvedStock(stock: ResolvedStock, accountId: string, amount: number, source = "penjualan") {
+  if (stock.kind === "inventory") {
+    return deductStockAtomic({ itemId: stock.itemId, accountId, amount, source })
+  }
+  const updated = await PreparedStock.findOneAndUpdate(
+    { _id: stock.stockId, accountId, usageQty: { $gte: amount } },
+    { $inc: { usageQty: -amount } },
+    { new: true }
+  )
+  if (!updated) return { success: false as const, message: "Stok tidak mencukupi" }
+  const conversion = Number(updated.conversionValue) || 1
+  await PreparedStock.updateOne(
+    { _id: updated._id },
+    { $set: { stockQty: (Number(updated.usageQty) || 0) / conversion } }
+  )
+  return { success: true as const }
+}
+
+async function restoreResolvedStock(stock: ResolvedStock, accountId: string, amount: number, source?: string) {
+  if (stock.kind === "inventory") {
+    return restoreStockAtomic({ itemId: stock.itemId, accountId, amount, source })
+  }
+  const updated = await PreparedStock.findOneAndUpdate(
+    { _id: stock.stockId, accountId },
+    { $inc: { usageQty: amount } },
+    { new: true }
+  )
+  if (updated) {
+    const conversion = Number(updated.conversionValue) || 1
+    await PreparedStock.updateOne(
+      { _id: updated._id },
+      { $set: { stockQty: (Number(updated.usageQty) || 0) / conversion } }
+    )
+  }
+  return { success: true as const }
+}
 
 async function getStaffContext() {
   const session = await getStaffSession()
@@ -252,24 +308,29 @@ export async function activateOrderAction(orderId: string, accountId: string, br
     }
 
     // 3. Potong stok secara ATOMIK, dengan kompensasi bila ada yang gagal.
-    const deducted: { itemId: string; amount: number }[] = []
+    const deducted: { stock: ResolvedStock; amount: number }[] = []
     for (const [invId, totalQtyNeeded] of Object.entries(inventoryRequirements)) {
-      const result = await deductStockAtomic({
-        itemId: invId,
-        accountId,
-        amount: Number(totalQtyNeeded),
-      })
-      if (!result.success) {
+      const stock = await resolveRecipeIngredientStock(invId, accountId, branchId)
+      if (!stock) {
         for (const d of deducted) {
-          await restoreStockAtomic({ itemId: d.itemId, accountId, amount: d.amount })
+          await restoreResolvedStock(d.stock, accountId, d.amount)
         }
-        const missing = await inventoryItem.findOne({ _id: invId, accountId, branchId }, { name: 1 }).lean()
         return {
           success: false,
-          message: `Stok bahan baku '${(missing as any)?.name || invId}' tidak mencukupi. (Butuh: ${totalQtyNeeded})`,
+          message: `Bahan resep '${invId}' tidak ditemukan di stok cabang ini.`,
         }
       }
-      deducted.push({ itemId: invId, amount: Number(totalQtyNeeded) })
+      const result = await deductResolvedStock(stock, accountId, Number(totalQtyNeeded))
+      if (!result.success) {
+        for (const d of deducted) {
+          await restoreResolvedStock(d.stock, accountId, d.amount)
+        }
+        return {
+          success: false,
+          message: `Stok bahan baku '${stock.name || invId}' tidak mencukupi. (Butuh: ${totalQtyNeeded})`,
+        }
+      }
+      deducted.push({ stock, amount: Number(totalQtyNeeded) })
     }
 
     // 5. Inisialisasi seatPayments jika belum ada
@@ -323,14 +384,18 @@ export async function activateOrderAction(orderId: string, accountId: string, br
       // Simpan gagal: kembalikan seluruh potongan stok agar tidak ada
       // stok yang hilang tanpa transaksi.
       for (const d of deducted) {
-        await restoreStockAtomic({ itemId: d.itemId, accountId, amount: d.amount })
+        await restoreResolvedStock(d.stock, accountId, d.amount)
       }
       return { success: false, message: `Gagal mengaktifkan pesanan: ${saveError.message}` }
     }
 
     // 7. Menu yang bahannya habis otomatis tidak bisa dipesan lagi.
     try {
-      await refreshMenuAvailability(accountId, branchId, deducted.map((d) => d.itemId))
+      await refreshMenuAvailability(
+        accountId,
+        branchId,
+        deducted.filter((d) => d.stock.kind === "inventory").map((d) => (d.stock as { kind: "inventory"; itemId: string }).itemId)
+      )
     } catch (availabilityError) {
       console.error("Gagal memperbarui ketersediaan menu:", availabilityError)
     }
@@ -406,20 +471,29 @@ export async function addItemsToActiveOrderAction(
       }
     }
 
-    const deducted: { itemId: string; amount: number }[] = []
+    const deducted: { stock: ResolvedStock; amount: number }[] = []
     for (const [invId, amount] of Object.entries(requirements)) {
-      const result = await deductStockAtomic({ itemId: invId, accountId, amount })
-      if (!result.success) {
+      const stock = await resolveRecipeIngredientStock(invId, accountId, branchId)
+      if (!stock) {
         for (const d of deducted) {
-          await restoreStockAtomic({ itemId: d.itemId, accountId, amount: d.amount })
+          await restoreResolvedStock(d.stock, accountId, d.amount)
         }
-        const missing = await inventoryItem.findOne({ _id: invId, accountId }, { name: 1 }).lean()
         return {
           success: false,
-          message: `Stok bahan baku '${(missing as any)?.name || invId}' tidak mencukupi.`,
+          message: `Bahan resep '${invId}' tidak ditemukan di stok cabang ini.`,
         }
       }
-      deducted.push({ itemId: invId, amount })
+      const result = await deductResolvedStock(stock, accountId, amount)
+      if (!result.success) {
+        for (const d of deducted) {
+          await restoreResolvedStock(d.stock, accountId, d.amount)
+        }
+        return {
+          success: false,
+          message: `Stok bahan baku '${stock.name || invId}' tidak mencukupi.`,
+        }
+      }
+      deducted.push({ stock, amount })
     }
 
     order.items = [...order.items, ...newItems] as any
@@ -500,7 +574,11 @@ export async function addItemsToActiveOrderAction(
     await order.save()
 
     try {
-      await refreshMenuAvailability(accountId, branchId, deducted.map((d) => d.itemId))
+      await refreshMenuAvailability(
+        accountId,
+        branchId,
+        deducted.filter((d) => d.stock.kind === "inventory").map((d) => (d.stock as { kind: "inventory"; itemId: string }).itemId)
+      )
     } catch (availabilityError) {
       console.error("Gagal memperbarui ketersediaan menu:", availabilityError)
     }
@@ -628,15 +706,18 @@ export async function voidOrderAction(orderId: string, voidReason: string) {
         const isPreparingOrReady = item.status === "preparing" || item.status === "ready" || item.status === "served"
 
         for (const [invId, totalQtyNeeded] of Object.entries(itemRequirements)) {
+          const stock = await resolveRecipeIngredientStock(invId, accountId, branchId)
+          if (!stock) continue
+          const amount = Number(totalQtyNeeded)
           if (!isPreparingOrReady) {
             // Jika belum dimasak (pending), kembalikan ke stok murni
-            await restoreStockAtomic({ itemId: invId, accountId, amount: Number(totalQtyNeeded), source: "void - dikembalikan" });
+            await restoreResolvedStock(stock, accountId, amount, "void - dikembalikan");
           } else {
             // Jika sudah/sedang dimasak, catat sebagai waste by cancel.
             // Karena saat aktif sudah dicatat sebagai pengeluaran (penjualan),
             // kita harus kembalikan dulu (koreksi), lalu keluarkan lagi sebagai waste.
-            await restoreStockAtomic({ itemId: invId, accountId, amount: Number(totalQtyNeeded), source: "koreksi batal pesanan" });
-            await deductStockAtomic({ itemId: invId, accountId, amount: Number(totalQtyNeeded), source: "pembatalan" });
+            await restoreResolvedStock(stock, accountId, amount, "koreksi batal pesanan");
+            await deductResolvedStock(stock, accountId, amount, "pembatalan");
           }
         }
       }
