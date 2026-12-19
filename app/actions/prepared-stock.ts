@@ -41,6 +41,7 @@ export async function convertRawToPreparedStockAction(
   inventoryItemId: string,
   preparedIngredientId: string,
   rawAmount: number,
+  rawUnit: string | undefined,
   resultUsageQty?: number,
   resultUnit?: string
 ) {
@@ -79,12 +80,17 @@ export async function convertRawToPreparedStockAction(
       return { success: false, message: `Satuan pakai berbeda (${rawItem.usageUnit} vs ${prepared.usageUnit}); isi jumlah hasil prepared stock secara manual.` }
     }
 
+    // Jumlah raw bisa diisi dalam satuan stok (mis. KG) atau satuan pakai (mis. G).
+    const rawConversion = Number(rawItem.conversionValue) || 1
+    const rawInStockUnit = rawUnit === rawItem.unit && rawItem.unit !== rawItem.usageUnit
+    const rawAmountInUsageUnit = rawInStockUnit ? amount * rawConversion : amount
+
     // Hasil bisa diisi dalam satuan stok (mis. KG) atau satuan pakai (mis. G).
     const conversion = Number(prepared.conversionValue) || 1
     const resultInStockUnit = resultUnit === prepared.unit && prepared.unit !== prepared.usageUnit
     const resultUsageQtyNormalized = resultInStockUnit ? resultQty * conversion : resultQty
 
-    if (rawItem.usageQty < amount) {
+    if (rawItem.usageQty < rawAmountInUsageUnit) {
       return { success: false, message: "Stok raw stock tidak mencukupi." }
     }
 
@@ -92,7 +98,7 @@ export async function convertRawToPreparedStockAction(
       itemId: rawItem._id,
       accountId,
       type: "out",
-      amount,
+      amount: rawAmountInUsageUnit,
       source: `prepared:${prepared.name}`,
     })
     if (!movement.success) return { success: false, message: movement.message }
