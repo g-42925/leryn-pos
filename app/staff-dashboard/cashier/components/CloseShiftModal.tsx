@@ -39,7 +39,7 @@ export function CloseShiftModal({ shift, onClose, onShiftClosed }: CloseShiftMod
   const totalCashIn = (shift?.cashDrawerTransactions || [])
     .filter((t: any) => t.type === "in")
     .reduce((acc: number, t: any) => acc + t.amount, 0)
-    
+
   const totalCashOut = (shift?.cashDrawerTransactions || [])
     .filter((t: any) => t.type === "out")
     .reduce((acc: number, t: any) => acc + t.amount, 0)
@@ -63,7 +63,7 @@ export function CloseShiftModal({ shift, onClose, onShiftClosed }: CloseShiftMod
           onShiftClosed()
         }, 2000)
       } else {
-        setError(res.message || "Gagal menutup shift.")
+        setError("Gagal menutup shift, pastikan tidak ada pesanan yang sedang berlangsung.")
       }
     })
   }
@@ -136,7 +136,7 @@ export function CloseShiftModal({ shift, onClose, onShiftClosed }: CloseShiftMod
                 <p className="font-bold text-red-800 text-sm">-{fmt(totalCashOut)}</p>
               </button>
             </div>
-            
+
             {showTransactions && (
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 max-h-40 overflow-y-auto animate-in slide-in-from-top-2 fade-in duration-200">
                 <div className="flex items-center justify-between mb-2">
@@ -185,11 +185,10 @@ export function CloseShiftModal({ shift, onClose, onShiftClosed }: CloseShiftMod
                 value={formatDisplay(actualCash)}
                 onChange={handleCashChange}
                 onKeyDown={(e) => { if (e.key === "Enter") handleClose() }}
-                className={`w-full pl-12 pr-4 py-3.5 border-2 rounded-xl text-base font-semibold text-slate-800 transition-colors outline-none focus:ring-2 focus:ring-amber-500/30 ${
-                  error
+                className={`w-full pl-12 pr-4 py-3.5 border-2 rounded-xl text-base font-semibold text-slate-800 transition-colors outline-none focus:ring-2 focus:ring-amber-500/30 ${error
                     ? "border-red-400 bg-red-50 focus:border-red-500"
                     : "border-slate-200 bg-slate-50 focus:border-amber-500 focus:bg-white"
-                }`}
+                  }`}
               />
             </div>
             {error && (
@@ -201,13 +200,12 @@ export function CloseShiftModal({ shift, onClose, onShiftClosed }: CloseShiftMod
 
           {/* Selisih live */}
           {actualCash !== "" && (
-            <div className={`rounded-xl p-4 flex items-center gap-3 ${
-              difference === 0
+            <div className={`rounded-xl p-4 flex items-center gap-3 ${difference === 0
                 ? "bg-emerald-50 border border-emerald-100"
                 : difference > 0
-                ? "bg-blue-50 border border-blue-100"
-                : "bg-red-50 border border-red-100"
-            }`}>
+                  ? "bg-blue-50 border border-blue-100"
+                  : "bg-red-50 border border-red-100"
+              }`}>
               {difference === 0 ? (
                 <Minus size={20} className="text-emerald-500 shrink-0" />
               ) : difference > 0 ? (
@@ -216,14 +214,12 @@ export function CloseShiftModal({ shift, onClose, onShiftClosed }: CloseShiftMod
                 <TrendingDown size={20} className="text-red-500 shrink-0" />
               )}
               <div>
-                <p className={`text-xs font-semibold mb-0.5 ${
-                  difference === 0 ? "text-emerald-700" : difference > 0 ? "text-blue-700" : "text-red-700"
-                }`}>
+                <p className={`text-xs font-semibold mb-0.5 ${difference === 0 ? "text-emerald-700" : difference > 0 ? "text-blue-700" : "text-red-700"
+                  }`}>
                   {difference === 0 ? "Kas Sesuai" : difference > 0 ? "Kas Lebih" : "Kas Kurang"}
                 </p>
-                <p className={`text-xl font-black ${
-                  difference === 0 ? "text-emerald-800" : difference > 0 ? "text-blue-800" : "text-red-800"
-                }`}>
+                <p className={`text-xl font-black ${difference === 0 ? "text-emerald-800" : difference > 0 ? "text-blue-800" : "text-red-800"
+                  }`}>
                   {difference > 0 ? "+" : ""}{fmt(difference)}
                 </p>
               </div>
