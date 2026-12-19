@@ -24,21 +24,21 @@ export default function KdsPage() {
     try {
       audioCtxRef.current ??= new AudioContext()
       const ctx = audioCtxRef.current
-      // Dua nada naik: "ding-ding" khas antrean dapur
-      ;[880, 1174.7].forEach((freq, i) => {
-        const osc = ctx.createOscillator()
-        const gain = ctx.createGain()
-        osc.type = "sine"
-        osc.frequency.value = freq
-        const start = ctx.currentTime + i * 0.18
-        gain.gain.setValueAtTime(0.0001, start)
-        gain.gain.exponentialRampToValueAtTime(0.25, start + 0.02)
-        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.16)
-        osc.connect(gain).connect(ctx.destination)
-        osc.start(start)
-        osc.stop(start + 0.18)
-      })
-    } catch {}
+        // Dua nada naik: "ding-ding" khas antrean dapur
+        ;[880, 1174.7].forEach((freq, i) => {
+          const osc = ctx.createOscillator()
+          const gain = ctx.createGain()
+          osc.type = "sine"
+          osc.frequency.value = freq
+          const start = ctx.currentTime + i * 0.18
+          gain.gain.setValueAtTime(0.0001, start)
+          gain.gain.exponentialRampToValueAtTime(0.25, start + 0.02)
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.16)
+          osc.connect(gain).connect(ctx.destination)
+          osc.start(start)
+          osc.stop(start + 0.18)
+        })
+    } catch { }
   }, [soundEnabled])
 
   // SSE Listener untuk menerima order offline yang dilempar waitress via LAN
@@ -71,11 +71,11 @@ export default function KdsPage() {
           })
           playNewOrderChime()
         }
-      } catch (err) {}
+      } catch (err) { }
     }
 
 
-  return () => {
+    return () => {
       eventSource.close()
     }
   }, [playNewOrderChime])
@@ -83,7 +83,7 @@ export default function KdsPage() {
   // Browser memblokir audio sebelum ada interaksi pengguna: aktifkan sekali
   useEffect(() => {
     const unlock = () => {
-      audioCtxRef.current?.resume().catch(() => {})
+      audioCtxRef.current?.resume().catch(() => { })
     }
     window.addEventListener("pointerdown", unlock, { once: true })
     window.addEventListener("keydown", unlock, { once: true })
@@ -228,6 +228,8 @@ export default function KdsPage() {
           <p className="text-sm sm:text-base text-slate-500 font-medium">Pantau dan kelola antrean pesanan</p>
         </div>
 
+        {
+          /*
         <div className="flex flex-wrap items-center gap-2 sm:gap-4">
           <label className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-slate-600 bg-white px-2.5 sm:px-4 py-2 rounded-xl shadow-sm cursor-pointer">
             <input
@@ -264,9 +266,14 @@ export default function KdsPage() {
             Keluar
           </button>
         </div>
+          */
+        }
+
       </div>
 
       {/* Shift Selector */}
+      {
+        /*
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-3 sm:p-4 mb-4 sm:mb-6">
         <div className="flex items-center gap-3 mb-3">
           <Users size={18} className="text-teal-600" />
@@ -328,6 +335,9 @@ export default function KdsPage() {
           </p>
         )}
       </div>
+        */
+      }
+
 
       {/* Statistik */}
       <div className="grid grid-cols-3 gap-2 sm:gap-4 mb-4 sm:mb-8">
