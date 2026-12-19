@@ -33,6 +33,7 @@ export default function PreparedStockPage() {
   const [error, setError] = useState("")
   const [reducingId, setReducingId] = useState<string | null>(null)
   const [amount, setAmount] = useState("")
+  const [reduceUnit, setReduceUnit] = useState("")
   const [reason, setReason] = useState("")
   const [saving, setSaving] = useState(false)
 
@@ -64,13 +65,14 @@ export default function PreparedStockPage() {
     setError("")
     setSaving(true)
     try {
-      const res = await reducePreparedStockAction(accountId, item._id, Number(amount), reason)
+      const res = await reducePreparedStockAction(accountId, item._id, Number(amount), reason, reduceUnit || item.usageUnit)
       if (!res.success) {
         setError(res.message || "Gagal mengurangi prepared stock")
         return
       }
       setReducingId(null)
       setAmount("")
+      setReduceUnit("")
       setReason("")
       await load()
     } finally {
@@ -163,7 +165,7 @@ export default function PreparedStockPage() {
                       {!isReducing && (
                         <button
                           type="button"
-                          onClick={() => { setReducingId(item._id); setAmount(""); setReason("") }}
+                          onClick={() => { setReducingId(item._id); setAmount(""); setReduceUnit(""); setReason("") }}
                           className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 dark:border-rose-900 px-3 py-2.5 text-sm font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition-colors min-h-11"
                         >
                           <MinusCircle className="w-4 h-4" /> Kurangi
@@ -180,9 +182,20 @@ export default function PreparedStockPage() {
                         step="any"
                         value={amount}
                         onChange={(e) => setAmount(e.target.value)}
-                        placeholder={`Jml (${item.usageUnit})`}
+                        placeholder={`Jml (${reduceUnit || item.usageUnit})`}
                         className="w-full sm:w-40 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm tabular-nums focus:ring-2 focus:ring-teal-500 outline-none min-h-11"
                       />
+                      {item.stockUnit !== item.usageUnit && (
+                        <select
+                          aria-label={`Satuan pengurangan ${item.name}`}
+                          value={reduceUnit || item.usageUnit}
+                          onChange={(e) => setReduceUnit(e.target.value)}
+                          className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm focus:ring-2 focus:ring-teal-500 outline-none min-h-11"
+                        >
+                          <option value={item.usageUnit}>{item.usageUnit}</option>
+                          <option value={item.stockUnit}>{item.stockUnit}</option>
+                        </select>
+                      )}
                       <input
                         aria-label={`Alasan pengurangan ${item.name}`}
                         value={reason}

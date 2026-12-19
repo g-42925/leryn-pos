@@ -15,6 +15,7 @@ interface PreparedOption {
   name: string
   unit: string
   usageUnit: string
+  conversionValue?: number
   price: number
   sourcePurchaseItemId?: string | null
 }
@@ -26,7 +27,12 @@ function StockManager({ item, accountId, onUpdate, disabled, preparedOptions = [
   const [source, setSource] = useState("")
   const [preparedId, setPreparedId] = useState("")
   const [resultQty, setResultQty] = useState("")
+  const [resultUnit, setResultUnit] = useState("")
   const selectedPrepared = preparedOptions.find((p) => p._id === preparedId) || null
+  const resultUnitOptions = selectedPrepared
+    ? Array.from(new Set([selectedPrepared.usageUnit, selectedPrepared.unit]))
+    : []
+  const activeResultUnit = resultUnit || selectedPrepared?.usageUnit || ""
 
   const handleConvert = async () => {
     const rawAmount = Number(amount)
@@ -37,12 +43,14 @@ function StockManager({ item, accountId, onUpdate, disabled, preparedOptions = [
       item._id,
       preparedId,
       rawAmount,
-      resultQty.trim() === "" ? undefined : Number(resultQty)
+      resultQty.trim() === "" ? undefined : Number(resultQty),
+      resultQty.trim() === "" ? undefined : activeResultUnit
     )
     if (result.success) {
       setMode(null)
       setAmount("")
       setResultQty("")
+      setResultUnit("")
       setPreparedId("")
       onUpdate()
     } else {
@@ -73,7 +81,7 @@ function StockManager({ item, accountId, onUpdate, disabled, preparedOptions = [
       <div className="flex flex-col gap-2 min-w-[240px] max-w-[320px]">
         <select
           value={preparedId}
-          onChange={(e) => setPreparedId(e.target.value)}
+          onChange={(e) => { setPreparedId(e.target.value); setResultUnit("") }}
           disabled={loading}
           aria-label={`Prepared ingredient tujuan ${item.name}`}
           className="w-full px-2 py-1.5 text-sm border border-slate-300 dark:border-slate-700 dark:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-500"
@@ -95,17 +103,32 @@ function StockManager({ item, accountId, onUpdate, disabled, preparedOptions = [
           autoFocus
           disabled={loading}
         />
-        <input
-          type="number"
-          min="0"
-          step="any"
-          value={resultQty}
-          onChange={e => setResultQty(e.target.value)}
-          className="w-full px-2 py-1.5 text-sm border border-slate-300 dark:border-slate-700 dark:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-500"
-          placeholder={selectedPrepared ? `Hasil prepared stock (${selectedPrepared.usageUnit}), kosongkan = sama` : "Hasil prepared stock (opsional)"}
-          aria-label={`Hasil prepared stock ${item.name}`}
-          disabled={loading}
-        />
+        <div className="flex items-center gap-2">
+          <input
+            type="number"
+            min="0"
+            step="any"
+            value={resultQty}
+            onChange={e => setResultQty(e.target.value)}
+            className="flex-1 min-w-0 px-2 py-1.5 text-sm border border-slate-300 dark:border-slate-700 dark:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-500"
+            placeholder={selectedPrepared ? `Hasil prepared stock (${activeResultUnit}), kosongkan = sama` : "Hasil prepared stock (opsional)"}
+            aria-label={`Hasil prepared stock ${item.name}`}
+            disabled={loading}
+          />
+          {resultUnitOptions.length > 1 && (
+            <select
+              value={activeResultUnit}
+              onChange={(e) => setResultUnit(e.target.value)}
+              disabled={loading}
+              aria-label={`Satuan hasil prepared stock ${item.name}`}
+              className="px-2 py-1.5 text-sm border border-slate-300 dark:border-slate-700 dark:bg-slate-800 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-500"
+            >
+              {resultUnitOptions.map((u) => (
+                <option key={u} value={u}>{u}</option>
+              ))}
+            </select>
+          )}
+        </div>
         {selectedPrepared && (
           <p className="text-xs text-slate-600 dark:text-slate-300 tabular-nums">
             HPP {selectedPrepared.name}: Rp{Number(selectedPrepared.price).toLocaleString("id-ID")} / {selectedPrepared.usageUnit}
@@ -115,7 +138,7 @@ function StockManager({ item, accountId, onUpdate, disabled, preparedOptions = [
           <button onClick={handleConvert} disabled={loading || !preparedId} className="px-3 py-1.5 bg-teal-600 text-white rounded-md text-sm font-medium hover:bg-teal-700 disabled:opacity-50 transition-colors shadow-sm">
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Ubah"}
           </button>
-          <button onClick={() => { setMode(null); setAmount(""); setResultQty(""); setPreparedId("") }} disabled={loading} className="px-3 py-1.5 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium rounded-md text-sm hover:bg-slate-300 dark:hover:bg-slate-600 disabled:opacity-50 transition-colors shadow-sm">
+          <button onClick={() => { setMode(null); setAmount(""); setResultQty(""); setResultUnit(""); setPreparedId("") }} disabled={loading} className="px-3 py-1.5 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium rounded-md text-sm hover:bg-slate-300 dark:hover:bg-slate-600 disabled:opacity-50 transition-colors shadow-sm">
             Batal
           </button>
         </div>

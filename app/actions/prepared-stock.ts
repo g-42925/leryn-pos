@@ -41,7 +41,8 @@ export async function convertRawToPreparedStockAction(
   inventoryItemId: string,
   preparedIngredientId: string,
   rawAmount: number,
-  resultUsageQty?: number
+  resultUsageQty?: number,
+  resultUnit?: string
 ) {
   try {
     const scope = await guardAdmin(accountId)
@@ -78,6 +79,11 @@ export async function convertRawToPreparedStockAction(
       return { success: false, message: `Satuan pakai berbeda (${rawItem.usageUnit} vs ${prepared.usageUnit}); isi jumlah hasil prepared stock secara manual.` }
     }
 
+    // Hasil bisa diisi dalam satuan stok (mis. KG) atau satuan pakai (mis. G).
+    const conversion = Number(prepared.conversionValue) || 1
+    const resultInStockUnit = resultUnit === prepared.unit && prepared.unit !== prepared.usageUnit
+    const resultUsageQtyNormalized = resultInStockUnit ? resultQty * conversion : resultQty
+
     if (rawItem.usageQty < amount) {
       return { success: false, message: "Stok raw stock tidak mencukupi." }
     }
@@ -106,7 +112,7 @@ export async function convertRawToPreparedStockAction(
       { new: true, upsert: true }
     )
 
-    stock.usageQty = (Number(stock.usageQty) || 0) + resultQty
+    stock.usageQty = (Number(stock.usageQty) || 0) + resultUsageQtyNormalized
     stock.stockQty = stock.usageQty / (Number(stock.conversionValue) || 1)
     await stock.save()
 
@@ -121,7 +127,8 @@ export async function reducePreparedStockAction(
   accountId: string,
   stockId: string,
   amount: number,
-  reason?: string
+  reason?: string,
+  unit?: string
 ) {
   try {
     const scope = await guardAdmin(accountId)
@@ -136,9 +143,14 @@ export async function reducePreparedStockAction(
 
     const stock = await PreparedStock.findOne({ _id: stockId, accountId })
     if (!stock) return { success: false, message: "Prepared stock tidak ditemukan." }
-    if (stock.usageQty < qty) return { success: false, message: "Stok prepared tidak mencukupi." }
 
-    stock.usageQty -= qty
+    // Pengurangan bisa diisi dalam satuan stok (mis. KG) atau satuan pakai (mis. G).
+    const conversion = Number(stock.conversionValue) || 1
+    const reduceInStockUnit = unit === stock.stockUnit && stock.stockUnit !== stock.usageUnit
+    const qtyNormalized = reduceInStockUnit ? qty * conversion : qty
+    if (stock.usageQty < qtyNormalized) return { success: false, message: "Stok prepared tidak mencukupi." }
+
+    stock.usageQty -= qtyNormalized
     stock.stockQty = stock.usageQty / (Number(stock.conversionValue) || 1)
     await stock.save()
 
