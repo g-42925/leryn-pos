@@ -10,6 +10,8 @@ const WasteLogSchema = new Schema(
     purchaseItemId: { type: Schema.Types.ObjectId, default: null },
     itemName: { type: String, required: true },
     quantity: { type: Number, required: true, min: 0.0001 },
+    // Jumlah (dalam usageUnit) yang sudah dibatalkan/dikembalikan ke stok.
+    undoneQty: { type: Number, default: 0, min: 0 },
     unit: { type: String, default: "" },
     reason: {
       type: String,

@@ -146,19 +146,19 @@ export default function ManageStockPage() {
 
         <div className={cardClass}>
           <h2 className="text-lg font-bold flex items-center gap-2"><Trash2 className="w-5 h-5" /> Buang Stok Pusat (Waste)</h2>
-          <select value={wasteItemId} onChange={(e) => setWasteItemId(e.target.value)} className={fieldClass}>
+          <select value={wasteItemId} onChange={(e) => setWasteItemId(e.target.value)} aria-label="Item purchase yang dibuang" className={fieldClass}>
             <option value="">Pilih item purchase</option>
-            {items.map((i) => <option key={i._id} value={i._id}>{i.name} — sisa {i.centralUsageQty.toLocaleString("id-ID", { maximumFractionDigits: 3 })} {i.usageUnit}</option>)}
+            {items.map((i) => <option key={i._id} value={i._id}>{i.name} — sisa {i.centralStockQty.toLocaleString("id-ID", { maximumFractionDigits: 3 })} {i.stockUnit}</option>)}
           </select>
-          <input value={wasteQty} onChange={(e) => setWasteQty(e.target.value)} type="number" min="0" step="0.001" placeholder={`Jumlah (${items.find((i) => i._id === wasteItemId)?.usageUnit || "satuan pakai"})`} className={fieldClass} />
-          <select value={wasteReason} onChange={(e) => setWasteReason(e.target.value as typeof wasteReason)} className={fieldClass}>
+          <input value={wasteQty} onChange={(e) => setWasteQty(e.target.value)} type="number" min="0" step="0.001" aria-label="Jumlah waste" placeholder={`Jumlah (${items.find((i) => i._id === wasteItemId)?.usageUnit || "satuan pakai"})`} className={fieldClass} />
+          <select value={wasteReason} onChange={(e) => setWasteReason(e.target.value as typeof wasteReason)} aria-label="Alasan waste" className={fieldClass}>
             <option value="expired">Kadaluarsa</option>
             <option value="spoiled">Busuk / rusak</option>
             <option value="damaged">Rusak (fisik)</option>
             <option value="overproduction">Overproduksi</option>
             <option value="other">Lainnya</option>
           </select>
-          <input value={wasteNotes} onChange={(e) => setWasteNotes(e.target.value)} placeholder="Catatan (opsional)" className={fieldClass} />
+          <input value={wasteNotes} onChange={(e) => setWasteNotes(e.target.value)} aria-label="Catatan waste" placeholder="Catatan (opsional)" className={fieldClass} />
           <button onClick={submitWaste} disabled={saving || !wasteItemId || !wasteQty} className="rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 text-sm font-semibold disabled:opacity-50 transition-colors flex items-center gap-2">
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : "Catat Waste Pusat"}
           </button>

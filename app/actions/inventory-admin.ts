@@ -5,8 +5,11 @@ import PurchaseOrder from "@/model/purchase-order"
 import WasteLog from "@/model/waste-log"
 import Branch from "@/model/branch"
 import { inventoryItem } from "@/model/inventory-item"
+import { inventoryBatch } from "@/model/inventory-batch"
+import PurchaseItem from "@/model/purchase-item"
 import { guardBranch, guardSuperadmin, UNAUTHORIZED } from "@/lib/action-guard"
-import { applyStockMovement } from "@/lib/inventory"
+import { resolveAdminScope } from "@/lib/auth"
+import { applyStockMovement, restoreStockAtomic } from "@/lib/inventory"
 import { logAudit } from "@/lib/audit"
 
 export async function listPurchaseOrdersAction(accountId: string, branchId: string) {
@@ -228,6 +231,114 @@ export async function createWasteLogAction(
     })
 
     return { success: true }
+  } catch (error: unknown) {
+    return { success: false, message: (error as Error).message }
+  }
+}
+
+/** Batalkan sebagian atau seluruh catatan waste: kembalikan jumlah (usageUnit) ke stok asal. */
+export async function undoWasteLogAction(accountId: string, wasteLogId: string, quantity: number) {
+  try {
+    const session = await resolveAdminScope(accountId)
+    if (!session) return UNAUTHORIZED
+    const isSuperadmin = session.role === "superadmin"
+    if (!isSuperadmin && !session.branchId) return UNAUTHORIZED
+
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      return { success: false, message: "Jumlah undo harus lebih dari 0." }
+    }
+
+    await connectToDatabase()
+    const log = await WasteLog.findOne({ _id: wasteLogId, accountId: session.accountId })
+    if (!log) return { success: false, message: "Catatan waste tidak ditemukan." }
+    if (log.location === "central" && !isSuperadmin) return UNAUTHORIZED
+    if (log.location === "branch" && !isSuperadmin && String(log.branchId) !== String(session.branchId)) {
+      return UNAUTHORIZED
+    }
+
+    const remaining = log.quantity - (log.undoneQty || 0)
+    if (quantity > remaining + 1e-9) {
+      return { success: false, message: `Jumlah undo melebihi sisa waste (sisa ${remaining} ${log.unit}).` }
+    }
+
+    // Kunci log terlebih dahulu supaya undo ganda tidak melewati sisa yang tersedia.
+    const updatedLog = await WasteLog.findOneAndUpdate(
+      {
+        _id: log._id,
+        accountId: session.accountId,
+        $expr: {
+          $lte: [{ $add: [{ $ifNull: ["$undoneQty", 0] }, quantity] }, "$quantity"],
+        },
+      },
+      { $inc: { undoneQty: quantity } },
+      { new: true }
+    )
+    if (!updatedLog) {
+      return { success: false, message: "Jumlah undo melebihi sisa waste yang tercatat." }
+    }
+
+    try {
+      if (log.location === "central") {
+        const item = await PurchaseItem.findOne({ _id: log.purchaseItemId, accountId: session.accountId })
+        if (!item) throw new Error("Item purchase tidak ditemukan.")
+        item.centralUsageQty = (item.centralUsageQty || 0) + quantity
+        item.centralStockQty = item.centralUsageQty / (item.conversionValue || 1)
+        await item.save()
+      } else {
+        const item = await inventoryItem.findOne({ _id: log.inventoryItemId, accountId: session.accountId })
+        if (!item) throw new Error("Item inventori tidak ditemukan.")
+        await restoreStockAtomic({
+          itemId: String(item._id),
+          accountId: session.accountId,
+          amount: quantity,
+          source: "UNDO WASTE",
+        })
+
+        if (item.hasExpiry !== false) {
+          const batch = await inventoryBatch
+            .findOne({ inventoryItemId: item._id, accountId: session.accountId, branchId: item.branchId, status: "active" })
+            .sort({ createdAt: -1 })
+          if (batch) {
+            batch.currentUsageQty = (batch.currentUsageQty || 0) + quantity
+            await batch.save()
+          } else {
+            await inventoryBatch.create({
+              accountId: session.accountId,
+              branchId: item.branchId,
+              inventoryItemId: item._id,
+              batchNumber: `UNDO-WASTE-${Date.now()}`,
+              expirationDate: null,
+              initialUsageQty: quantity,
+              currentUsageQty: quantity,
+              status: "active",
+            })
+          }
+        }
+      }
+    } catch (restoreError: unknown) {
+      // Gagal mengembalikan stok: kembalikan penanda undo agar bisa dicoba lagi.
+      await WasteLog.updateOne({ _id: log._id }, { $inc: { undoneQty: -quantity } })
+      throw restoreError
+    }
+
+    await logAudit({
+      accountId: session.accountId,
+      branchId: log.location === "branch" ? String(log.branchId) : undefined,
+      action: "waste.undone",
+      entity: "waste_log",
+      entityId: String(log._id),
+      details: {
+        itemName: log.itemName,
+        quantity,
+        unit: log.unit,
+        remaining: updatedLog.quantity - updatedLog.undoneQty,
+      },
+    })
+
+    return {
+      success: true,
+      data: { undoneQty: updatedLog.undoneQty, remaining: updatedLog.quantity - updatedLog.undoneQty },
+    }
   } catch (error: unknown) {
     return { success: false, message: (error as Error).message }
   }
