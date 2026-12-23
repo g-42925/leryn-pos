@@ -1,0 +1,55 @@
+[00:00:06.217] Server  LOG     
+[00:00:06.217] Server  LOG        We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+[00:00:06.218] Server  LOG        The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+
+[00:00:06.218] Server  LOG        	- include was updated to add '.next-check-tmp/types/**/*.ts'
+[00:00:06.218] Server  LOG        	- include was updated to add '.next-check-tmp/dev/types/**/*.ts'
+[00:00:06.218] Server  LOG     
+[00:00:08.815] Server  LOG      ✓ Ready in 7.2s
+[00:00:12.392] Server  LOG      ○ Compiling proxy ...
+[00:00:17.031] Server  LOG      ○ Compiling /login ...
+[00:01:20.150] Browser INFO    %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
+[00:01:20.524] Browser ERROR   A tree hydrated but some attributes of the server rendered HTML didn't match the client properties. This won't be patched up. This can happen if a SSR-ed Client Component used:
+
+- A server/client branch `if (typeof window !== 'undefined')`.
+- Variable input such as `Date.now()` or `Math.random()` which changes each time it's called.
+- Date formatting in a user's locale which doesn't match the server.
+- External changing data without sending a snapshot of it along with the HTML.
+- Invalid HTML tag nesting.
+
+It can also happen if the client has a browser extension installed which messes with the HTML before React loaded.
+
+%s%s https://react.dev/link/hydration-mismatch 
+
+  ...
+    <LoadingBoundary name="login/" loading={null}>
+      <HTTPAccessFallbackBoundary notFound={undefined} forbidden={undefined} unauthorized={undefined}>
+        <RedirectBoundary>
+          <RedirectErrorBoundary router={{...}}>
+            <InnerLayoutRouter url="/login" tree={[...]} params={{}} cacheNode={{lazyData:null, ...}} segmentPath={[...]} ...>
+              <SegmentViewNode type="page" pagePath="login/page...">
+                <SegmentTrieNode>
+                <Login>
+                  <Form>
+                    <form action={function bound dispatchActionState} className="min-h-scre...">
+                      <div className="w-full max...">
+                        <div>
+                        <div className="w-full md:...">
+                          <div>
+                          <div className="flex flex-...">
+                            <div>
+                            <div className="group">
+                              <label>
+                              <div className="relative">
+                                <div>
+                                <input
+                                  type="password"
+                                  className="text-slate-900 w-full border-2 border-slate-200 rounded-xl focus:border-b..."
+                                  name="password"
+                                  placeholder="••••••••"
+-                                 style={{caret-color:"transparent"}}
+                                >
+                          ...
+              ...
+            ...
+

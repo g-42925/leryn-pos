@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
-  allowedDevOrigins: ["*.vercel.run"],
+  allowedDevOrigins: ["*.vercel.run", "127.0.0.1"],
   output: "standalone",
   /* config options here */
   experimental: {
