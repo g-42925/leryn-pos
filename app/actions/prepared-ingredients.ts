@@ -77,18 +77,24 @@ export async function getPreparedIngredientsAction(accountId: string) {
       .sort({ name: 1 })
       .populate({ path: "sourcePurchaseItemId", model: PurchaseItem, select: "name usageUnit averageCostPerUsageUnit" })
       .lean()
-    const data = (items as any[]).map((item) => ({
-      ...item,
-      sourcePurchaseItemId: item.sourcePurchaseItemId ? String(item.sourcePurchaseItemId._id ?? item.sourcePurchaseItemId) : null,
-      sourcePurchaseItem: item.sourcePurchaseItemId && item.sourcePurchaseItemId.name
-        ? {
-            _id: String(item.sourcePurchaseItemId._id),
-            name: item.sourcePurchaseItemId.name,
-            usageUnit: item.sourcePurchaseItemId.usageUnit,
-            averageCostPerUsageUnit: item.sourcePurchaseItemId.averageCostPerUsageUnit || 0,
-          }
-        : null,
-    }))
+    const data = (items as any[]).map((item) => {
+      const rawCostPerUsageUnit = Number(item.sourcePurchaseItemId?.averageCostPerUsageUnit) || 0
+      const preparedCostPerUsageUnit = Number(item.price) || 0
+      return {
+        ...item,
+        rawCostPerUsageUnit,
+        belowRawCost: rawCostPerUsageUnit > 0 && preparedCostPerUsageUnit < rawCostPerUsageUnit,
+        sourcePurchaseItemId: item.sourcePurchaseItemId ? String(item.sourcePurchaseItemId._id ?? item.sourcePurchaseItemId) : null,
+        sourcePurchaseItem: item.sourcePurchaseItemId && item.sourcePurchaseItemId.name
+          ? {
+              _id: String(item.sourcePurchaseItemId._id),
+              name: item.sourcePurchaseItemId.name,
+              usageUnit: item.sourcePurchaseItemId.usageUnit,
+              averageCostPerUsageUnit: rawCostPerUsageUnit,
+            }
+          : null,
+      }
+    })
     return { success: true, data: JSON.parse(JSON.stringify(data)) }
   } catch (error: any) {
     return { success: false, message: error.message, data: [] }

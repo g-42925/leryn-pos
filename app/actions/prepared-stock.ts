@@ -23,11 +23,45 @@ export async function getPreparedStocksAction(accountId: string) {
       filter.branchId = session.branchId
     }
 
-    const stocks = await PreparedStock.find(filter)
+    const stocks: any[] = await PreparedStock.find(filter)
       .populate({ path: "branchId", model: Branch, select: "name" })
       .sort({ name: 1 })
       .lean()
-    return { success: true, data: JSON.parse(JSON.stringify(stocks)) }
+
+    // Info raw stock acuan tiap prepared stock (untuk fitur undo ke raw stock).
+    const ingredientIds = stocks.map((s) => s.preparedIngredientId).filter(Boolean)
+    const ingredients: any[] = ingredientIds.length
+      ? await PreparedIngredient.find({ accountId, _id: { $in: ingredientIds } }).lean()
+      : []
+    const ingredientById = new Map(ingredients.map((p) => [String(p._id), p]))
+    const sourcePurchaseItemIds = ingredients.map((p) => p.sourcePurchaseItemId).filter(Boolean)
+    const rawItems: any[] = sourcePurchaseItemIds.length
+      ? await inventoryItem.find({ accountId, purchaseItemId: { $in: sourcePurchaseItemIds } }).lean()
+      : []
+    const rawKey = (branchId: unknown, purchaseItemId: unknown) => `${branchId}:${purchaseItemId}`
+
+    const data = stocks.map((s) => {
+      const branchId = s.branchId && typeof s.branchId === "object" ? s.branchId._id : s.branchId
+      const prepared = ingredientById.get(String(s.preparedIngredientId))
+      const rawItem = prepared?.sourcePurchaseItemId
+        ? rawItems.find((r) => rawKey(r.branchId, r.purchaseItemId) === rawKey(branchId, prepared.sourcePurchaseItemId))
+        : null
+      return {
+        ...s,
+        sourceRawStock: rawItem
+          ? {
+              _id: String(rawItem._id),
+              name: rawItem.name,
+              stockUnit: rawItem.stockUnit,
+              usageUnit: rawItem.usageUnit,
+              conversionValue: Number(rawItem.conversionValue) || 1,
+              yieldPercent: Number(prepared?.yieldPercent) > 0 ? Number(prepared.yieldPercent) : 100,
+            }
+          : null,
+      }
+    })
+
+    return { success: true, data: JSON.parse(JSON.stringify(data)) }
   } catch (error: any) {
     return { success: false, message: error.message, data: [] }
   }
@@ -120,6 +154,109 @@ export async function convertRawToPreparedStockAction(
     await stock.save()
 
     return { success: true, data: JSON.parse(JSON.stringify(stock)) }
+  } catch (error: any) {
+    return { success: false, message: error.message }
+  }
+}
+
+/**
+ * Undo konversi: kembalikan sebagian raw stock yang tidak jadi dipakai,
+ * mengurangi prepared stock sebesar hasil yield dari raw tersebut.
+ */
+export async function undoPreparedStockToRawAction(
+  accountId: string,
+  stockId: string,
+  rawAmount: number,
+  rawUnit?: string,
+  reason?: string
+) {
+  try {
+    const scope = await guardAdmin(accountId)
+    if (!scope) return UNAUTHORIZED
+    accountId = scope
+    await connectToDatabase()
+
+    const amount = Number(rawAmount)
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return { success: false, message: "Jumlah raw stock harus lebih dari 0." }
+    }
+
+    const stock = await PreparedStock.findOne({ _id: stockId, accountId })
+    if (!stock) return { success: false, message: "Prepared stock tidak ditemukan." }
+
+    const session = await resolveAdminScope(accountId)
+    if (session && session.role !== "superadmin" && session.branchId && String(stock.branchId) !== String(session.branchId)) {
+      return { success: false, message: "Prepared stock berada di cabang lain." }
+    }
+
+    const prepared: any = await PreparedIngredient.findOne({ _id: stock.preparedIngredientId, accountId }).lean()
+    if (!prepared) return { success: false, message: "Prepared ingredient tidak ditemukan." }
+    if (!prepared.sourcePurchaseItemId) {
+      return { success: false, message: "Prepared ingredient tidak memiliki raw stock acuan." }
+    }
+
+    const rawItem = await inventoryItem.findOne({
+      accountId,
+      branchId: stock.branchId,
+      purchaseItemId: prepared.sourcePurchaseItemId,
+    })
+    if (!rawItem) return { success: false, message: "Item raw stock acuan tidak ditemukan di cabang ini." }
+
+    const rawConversion = Number(rawItem.conversionValue) || 1
+    const rawStockUnit = rawItem.stockUnit || rawItem.unit
+    const rawInStockUnit = rawUnit === rawStockUnit && rawStockUnit !== rawItem.usageUnit
+    const rawAmountInUsageUnit = rawInStockUnit ? amount * rawConversion : amount
+    const rawAmountInStockUnit = rawAmountInUsageUnit / rawConversion
+
+    const yieldPercent = Number(prepared.yieldPercent) > 0 ? Number(prepared.yieldPercent) : 100
+    const preparedDeduct = computePreparedYieldQty(rawAmountInUsageUnit, yieldPercent)
+    if (!Number.isFinite(preparedDeduct) || preparedDeduct <= 0) {
+      return { success: false, message: "Jumlah prepared stock yang dikembalikan tidak valid." }
+    }
+    if (Number(stock.usageQty) < preparedDeduct) {
+      return {
+        success: false,
+        message: `Stok prepared tidak mencukupi untuk undo ${amount} ${rawInStockUnit ? rawStockUnit : rawItem.usageUnit} raw stock.`,
+      }
+    }
+
+    const conversion = Number(stock.conversionValue) || 1
+    const updated = await PreparedStock.findOneAndUpdate(
+      { _id: stock._id, accountId, usageQty: { $gte: preparedDeduct } },
+      { $inc: { usageQty: -preparedDeduct } },
+      { new: true }
+    )
+    if (!updated) return { success: false, message: "Stok prepared tidak mencukupi." }
+    updated.stockQty = (Number(updated.usageQty) || 0) / conversion
+    await updated.save()
+
+    const source = `undo-prepared:${prepared.name}${reason?.trim() ? ` (${reason.trim()})` : ""}`
+    const movement = await applyStockMovement({
+      itemId: String(rawItem._id),
+      accountId,
+      type: "in",
+      amount: rawAmountInStockUnit,
+      source,
+      isEditable: false,
+    })
+    if (!movement.success) {
+      await PreparedStock.updateOne(
+        { _id: stock._id, accountId },
+        { $inc: { usageQty: preparedDeduct } }
+      )
+      const reverted = await PreparedStock.findOne({ _id: stock._id, accountId })
+      if (reverted) {
+        reverted.stockQty = (Number(reverted.usageQty) || 0) / conversion
+        await reverted.save()
+      }
+      return { success: false, message: movement.message }
+    }
+
+    return {
+      success: true,
+      data: JSON.parse(JSON.stringify(updated)),
+      message: `${amount} ${rawInStockUnit ? rawStockUnit : rawItem.usageUnit} raw stock dikembalikan.`,
+    }
   } catch (error: any) {
     return { success: false, message: error.message }
   }

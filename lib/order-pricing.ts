@@ -1,5 +1,6 @@
 import { connectToDatabase } from "@/lib/mongodb"
 import Menu from "@/model/menu"
+import { menuAllowsOrderType, allowedOrderTypesLabel } from "@/lib/menu-order-types"
 import AdditionalMenu from "@/model/additional-menu"
 import Tax from "@/model/tax"
 import OrderSettings from "@/model/order-settings"
@@ -136,6 +137,11 @@ export async function priceOrderInput(params: {
     }
     if ((menu as any).isAvailable === false) {
       throw new Error(`Menu "${(menu as any).name}" sedang tidak tersedia.`)
+    }
+    if (!menuAllowsOrderType(menu, params.orderType)) {
+      throw new Error(
+        `Menu "${(menu as any).name}" hanya tersedia untuk ${allowedOrderTypesLabel((menu as any).allowedOrderTypes)}.`
+      )
     }
 
     const quantity = sanitizeQuantity(raw.quantity)

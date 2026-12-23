@@ -44,6 +44,11 @@ const MenuSchema = new Schema(
     isAvailable: {
       type: Boolean,
       default: true,
+    },
+    allowedOrderTypes: {
+      type: [String],
+      enum: ["dine-in", "take-away"],
+      default: ["dine-in", "take-away"],
     }
   },
   {

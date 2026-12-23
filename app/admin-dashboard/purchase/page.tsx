@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { Truck, Loader2, Plus, ClipboardList, ArrowLeft, X, Pencil } from "lucide-react"
 import useGlobalState from "@/store/global"
-import { createPurchaseItemAction, createStockUnitAction, getPurchaseItemsAction, getStockUnitsAction, listPurchasesAction, recordPurchaseAction, updatePurchaseItemAction } from "@/app/actions/purchase"
+import { createPurchaseItemAction, createStockUnitAction, getPurchaseItemsAction, getStockUnitsAction, listPurchasesAction, recordPurchaseAction, updatePurchaseItemAction, updatePurchaseRecordAction } from "@/app/actions/purchase"
 
 interface UnitOption {
   key: string
@@ -156,6 +156,9 @@ interface PurchaseRow {
   totalCost: number
   previousAverageCost: number
   newAverageCost: number
+  expirationDate?: string | null
+  notes?: string
+  isLatest?: boolean
 }
 
 const fieldClass = "w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-slate-900 dark:text-slate-50 placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
@@ -190,6 +193,15 @@ export default function PurchasePage() {
   const [recExpiry, setRecExpiry] = useState("")
   const [recNotes, setRecNotes] = useState("")
   const [saving, setSaving] = useState(false)
+
+  const [editingPurchase, setEditingPurchase] = useState<PurchaseRow | null>(null)
+  const [epQuantity, setEpQuantity] = useState("")
+  const [epUnitPrice, setEpUnitPrice] = useState("")
+  const [epSupplier, setEpSupplier] = useState("")
+  const [epDate, setEpDate] = useState("")
+  const [epExpiry, setEpExpiry] = useState("")
+  const [epNotes, setEpNotes] = useState("")
+  const [epError, setEpError] = useState("")
 
   const load = useCallback(async () => {
     if (!accountId) return
@@ -300,6 +312,37 @@ export default function PurchasePage() {
       setRecQuantity(""); setRecUnitPrice(""); setRecNotes(""); setRecExpiry("")
       await load()
       await loadPurchases(recItemId)
+    } finally { setSaving(false) }
+  }
+
+  const startEditPurchase = (p: PurchaseRow) => {
+    setEditingPurchase(p)
+    setEpQuantity(String(p.quantity))
+    setEpUnitPrice(String(p.unitPrice))
+    setEpSupplier(p.supplier || "")
+    setEpDate(new Date(p.purchaseDate).toISOString().slice(0, 10))
+    setEpExpiry(p.expirationDate ? new Date(p.expirationDate).toISOString().slice(0, 10) : "")
+    setEpNotes(p.notes || "")
+    setEpError("")
+  }
+
+  const submitEditPurchase = async () => {
+    if (!accountId || !editingPurchase) return
+    setEpError("")
+    setSaving(true)
+    try {
+      const res = await updatePurchaseRecordAction(accountId, editingPurchase._id, {
+        quantity: Number(epQuantity),
+        unitPrice: Number(epUnitPrice),
+        supplier: epSupplier,
+        purchaseDate: epDate,
+        expirationDate: epExpiry || undefined,
+        notes: epNotes,
+      })
+      if (!res.success) { setEpError(res.message || "Terjadi kesalahan"); return }
+      setEditingPurchase(null)
+      await load()
+      if (recItemId) await loadPurchases(recItemId)
     } finally { setSaving(false) }
   }
 
@@ -595,6 +638,7 @@ export default function PurchasePage() {
                     <th className="px-4 py-3 font-semibold">Harga/satuan</th>
                     <th className="px-4 py-3 font-semibold">Total</th>
                     <th className="px-4 py-3 font-semibold hidden sm:table-cell">HPP lama → baru</th>
+                    <th className="px-4 py-3 font-semibold text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -605,6 +649,21 @@ export default function PurchasePage() {
                       <td className="px-4 py-3">{p.unitPrice.toLocaleString("id-ID")}</td>
                       <td className="px-4 py-3">{p.totalCost.toLocaleString("id-ID")}</td>
                       <td className="px-4 py-3 hidden sm:table-cell">{p.previousAverageCost.toLocaleString("id-ID", { maximumFractionDigits: 2 })} → {p.newAverageCost.toLocaleString("id-ID", { maximumFractionDigits: 2 })}</td>
+                      <td className="px-4 py-3 text-right">
+                        {p.isLatest ? (
+                          <button
+                            type="button"
+                            onClick={() => startEditPurchase(p)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                          >
+                            <Pencil className="w-3.5 h-3.5" /> Edit
+                          </button>
+                        ) : (
+                          <span className="text-xs text-slate-400 dark:text-slate-500" title="Hanya catatan pembelian terakhir yang dapat diedit">
+                            Terkunci
+                          </span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -612,6 +671,115 @@ export default function PurchasePage() {
             </div>
           )}
         </section>
+
+        {editingPurchase && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-xl space-y-5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xl font-bold flex items-center gap-2"><Pencil className="w-5 h-5" /> Edit Catatan Pembelian</h2>
+                <button
+                  type="button"
+                  onClick={() => setEditingPurchase(null)}
+                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  aria-label="Tutup"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <p className="text-sm text-slate-600 dark:text-slate-400">
+                {editingPurchase.itemName} — perubahan akan menghitung ulang stok pusat dan HPP rata-rata.
+              </p>
+              {epError && (
+                <div className="p-3 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded-xl text-sm font-medium border border-red-200 dark:border-red-800">
+                  {epError}
+                </div>
+              )}
+              <form
+                onSubmit={(e) => { e.preventDefault(); submitEditPurchase() }}
+                className="space-y-4"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <label className={labelClass}>Jumlah ({editingPurchase.stockUnit})</label>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      value={epQuantity}
+                      onChange={(e) => setEpQuantity(e.target.value)}
+                      className={fieldClass}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className={labelClass}>Harga per {editingPurchase.stockUnit}</label>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      value={epUnitPrice}
+                      onChange={(e) => setEpUnitPrice(e.target.value)}
+                      className={fieldClass}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <label className={labelClass}>Tanggal pembelian</label>
+                    <input
+                      type="date"
+                      value={epDate}
+                      onChange={(e) => setEpDate(e.target.value)}
+                      className={fieldClass}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className={labelClass}>Tanggal kadaluarsa</label>
+                    <input
+                      type="date"
+                      value={epExpiry}
+                      onChange={(e) => setEpExpiry(e.target.value)}
+                      className={fieldClass}
+                    />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <label className={labelClass}>Supplier</label>
+                  <input
+                    value={epSupplier}
+                    onChange={(e) => setEpSupplier(e.target.value)}
+                    placeholder="Nama supplier"
+                    className={fieldClass}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className={labelClass}>Catatan</label>
+                  <input
+                    value={epNotes}
+                    onChange={(e) => setEpNotes(e.target.value)}
+                    placeholder="Catatan pembelian"
+                    className={fieldClass}
+                  />
+                </div>
+                <div className="flex justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setEditingPurchase(null)}
+                    className="px-5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving || !epQuantity || !epUnitPrice || !epDate}
+                    className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold disabled:opacity-50 transition-colors flex items-center gap-2"
+                  >
+                    {saving && <Loader2 className="w-4 h-4 animate-spin" />} Simpan Perubahan
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
 
         {editingItem && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

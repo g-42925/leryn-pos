@@ -6,6 +6,7 @@ import { createDraftOrderAction } from "@/app/actions/staff-orders"
 import { saveOfflineOrder } from "@/lib/offline-sync"
 import { ToppingPicker, type Topping } from "@/components/ToppingPicker" 
 import { useRouter } from "next/navigation"
+import { menuAllowsOrderType } from "@/lib/menu-order-types"
 
 function newClientOrderId() {
   return "offline-" + Date.now() + "-" + Math.random().toString(36).substring(2, 7)
@@ -99,7 +100,7 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
   const filteredMenus = menus.filter(m => {
     const matchCategory = activeCategoryId === "all" || m.categoryId?._id === activeCategoryId || m.categoryId === activeCategoryId;
     const matchSearch = m.name.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchCategory && matchSearch;
+    return matchCategory && matchSearch && menuAllowsOrderType(m, orderType);
   })
 
   const addToCart = (menu: any) => {

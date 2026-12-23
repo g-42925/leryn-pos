@@ -5,6 +5,7 @@ import { X, Plus, Minus, Search, Loader2 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { addItemsToActiveOrderAction, getActiveOrderForTableAction } from "@/app/actions/staff-orders"
 import { ToppingPicker, type Topping } from "@/components/ToppingPicker"
+import { menuAllowsOrderType } from "@/lib/menu-order-types"
 
 interface AddItemsModalProps {
   table: any
@@ -33,7 +34,7 @@ export function AddItemsModal({ table, menus, categories, toppings, onClose }: A
     const matchCategory =
       activeCategoryId === "all" || menu.menuCategoryId?._id === activeCategoryId || menu.menuCategoryId === activeCategoryId
     const matchSearch = menu.name.toLowerCase().includes(searchQuery.toLowerCase())
-    return matchCategory && matchSearch && menu.isAvailable !== false
+    return matchCategory && matchSearch && menu.isAvailable !== false && menuAllowsOrderType(menu, "dine-in")
   })
 
   const addToCart = (menu: any) => {

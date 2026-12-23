@@ -10,6 +10,7 @@ import Order from "@/model/order"
 import Shift from "@/model/shift"
 import TableArea from "@/model/table-area"
 import { priceOrderInput } from "@/lib/order-pricing"
+import { menuAllowsOrderType } from "@/lib/menu-order-types"
 
 export interface SelfOrderMenuItem {
   id: string
@@ -49,7 +50,7 @@ export async function getSelfOrderMenuAction(token: string) {
       if (!additionalByMenu.has(key)) additionalByMenu.set(key, [])
       additionalByMenu.get(key)!.push({ name: add.name, price: add.price })
     }
-    const items: SelfOrderMenuItem[] = menus.map((m) => ({
+    const items: SelfOrderMenuItem[] = menus.filter((m) => menuAllowsOrderType(m, "dine-in")).map((m) => ({
       id: String(m._id),
       name: m.name,
       price: m.price,

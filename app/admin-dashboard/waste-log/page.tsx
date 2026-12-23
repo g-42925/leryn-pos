@@ -80,7 +80,9 @@ export default function WasteLogPage() {
     } finally { setUndoingId("") }
   }
 
-  const filtered = rows.filter((r) => filterLocation === "all" || r.location === filterLocation)
+  const filtered = rows.filter(
+    (r) => remainingOf(r) > 1e-9 && (filterLocation === "all" || r.location === filterLocation)
+  )
   const branchName = (r: WasteRow) =>
     r.location === "central" ? "Pusat" : typeof r.branchId === "object" && r.branchId ? r.branchId.name : "—"
 
@@ -137,10 +139,10 @@ export default function WasteLogPage() {
                 <td className="px-4 py-3 font-medium">{r.itemName}</td>
                 <td className="px-4 py-3">{branchName(r)}</td>
                 <td className="px-4 py-3">
-                  {r.quantity.toLocaleString("id-ID", { maximumFractionDigits: 3 })} {r.unit}
+                  {remainingOf(r).toLocaleString("id-ID", { maximumFractionDigits: 3 })} {r.unit}
                   {(r.undoneQty || 0) > 0 && (
                     <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Di-undo {(r.undoneQty || 0).toLocaleString("id-ID", { maximumFractionDigits: 3 })} {r.unit}
+                      Di-undo {(r.undoneQty || 0).toLocaleString("id-ID", { maximumFractionDigits: 3 })} {r.unit} dari {r.quantity.toLocaleString("id-ID", { maximumFractionDigits: 3 })} {r.unit}
                     </div>
                   )}
                 </td>

@@ -55,7 +55,9 @@
     ".next-e2e6/types/**/*.ts",
     ".next-e2e6/dev/types/**/*.ts",
     ".next-check-tmp/types/**/*.ts",
-    ".next-check-tmp/dev/types/**/*.ts"
+    ".next-check-tmp/dev/types/**/*.ts",
+    ".next-livecheck/types/**/*.ts",
+    ".next-livecheck/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

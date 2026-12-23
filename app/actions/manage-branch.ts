@@ -21,6 +21,34 @@ export async function getBranchesAction(accountId: string) {
   }
 }
 
+export async function updateBranchAction(accountId: string, branchId: string, name: string, address: string) {
+  try {
+    const scope = await guardSuperadmin(accountId)
+    if (!scope) return UNAUTHORIZED
+    accountId = scope
+    await guardAdmin(accountId)
+
+    const trimmedName = (name || "").trim()
+    if (!trimmedName) return { success: false, message: "Nama cabang wajib diisi." }
+
+    await connectToDatabase()
+
+    const existing = await branch.findOne({ _id: branchId, accountId })
+    if (!existing) return { success: false, message: "Cabang tidak ditemukan." }
+
+    existing.name = trimmedName
+    existing.address = (address || "").trim()
+    await existing.save()
+    return { success: true, data: JSON.parse(JSON.stringify(existing)) }
+  }
+  catch (error: any) {
+    if (error?.code === 11000) {
+      return { success: false, message: "Nama cabang sudah dipakai." }
+    }
+    return { success: false, message: error.message }
+  }
+}
+
 export async function addBranchAction(accountId: string, name: string, address: string) {
   try {
     const scope = await guardSuperadmin(accountId)

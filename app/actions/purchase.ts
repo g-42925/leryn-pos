@@ -358,6 +358,127 @@ export async function recordPurchaseAction(
   }
 }
 
+export async function updatePurchaseRecordAction(
+  accountId: string,
+  purchaseId: string,
+  payload: {
+    quantity: number
+    unitPrice: number
+    supplier?: string
+    purchaseDate?: string
+    expirationDate?: string
+    notes?: string
+  }
+) {
+  try {
+    const scope = await guardSuperadmin(accountId)
+    if (!scope) return UNAUTHORIZED
+    accountId = scope
+
+    const quantity = Number(payload.quantity)
+    const unitPrice = Number(payload.unitPrice)
+
+    await connectToDatabase()
+    const purchase = await Purchase.findOne({ _id: purchaseId, accountId })
+    if (!purchase) return { success: false, message: "Catatan pembelian tidak ditemukan." }
+    const latest = await Purchase.findOne({ accountId, purchaseItemId: purchase.purchaseItemId })
+      .sort({ createdAt: -1, _id: -1 })
+      .select("_id")
+      .lean()
+    if (!latest || String((latest as any)._id) !== String(purchase._id)) {
+      return { success: false, message: "Hanya catatan pembelian terakhir untuk item ini yang boleh diedit." }
+    }
+    const item = await PurchaseItem.findOne({ _id: purchase.purchaseItemId, accountId })
+    if (!item) return { success: false, message: "Item purchase tidak ditemukan." }
+
+    const qtyError = validatePurchaseQuantity(quantity, item.isContinuousWeight)
+    if (qtyError) return { success: false, message: qtyError }
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) return { success: false, message: "Harga satuan tidak valid." }
+
+    const purchaseDate = payload.purchaseDate ? new Date(payload.purchaseDate) : purchase.purchaseDate
+    if (Number.isNaN(new Date(purchaseDate).getTime())) return { success: false, message: "Tanggal pembelian tidak valid." }
+    let expirationDate: Date | null = null
+    if (payload.expirationDate) {
+      expirationDate = new Date(payload.expirationDate)
+      if (Number.isNaN(expirationDate.getTime())) return { success: false, message: "Tanggal kadaluarsa tidak valid." }
+    }
+
+    const usageQty = item.isContinuousWeight ? quantity * item.conversionValue : quantity
+    const costPerUsageUnit = item.isContinuousWeight ? unitPrice / item.conversionValue : unitPrice
+    const totalCost = quantity * unitPrice
+
+    const others = await Purchase.find({
+      accountId,
+      purchaseItemId: item._id,
+      _id: { $ne: purchase._id },
+    }).lean()
+    let otherUsageQty = 0
+    let otherCost = 0
+    for (const row of others as any[]) {
+      otherUsageQty += Number(row.usageQty) || 0
+      otherCost += (Number(row.usageQty) || 0) * (Number(row.costPerUsageUnit) || 0)
+    }
+    const previousAverageCost = otherUsageQty > 0 ? otherCost / otherUsageQty : 0
+    const totalUsageQty = otherUsageQty + usageQty
+    const newAverageCost = totalUsageQty > 0 ? (otherCost + usageQty * costPerUsageUnit) / totalUsageQty : costPerUsageUnit
+
+    const oldUsageQty = Number(purchase.usageQty) || 0
+    const newCentralUsageQty = Math.max(0, (Number(item.centralUsageQty) || 0) - oldUsageQty + usageQty)
+
+    purchase.quantity = quantity
+    purchase.stockUnit = item.stockUnit
+    purchase.usageQty = usageQty
+    purchase.unitPrice = unitPrice
+    purchase.costPerUsageUnit = costPerUsageUnit
+    purchase.totalCost = totalCost
+    purchase.purchaseDate = purchaseDate
+    purchase.supplier = (payload.supplier ?? purchase.supplier ?? "").trim()
+    purchase.expirationDate = expirationDate
+    purchase.notes = payload.notes ?? purchase.notes ?? ""
+    purchase.previousAverageCost = previousAverageCost
+    purchase.newAverageCost = newAverageCost
+    await purchase.save()
+
+    item.centralUsageQty = newCentralUsageQty
+    item.centralStockQty = newCentralUsageQty / item.conversionValue
+    item.averageCostPerUsageUnit = newAverageCost
+    await item.save()
+
+    await inventoryItem.updateMany(
+      { accountId, purchaseItemId: item._id },
+      { $set: { costPerUsageUnit: newAverageCost } }
+    )
+
+    const session = await resolveAdminScope(accountId)
+    await logAudit({
+      accountId,
+      actorType: "admin",
+      actorId: session?.sub,
+      action: "purchase.updated",
+      entity: "purchase",
+      entityId: String(purchase._id),
+      details: {
+        itemName: item.name,
+        quantity,
+        unitPrice,
+        totalCost,
+        previousAverageCost,
+        newAverageCost,
+      },
+    })
+
+    return {
+      success: true,
+      data: {
+        purchase: JSON.parse(JSON.stringify(purchase)),
+        item: JSON.parse(JSON.stringify(item)),
+      },
+    }
+  } catch (error: unknown) {
+    return { success: false, message: (error as Error).message }
+  }
+}
+
 export async function listPurchasesAction(accountId: string, purchaseItemId?: string) {
   try {
     const scope = await guardSuperadmin(accountId)
@@ -365,8 +486,27 @@ export async function listPurchasesAction(accountId: string, purchaseItemId?: st
     await connectToDatabase()
     const filter: Record<string, unknown> = { accountId: scope }
     if (purchaseItemId) filter.purchaseItemId = purchaseItemId
-    const rows = await Purchase.find(filter).sort({ purchaseDate: -1, createdAt: -1 }).limit(200).lean()
-    return { success: true, data: JSON.parse(JSON.stringify(rows)) }
+    const rows = (await Purchase.find(filter).sort({ purchaseDate: -1, createdAt: -1 }).limit(200).lean()) as any[]
+    const latestIds = new Map<string, string>()
+    rows.forEach((row) => {
+      const itemKey = String(row.purchaseItemId)
+      const prevId = latestIds.get(itemKey)
+      if (!prevId) {
+        latestIds.set(itemKey, String(row._id))
+        return
+      }
+      const prev = rows.find((r) => String(r._id) === prevId)
+      const rowTime = new Date(row.createdAt || 0).getTime()
+      const prevTime = new Date(prev?.createdAt || 0).getTime()
+      if (rowTime > prevTime || (rowTime === prevTime && String(row._id) > prevId)) {
+        latestIds.set(itemKey, String(row._id))
+      }
+    })
+    const data = rows.map((row) => ({
+      ...row,
+      isLatest: latestIds.get(String(row.purchaseItemId)) === String(row._id),
+    }))
+    return { success: true, data: JSON.parse(JSON.stringify(data)) }
   } catch (error: unknown) {
     return { success: false, message: (error as Error).message, data: [] }
   }

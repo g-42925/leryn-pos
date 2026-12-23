@@ -1,8 +1,10 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef, useCallback } from "react"
 import Link from "next/link"
-import { Utensils, Plus, Loader2, RefreshCw, BookOpen, Edit, X } from "lucide-react"
+import { Utensils, Plus, Loader2, RefreshCw, BookOpen, Edit, X, TriangleAlert } from "lucide-react"
+import { isPriceBelowCost } from "@/lib/recipe-cost"
+import { orderTypeScopeToAllowed, allowedOrderTypesToScope, allowedOrderTypesLabel } from "@/lib/menu-order-types"
 import useGlobalState from "@/store/global"
 import { getBranchesAction } from "@/app/actions/manage-branch"
 import { getTaxesAction } from "@/app/actions/manage-tax"
@@ -31,9 +33,12 @@ export default function ManageMenuPage() {
   const [editName, setEditName] = useState("")
   const [editPrice, setEditPrice] = useState<number | "">("")
   const [editTaxIncluded, setEditTaxIncluded] = useState(false)
+  const [editOrderScope, setEditOrderScope] = useState<"both" | "dine-in" | "take-away">("both")
   const [editCategoryId, setEditCategoryId] = useState("")
   const [editCategories, setEditCategories] = useState<any[]>([])
   const [editingSubmitting, setEditingSubmitting] = useState(false)
+  const editDialogRef = useRef<HTMLDivElement>(null)
+  const editTriggerRef = useRef<HTMLElement | null>(null)
 
   // Form State
   const [name, setName] = useState("")
@@ -42,6 +47,7 @@ export default function ManageMenuPage() {
   const [categoryId, setCategoryId] = useState("")
   const [price, setPrice] = useState<number | "">("")
   const [taxIncluded, setTaxIncluded] = useState<boolean>(false)
+  const [orderScope, setOrderScope] = useState<"both" | "dine-in" | "take-away">("both")
   const [taxes, setTaxes] = useState<any[]>([])
   const [selectedTaxIds, setSelectedTaxIds] = useState<string[] | null>(null) // null = semua pajak akun
 
@@ -99,6 +105,45 @@ export default function ManageMenuPage() {
     totalHpp > 0 && typeof marginPercent === "number" && marginPercent >= 0 && marginPercent < 100
       ? roundUpTo500(totalHpp / (1 - marginPercent / 100))
       : 0
+  const addPriceBelowCost = price !== "" && isPriceBelowCost(price, totalHpp)
+  const editPriceBelowCost = !!editingMenu && editPrice !== "" && isPriceBelowCost(editPrice, editingMenu.hpp)
+  const visibleMenus = isSuperadmin
+    ? menus
+    : menus.filter(m => m.branchId?._id === userBranch || m.branchId === userBranch)
+  const belowCostMenus = visibleMenus.filter(m => m.belowCost)
+
+  const closeEditModal = useCallback(() => {
+    setIsEditModalOpen(false)
+    requestAnimationFrame(() => editTriggerRef.current?.focus())
+  }, [])
+
+  useEffect(() => {
+    if (!isEditModalOpen) return
+    editDialogRef.current?.querySelector<HTMLInputElement>('#edit-name')?.focus()
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        closeEditModal()
+        return
+      }
+      if (e.key !== 'Tab' || !editDialogRef.current) return
+      const focusables = editDialogRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )
+      if (focusables.length === 0) return
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [isEditModalOpen, closeEditModal])
 
 
   const loadData = async () => {
@@ -209,7 +254,7 @@ export default function ManageMenuPage() {
     setSubmitting(true)
     setError("")
 
-    const result = await addMenuAction(accountId, branchId, categoryId, recipeId, name, Number(price), taxIncluded, selectedTaxIds)
+    const result = await addMenuAction(accountId, branchId, categoryId, recipeId, name, Number(price), taxIncluded, selectedTaxIds, orderTypeScopeToAllowed(orderScope))
     if (result.success) {
       setName("")
       setBranchId("")
@@ -217,6 +262,7 @@ export default function ManageMenuPage() {
       setRecipeId("")
       setPrice("")
       setTaxIncluded(false)
+      setOrderScope("both")
       setSelectedTaxIds(null)
       setRecipes([])
       setCategories([])
@@ -239,10 +285,12 @@ export default function ManageMenuPage() {
   }
 
   const handleOpenEdit = async (menu: any) => {
+    editTriggerRef.current = document.activeElement as HTMLElement | null
     setEditingMenu(menu)
     setEditName(menu.name)
     setEditPrice(menu.price)
     setEditTaxIncluded(menu.taxIncluded || false)
+    setEditOrderScope(allowedOrderTypesToScope(menu.allowedOrderTypes))
     // undefined = belum pernah diatur (pakai semua pajak); array = daftar pajak terpilih
     setEditSelectedTaxIds(menu.taxIds === undefined || menu.taxIds === null ? null : menu.taxIds.map((t: any) => String(t._id ?? t)))
     setEditCategoryId(menu.categoryId?._id || "")
@@ -264,7 +312,7 @@ export default function ManageMenuPage() {
       return
     }
     setEditingSubmitting(true)
-    const result = await editMenuAction(editingMenu._id, accountId, editName, Number(editPrice), editTaxIncluded, editCategoryId, editSelectedTaxIds)
+    const result = await editMenuAction(editingMenu._id, accountId, editName, Number(editPrice), editTaxIncluded, editCategoryId, editSelectedTaxIds, orderTypeScopeToAllowed(editOrderScope))
     if (result.success) {
       setIsEditModalOpen(false)
       loadData()
@@ -322,8 +370,9 @@ export default function ManageMenuPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {isSuperadmin && (
                 <div className="space-y-2">
-                  <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Pilih Cabang</label>
+                      <label htmlFor="menu-branch" className="text-sm font-semibold text-slate-700 dark:text-slate-300">Pilih Cabang</label>
                   <select
+                    id="menu-branch"
                     value={branchId}
                     onChange={(e) => setBranchId(e.target.value)}
                     className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-emerald-500 outline-none transition-all appearance-none"
@@ -346,12 +395,13 @@ export default function ManageMenuPage() {
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Pilih Kategori</label>
+                  <label htmlFor="menu-category" className="text-sm font-semibold text-slate-700 dark:text-slate-300">Pilih Kategori</label>
                   {loadingCategories && <Loader2 className="animate-spin w-3 h-3 text-emerald-500" />}
                 </div>
                 {!isAddingCategory ? (
                   <div className="flex gap-2">
                     <select
+                      id="menu-category"
                       value={categoryId}
                       onChange={(e) => setCategoryId(e.target.value)}
                       className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-emerald-500 outline-none transition-all appearance-none disabled:opacity-50"
@@ -365,8 +415,8 @@ export default function ManageMenuPage() {
                         </option>
                       ))}
                     </select>
-                    <button type="button" onClick={() => setIsAddingCategory(true)} disabled={!branchId} className="px-4 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition disabled:opacity-50 flex items-center justify-center shrink-0">
-                      <Plus className="w-5 h-5" />
+                    <button type="button" onClick={() => setIsAddingCategory(true)} disabled={!branchId} aria-label="Tambah kategori baru" title="Tambah kategori baru" className="px-4 bg-slate-100 dark:bg-slate-800 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 transition disabled:opacity-50 flex items-center justify-center shrink-0">
+                      <Plus className="w-5 h-5" aria-hidden="true" />
                     </button>
                   </div>
                 ) : (
@@ -374,6 +424,7 @@ export default function ManageMenuPage() {
                     <input
                       type="text"
                       placeholder="Kategori baru..."
+                      aria-label="Nama kategori baru"
                       value={newCategoryName}
                       onChange={(e) => setNewCategoryName(e.target.value)}
                       className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-emerald-500 outline-none transition-all"
@@ -390,10 +441,11 @@ export default function ManageMenuPage() {
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Pilih Resep (Recipe)</label>
+                  <label htmlFor="menu-recipe" className="text-sm font-semibold text-slate-700 dark:text-slate-300">Pilih Resep (Recipe)</label>
                   {loadingRecipes && <Loader2 className="animate-spin w-3 h-3 text-emerald-500" />}
                 </div>
                 <select
+                  id="menu-recipe"
                   value={recipeId}
                   onChange={(e) => setRecipeId(e.target.value)}
                   className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-emerald-500 outline-none transition-all appearance-none disabled:opacity-50"
@@ -497,8 +549,9 @@ export default function ManageMenuPage() {
               )}
 
               <div className="space-y-2">
-                <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Nama Menu (Tampil di POS)</label>
+                <label htmlFor="menu-name" className="text-sm font-semibold text-slate-700 dark:text-slate-300">Nama Menu (Tampil di POS)</label>
                 <input
+                  id="menu-name"
                   type="text"
                   placeholder="Contoh: Es Kopi Susu Aren (Large)"
                   value={name}
@@ -509,8 +562,9 @@ export default function ManageMenuPage() {
               </div>
 
               <div className="space-y-2">
-                <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Harga Jual (Rp)</label>
+                <label htmlFor="menu-price" className="text-sm font-semibold text-slate-700 dark:text-slate-300">Harga Jual (Rp)</label>
                 <input
+                  id="menu-price"
                   type="number"
                   placeholder="Contoh: 25000"
                   value={price}
@@ -519,11 +573,24 @@ export default function ManageMenuPage() {
                   className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-emerald-500 outline-none transition-all"
                   required
                 />
+                {addPriceBelowCost && (
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    className="mt-2 flex items-start gap-2 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-3 py-2 text-sm text-amber-900 dark:text-amber-200"
+                  >
+                    <TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      Harga jual {formatRupiah(Number(price))} di bawah modal resep {formatRupiah(totalHpp)} (rugi {formatRupiah(totalHpp - Number(price))} per porsi).
+                    </span>
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2">
-                <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">Harga Termasuk Pajak? (Tax Included)</label>
+                <label htmlFor="menu-tax-included" className="text-sm font-semibold text-slate-700 dark:text-slate-300">Harga Termasuk Pajak? (Tax Included)</label>
                 <select
+                  id="menu-tax-included"
                   value={taxIncluded ? "yes" : "no"}
                   onChange={(e) => setTaxIncluded(e.target.value === "yes")}
                   className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-emerald-500 outline-none transition-all appearance-none"
@@ -589,6 +656,19 @@ export default function ManageMenuPage() {
                   )}
                 </div>
               )}
+              <div className="space-y-2 md:col-span-2">
+                <label htmlFor="menu-order-type" className="text-sm font-semibold text-slate-700 dark:text-slate-300">Tipe Penyajian</label>
+                <select
+                  id="menu-order-type"
+                  value={orderScope}
+                  onChange={e => setOrderScope(e.target.value as "both" | "dine-in" | "take-away")}
+                  className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500"
+                >
+                  <option value="both">Dine In &amp; Take Away</option>
+                  <option value="dine-in">Hanya Dine In (makan di tempat)</option>
+                  <option value="take-away">Hanya Take Away (dibawa pulang)</option>
+                </select>
+              </div>
             </div>
 
             <div className="flex justify-end pt-4">
@@ -612,13 +692,23 @@ export default function ManageMenuPage() {
             </button>
           </div>
 
+          {belowCostMenus.length > 0 && (
+            <div role="status" className="flex items-start gap-3 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 p-4 text-sm text-amber-900 dark:text-amber-200">
+              <TriangleAlert size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <p>
+                <strong className="font-semibold">{belowCostMenus.length} menu dijual di bawah modal resep.</strong>{" "}
+                Periksa harga jual atau biaya bahan: {belowCostMenus.map(m => m.name).join(", ")}.
+              </p>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {(isSuperadmin ? menus : menus.filter(m => m.branchId?._id === userBranch || m.branchId === userBranch)).length === 0 ? (
+            {visibleMenus.length === 0 ? (
               <div className="col-span-full py-16 text-center text-slate-500 dark:text-slate-400 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl">
                 Belum ada menu yang terdaftar untuk cabang ini.
               </div>
             ) : (
-              (isSuperadmin ? menus : menus.filter(m => m.branchId?._id === userBranch || m.branchId === userBranch)).map((menu) => (
+              visibleMenus.map((menu) => (
                 <div
                   key={menu._id}
                   className="group block bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all hover:border-emerald-500 relative overflow-hidden"
@@ -644,17 +734,32 @@ export default function ManageMenuPage() {
                   <div className="flex justify-between items-start mb-1">
                     <h3 className="text-xl font-bold text-slate-900 dark:text-white">{menu.name}</h3>
                     <button
+                      type="button"
                       onClick={() => handleOpenEdit(menu)}
                       disabled={!canEditMenu}
-                      className="p-2 text-slate-400 hover:text-emerald-600 disabled:opacity-30 disabled:hover:text-slate-400 transition-colors"
+                      aria-label={`Edit menu ${menu.name}`}
+                      className="p-2 text-slate-400 hover:text-emerald-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 rounded-lg disabled:opacity-30 disabled:hover:text-slate-400 transition-colors"
                       title={canEditMenu ? "Edit Menu" : "Anda tidak memiliki izin edit"}
                     >
-                      <Edit size={18} />
+                      <Edit size={18} aria-hidden="true" />
                     </button>
                   </div>
-                  <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400 mb-4">
+                  <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400 mb-3">
                     Cabang: {menu.branchId?.name || "Unknown Branch"}
                   </p>
+                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-3">
+                    Penyajian: {allowedOrderTypesLabel(menu.allowedOrderTypes)}
+                  </p>
+
+                  {menu.belowCost && (
+                    <div className="mb-3 flex items-start gap-2 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-3 py-2 text-sm text-amber-900 dark:text-amber-200">
+                      <TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+                      <span>
+                        <strong className="font-semibold">Di bawah modal.</strong>{" "}
+                        Harga jual {formatRupiah(menu.price)} lebih rendah dari modal resep {formatRupiah(menu.hpp)} (rugi {formatRupiah(menu.hpp - menu.price)} per porsi).
+                      </span>
+                    </div>
+                  )}
 
                   <button
                     type="button"
@@ -678,15 +783,22 @@ export default function ManageMenuPage() {
                     </span>
                   </button>
 
-                  <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl flex items-center gap-2 mt-4">
-                    <BookOpen size={16} className="text-slate-400 shrink-0" />
-                    <div className="flex flex-col overflow-hidden">
-                      {menu.categoryId?.name && (
-                        <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 truncate">
-                          {menu.categoryId.name}
-                        </span>
-                      )}
+                  <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl flex items-center justify-between gap-2 mt-4">
+                    <div className="flex items-center gap-2 overflow-hidden">
+                      <BookOpen size={16} className="text-slate-400 shrink-0" aria-hidden="true" />
+                      <div className="flex flex-col overflow-hidden">
+                        {menu.categoryId?.name && (
+                          <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 truncate">
+                            {menu.categoryId.name}
+                          </span>
+                        )}
+                      </div>
                     </div>
+                    {menu.hpp != null && (
+                      <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                        Modal: {formatRupiah(menu.hpp)}
+                      </span>
+                    )}
                   </div>
                 </div>
               ))
@@ -696,33 +808,71 @@ export default function ManageMenuPage() {
       </div>
 
       {isEditModalOpen && editingMenu && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-md overflow-hidden relative">
-            <button onClick={() => setIsEditModalOpen(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
-              <X size={24} />
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+          onClick={(e) => { if (e.target === e.currentTarget) closeEditModal() }}
+        >
+          <div
+            ref={editDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-menu-title"
+            className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-md overflow-hidden relative"
+          >
+            <button
+              type="button"
+              onClick={closeEditModal}
+              aria-label="Tutup dialog edit menu"
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 rounded-lg"
+            >
+              <X size={24} aria-hidden="true" />
             </button>
             <div className="p-6 border-b border-slate-100 dark:border-slate-800">
-              <h3 className="text-xl font-bold">Edit Menu</h3>
+              <h3 id="edit-menu-title" className="text-xl font-bold">Edit Menu</h3>
             </div>
             <form onSubmit={handleEditSubmit} className="p-6 space-y-4">
               <div>
-                <label className="text-sm font-semibold mb-1 block">Nama Menu</label>
-                <input type="text" required value={editName} onChange={e => setEditName(e.target.value)} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500" />
+                <label htmlFor="edit-name" className="text-sm font-semibold mb-1 block">Nama Menu</label>
+                <input id="edit-name" type="text" required value={editName} onChange={e => setEditName(e.target.value)} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500" />
               </div>
               <div>
-                <label className="text-sm font-semibold mb-1 block">Harga (Rp)</label>
-                <input type="number" min="0" required value={editPrice} onChange={e => setEditPrice(e.target.value ? Number(e.target.value) : "")} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500" />
+                <label htmlFor="edit-price" className="text-sm font-semibold mb-1 block">Harga (Rp)</label>
+                <input id="edit-price" type="number" min="0" required value={editPrice} onChange={e => setEditPrice(e.target.value ? Number(e.target.value) : "")} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500" />
+                {editingMenu.hpp != null && (
+                  <div className="mt-2 space-y-2">
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                      Modal resep saat ini: <span className="font-semibold">{formatRupiah(editingMenu.hpp)}</span>
+                    </p>
+                    {editPriceBelowCost && (
+                      <p
+                        role="status"
+                        aria-live="polite"
+                        className="flex items-start gap-2 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-3 py-2 text-sm text-amber-900 dark:text-amber-200"
+                      >
+                        <TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+                        <span>
+                          Harga jual {formatRupiah(Number(editPrice))} di bawah modal resep {formatRupiah(editingMenu.hpp)} (rugi {formatRupiah(editingMenu.hpp - Number(editPrice))} per porsi).
+                        </span>
+                      </p>
+                    )}
+                    {editingMenu.hppMissingCost?.length > 0 && (
+                      <p className="text-xs text-amber-700 dark:text-amber-300">
+                        Harga belum diketahui untuk bahan: {editingMenu.hppMissingCost.join(", ")}.
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
               <div>
-                <label className="text-sm font-semibold mb-1 block">Kategori</label>
-                <select required value={editCategoryId} onChange={e => setEditCategoryId(e.target.value)} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500">
+                <label htmlFor="edit-category" className="text-sm font-semibold mb-1 block">Kategori</label>
+                <select id="edit-category" required value={editCategoryId} onChange={e => setEditCategoryId(e.target.value)} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500">
                   <option value="" disabled>Pilih Kategori</option>
                   {editCategories.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}
                 </select>
               </div>
               <div>
-                <label className="text-sm font-semibold mb-1 block">Termasuk Pajak?</label>
-                <select value={editTaxIncluded ? "yes" : "no"} onChange={e => setEditTaxIncluded(e.target.value === "yes")} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500">
+                <label htmlFor="edit-tax-included" className="text-sm font-semibold mb-1 block">Termasuk Pajak?</label>
+                <select id="edit-tax-included" value={editTaxIncluded ? "yes" : "no"} onChange={e => setEditTaxIncluded(e.target.value === "yes")} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500">
                   <option value="no">Tidak</option>
                   <option value="yes">Ya</option>
                 </select>
@@ -780,6 +930,14 @@ export default function ManageMenuPage() {
                   )}
                 </div>
               )}
+              <div>
+                <label htmlFor="edit-order-type" className="text-sm font-semibold mb-1 block">Tipe Penyajian</label>
+                <select id="edit-order-type" value={editOrderScope} onChange={e => setEditOrderScope(e.target.value as "both" | "dine-in" | "take-away")} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500">
+                  <option value="both">Dine In &amp; Take Away</option>
+                  <option value="dine-in">Hanya Dine In (makan di tempat)</option>
+                  <option value="take-away">Hanya Take Away (dibawa pulang)</option>
+                </select>
+              </div>
               <div className="pt-4">
                 <button type="submit" disabled={editingSubmitting} className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold transition disabled:opacity-50">
                   {editingSubmitting ? "Menyimpan..." : "Simpan Perubahan"}

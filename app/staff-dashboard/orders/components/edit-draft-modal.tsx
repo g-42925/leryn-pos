@@ -5,6 +5,7 @@ import { X, ShoppingCart, Plus, Minus, Search, Users, Edit3, Trash2, ArrowLeft }
 import { updateDraftOrderAction } from "@/app/actions/staff-orders"
 import { ToppingPicker, type Topping } from "@/components/ToppingPicker"
 import { useRouter } from "next/navigation"
+import { menuAllowsOrderType } from "@/lib/menu-order-types"
 
 interface EditDraftModalProps {
   order: any;
@@ -49,7 +50,7 @@ export function EditDraftModal({ order, menus, categories, toppings = [], onClos
   const filteredMenus = menus.filter(m => {
     const matchCategory = activeCategoryId === "all" || m.categoryId?._id === activeCategoryId || m.categoryId === activeCategoryId
     const matchSearch = m.name.toLowerCase().includes(searchQuery.toLowerCase())
-    return matchCategory && matchSearch
+    return matchCategory && matchSearch && menuAllowsOrderType(m, order.orderType)
   })
 
   const addToCart = (menu: any) => {
