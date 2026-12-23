@@ -1,0 +1,4 @@
+[00:00:07.111] Server  LOG      ✓ Ready in 5.4s
+[00:00:25.538] Server  LOG      ○ Compiling /login ...
+[00:01:23.681] Server  WARN     ⚠ Blocked cross-origin request from 127.0.0.1 to /_next/* resource. To allow this, configure "allowedDevOrigins" in next.config
+Read more: https://nextjs.org/docs/app/api-reference/config/next-config-js/allowedDevOrigins

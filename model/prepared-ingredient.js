@@ -38,6 +38,12 @@ const PreparedIngredientSchema = new Schema(
       required: true,
       min: 0,
     },
+    // Yield konversi raw -> prepared dalam persen (mis. 1 kg beras -> 2 kg nasi = 200)
+    yieldPercent: {
+      type: Number,
+      default: 100,
+      min: 0.000001,
+    },
     // Bahan mentah acuan (PurchaseItem) untuk referensi HPP saat ini
     sourcePurchaseItemId: {
       type: Schema.Types.ObjectId,
@@ -52,7 +58,12 @@ PreparedIngredientSchema.index({ accountId: 1, name: 1 }, { unique: true });
 
 // Model yang di-cache dev server bisa masih memakai skema lama tanpa field baru;
 // buang agar field seperti sourcePurchaseItemId tidak ikut terbuang saat disimpan.
-if (models.PreparedIngredient && !models.PreparedIngredient.schema.path("sourcePurchaseItemId")) {
+if (
+  models.PreparedIngredient && (
+    !models.PreparedIngredient.schema.path("sourcePurchaseItemId") ||
+    !models.PreparedIngredient.schema.path("yieldPercent")
+  )
+) {
   delete models.PreparedIngredient;
 }
 

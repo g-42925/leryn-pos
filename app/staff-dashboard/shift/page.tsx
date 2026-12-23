@@ -168,6 +168,19 @@ function fmtDateLabel(dateKey: string) {
 }
 
 // ─── Card per Hari ────────────────────────────────────────────────────────────
+function shiftStats(s: any) {
+  const cashIn = (s.cashDrawerTransactions || []).filter((t: any) => t.type === "in").reduce((a: number, t: any) => a + (t.amount || 0), 0)
+  const cashOut = (s.cashDrawerTransactions || []).filter((t: any) => t.type === "out").reduce((a: number, t: any) => a + (t.amount || 0), 0)
+  const nonCash = (s.nonCashTransactions || []).reduce((a: number, t: any) => a + (t.amount || 0), 0)
+  const expectedCash = s.expectedCash ?? ((s.startingCash || 0) + cashIn - cashOut)
+  const diff = s.difference ?? ((s.actualCash || 0) - expectedCash)
+  return { cashIn, cashOut, nonCash, sales: cashIn + nonCash, expectedCash, diff }
+}
+
+function fmtHour(d: string | Date) {
+  return new Date(d).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })
+}
+
 function DayGroupCard({
   dateKey, shifts, onViewReport, loadingReport,
 }: {
@@ -176,103 +189,133 @@ function DayGroupCard({
   onViewReport: (id: string) => void
   loadingReport: boolean
 }) {
-  const [expanded, setExpanded] = useState(false)
+  // Urutkan kronologis: shift 1 = shift paling awal di hari itu.
+  const ordered = [...shifts].sort(
+    (a, b) => new Date(a.openedAt).getTime() - new Date(b.openedAt).getTime()
+  )
+  const stats = ordered.map(shiftStats)
+  const sum = (pick: (s: ReturnType<typeof shiftStats>) => number) =>
+    stats.reduce((acc, s) => acc + pick(s), 0)
 
-  const totalCashIn = shifts.reduce((acc, s) =>
-    acc + (s.cashDrawerTransactions || []).filter((t: any) => t.type === "in").reduce((a: number, t: any) => a + t.amount, 0), 0)
-  const totalNonCash = shifts.reduce((acc, s) =>
-    acc + (s.nonCashTransactions || []).reduce((a: number, t: any) => a + t.amount, 0), 0)
-  const totalActual = shifts.reduce((acc, s) => acc + (s.actualCash || 0), 0)
-  const startingCash = shifts[shifts.length - 1]?.startingCash || 0
-  const totalDiff = shifts.reduce((acc, s) => acc + (s.difference || 0), 0)
-  const firstOpen = shifts[shifts.length - 1]?.openedAt
-  const lastClose = shifts[0]?.closedAt
+  const openingCash = ordered[0]?.startingCash || 0
+  const totalCashIn = sum((s) => s.cashIn)
+  const totalCashOut = sum((s) => s.cashOut)
+  const totalNonCash = sum((s) => s.nonCash)
+  const totalSales = totalCashIn + totalNonCash
+  const totalExpected = sum((s) => s.expectedCash)
+  const totalActual = ordered.reduce((acc, s) => acc + (s.actualCash || 0), 0)
+  const totalDiff = sum((s) => s.diff)
 
   return (
     <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden hover:shadow-md transition-shadow">
       <div className="px-5 pt-5 pb-4">
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex items-start justify-between gap-3 mb-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-teal-50 flex items-center justify-center text-teal-600 border border-teal-100">
+            <div className="w-10 h-10 rounded-full bg-teal-50 flex items-center justify-center text-teal-600 border border-teal-100 shrink-0">
               <History size={18} />
             </div>
             <div>
               <p className="text-sm font-extrabold text-slate-800">{fmtDateLabel(dateKey)}</p>
-              <p className="text-xs text-slate-400">
-                {shifts.length} shift &middot;{" "}
-                {new Date(firstOpen).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}
-                {" – "}
-                {new Date(lastClose).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}
+              <p className="text-xs text-slate-500">
+                {ordered.length} shift &middot; {fmtHour(ordered[0].openedAt)} – {fmtHour(ordered[ordered.length - 1].closedAt)}
               </p>
             </div>
           </div>
-          <span className={`text-xs font-bold px-3 py-1 rounded-full ${totalDiff < 0 ? "bg-red-100 text-red-700" : totalDiff > 0 ? "bg-blue-100 text-blue-700" : "bg-emerald-100 text-emerald-700"}`}>
+          <span className={`text-xs font-bold px-3 py-1 rounded-full whitespace-nowrap ${totalDiff < 0 ? "bg-red-100 text-red-700" : totalDiff > 0 ? "bg-blue-100 text-blue-700" : "bg-emerald-100 text-emerald-700"}`}>
             Selisih: {totalDiff >= 0 ? "+" : ""}{fmt(totalDiff)}
           </span>
         </div>
 
-        <div className="grid grid-cols-4 gap-3 text-center text-sm bg-slate-50 p-3 rounded-xl border border-slate-100">
-          <div><p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Awal</p><p className="font-bold text-slate-700">{fmt(startingCash)}</p></div>
-          <div><p className="text-[10px] uppercase font-bold text-emerald-500 mb-1">Tunai Masuk</p><p className="font-bold text-emerald-700">{fmt(totalCashIn)}</p></div>
-          <div><p className="text-[10px] uppercase font-bold text-violet-500 mb-1">Non-Tunai</p><p className="font-bold text-violet-700">{fmt(totalNonCash)}</p></div>
-          <div><p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Aktual</p><p className="font-bold text-slate-700">{fmt(totalActual)}</p></div>
+        <div className="rounded-xl bg-slate-800 text-white px-4 py-3 mb-3 flex items-center justify-between">
+          <div>
+            <p className="text-[10px] uppercase font-bold text-slate-300 tracking-wide">Total Penjualan Hari Ini</p>
+            <p className="text-lg font-black">{fmt(totalSales)}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-[10px] uppercase font-bold text-slate-300 tracking-wide">Total Kas Masuk</p>
+            <p className="text-sm font-bold text-emerald-300">{fmt(totalCashIn)}</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center bg-slate-50 p-3 rounded-xl border border-slate-100 mb-3">
+          <div>
+            <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Tunai</p>
+            <p className="font-bold text-emerald-700 text-sm">{fmt(totalCashIn)}</p>
+          </div>
+          <div>
+            <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Non-Tunai</p>
+            <p className="font-bold text-violet-700 text-sm">{fmt(totalNonCash)}</p>
+          </div>
+          <div>
+            <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Kas Keluar</p>
+            <p className="font-bold text-red-600 text-sm">{fmt(totalCashOut)}</p>
+          </div>
+          <div>
+            <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Selisih</p>
+            <p className={`font-bold text-sm ${totalDiff < 0 ? "text-red-600" : totalDiff > 0 ? "text-blue-600" : "text-emerald-700"}`}>
+              {totalDiff >= 0 ? "+" : ""}{fmt(totalDiff)}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 text-center text-xs">
+          <div className="rounded-lg border border-slate-100 px-2 py-2">
+            <p className="text-[9px] uppercase font-bold text-slate-400">Kas Awal Hari</p>
+            <p className="font-bold text-slate-700">{fmt(openingCash)}</p>
+          </div>
+          <div className="rounded-lg border border-slate-100 px-2 py-2">
+            <p className="text-[9px] uppercase font-bold text-slate-400">Ekspektasi Laci</p>
+            <p className="font-bold text-teal-700">{fmt(totalExpected)}</p>
+          </div>
+          <div className="rounded-lg border border-slate-100 px-2 py-2">
+            <p className="text-[9px] uppercase font-bold text-slate-400">Aktual Laci</p>
+            <p className="font-bold text-slate-700">{fmt(totalActual)}</p>
+          </div>
         </div>
       </div>
 
-      {shifts.length === 1 && (
-        <div className="border-t border-slate-100 px-5 pb-4 pt-4">
-          <button
-            onClick={() => onViewReport(shifts[0]._id)}
-            disabled={loadingReport}
-            className="w-full py-3 text-sm font-bold text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-xl transition-colors flex items-center justify-center gap-2"
-          >
-            {loadingReport ? <Loader2 size={16} className="animate-spin" /> : <ReceiptText size={16} />}
-            Lihat Laporan Detail
-          </button>
-        </div>
-      )}
-
-      {shifts.length > 1 && (
-        <button
-          onClick={() => setExpanded((v) => !v)}
-          className="w-full px-5 py-2.5 text-xs font-bold text-slate-500 hover:text-teal-700 bg-slate-50 hover:bg-teal-50 border-t border-slate-100 transition-colors flex items-center justify-center gap-1.5"
-        >
-          <Clock size={13} />
-          {expanded ? "Sembunyikan detail shift" : `Lihat ${shifts.length} shift`}
-          <span className="ml-1 text-slate-300">{expanded ? "▲" : "▼"}</span>
-        </button>
-      )}
-
-      {expanded && shifts.length > 1 && (
-        <div className="border-t border-slate-100 divide-y divide-slate-50">
-          {shifts.map((s: any, idx: number) => {
-            const cashInH = (s.cashDrawerTransactions || []).filter((t: any) => t.type === "in").reduce((a: number, t: any) => a + t.amount, 0)
-            const nonCashH = (s.nonCashTransactions || []).reduce((a: number, t: any) => a + t.amount, 0)
+      <div className="border-t border-slate-100 px-5 pb-4 pt-4">
+        <p className="text-[10px] uppercase font-bold text-slate-400 tracking-wider mb-2">
+          Rincian per Shift
+        </p>
+        <div className="space-y-2">
+          {ordered.map((s, idx) => {
+            const st = stats[idx]
             return (
-              <div key={s._id} className="px-5 py-4 bg-slate-50/50">
-                <div className="flex items-center justify-between mb-3">
+              <div key={s._id} className="rounded-xl border border-slate-100 bg-slate-50/60 p-3">
+                <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-full bg-white border border-slate-200 flex items-center justify-center text-[11px] font-black text-slate-500">
-                      {shifts.length - idx}
-                    </div>
+                    <span className="w-6 h-6 rounded-full bg-teal-600 text-white text-[11px] font-black flex items-center justify-center">
+                      {idx + 1}
+                    </span>
                     <div>
                       <p className="text-xs font-bold text-slate-700">
-                        {new Date(s.openedAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}
-                        {" – "}
-                        {new Date(s.closedAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}
+                        Shift {idx + 1} &middot; {fmtHour(s.openedAt)} – {fmtHour(s.closedAt)}
                       </p>
-                      <p className="text-[10px] text-slate-400">Durasi: {fmtDuration(s.openedAt, s.closedAt)}</p>
+                      <p className="text-[10px] text-slate-400">Durasi {fmtDuration(s.openedAt, s.closedAt)}</p>
                     </div>
                   </div>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${s.difference < 0 ? "bg-red-100 text-red-600" : s.difference > 0 ? "bg-blue-100 text-blue-600" : "bg-emerald-100 text-emerald-600"}`}>
-                    {s.difference >= 0 ? "+" : ""}{fmt(s.difference)}
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${st.diff < 0 ? "bg-red-100 text-red-600" : st.diff > 0 ? "bg-blue-100 text-blue-600" : "bg-emerald-100 text-emerald-600"}`}>
+                    {st.diff >= 0 ? "+" : ""}{fmt(st.diff)}
                   </span>
                 </div>
-                <div className="grid grid-cols-4 gap-2 text-center text-xs mb-3 bg-white p-2 rounded-lg border border-slate-100">
-                  <div><p className="text-[9px] uppercase font-bold text-slate-400 mb-0.5">Awal</p><p className="font-bold text-slate-600 text-[11px]">{fmt(s.startingCash)}</p></div>
-                  <div><p className="text-[9px] uppercase font-bold text-emerald-500 mb-0.5">Tunai</p><p className="font-bold text-emerald-700 text-[11px]">{fmt(cashInH)}</p></div>
-                  <div><p className="text-[9px] uppercase font-bold text-violet-500 mb-0.5">Non-Tunai</p><p className="font-bold text-violet-700 text-[11px]">{fmt(nonCashH)}</p></div>
-                  <div><p className="text-[9px] uppercase font-bold text-slate-400 mb-0.5">Aktual</p><p className="font-bold text-slate-600 text-[11px]">{fmt(s.actualCash)}</p></div>
+                <div className="grid grid-cols-4 gap-2 text-center text-xs mb-2 bg-white p-2 rounded-lg border border-slate-100">
+                  <div>
+                    <p className="text-[9px] uppercase font-bold text-slate-400">Kas Awal</p>
+                    <p className="font-bold text-slate-600 text-[11px]">{fmt(s.startingCash)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[9px] uppercase font-bold text-slate-400">Tunai</p>
+                    <p className="font-bold text-emerald-700 text-[11px]">{fmt(st.cashIn)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[9px] uppercase font-bold text-slate-400">Non-Tunai</p>
+                    <p className="font-bold text-violet-700 text-[11px]">{fmt(st.nonCash)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[9px] uppercase font-bold text-slate-400">Aktual</p>
+                    <p className="font-bold text-slate-600 text-[11px]">{fmt(s.actualCash)}</p>
+                  </div>
                 </div>
                 <button
                   onClick={() => onViewReport(s._id)}
@@ -280,13 +323,13 @@ function DayGroupCard({
                   className="w-full py-2 text-xs font-bold text-teal-700 bg-white hover:bg-teal-50 rounded-lg border border-teal-100 transition-colors flex items-center justify-center gap-1.5"
                 >
                   {loadingReport ? <Loader2 size={13} className="animate-spin" /> : <ReceiptText size={13} />}
-                  Lihat Laporan Detail
+                  Lihat Laporan Detail Shift {idx + 1}
                 </button>
               </div>
             )
           })}
         </div>
-      )}
+      </div>
     </div>
   )
 }

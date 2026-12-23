@@ -13,6 +13,7 @@ type PreparedIngredientInput = {
   usageUnit?: string
   conversionValue?: number
   price: number
+  yieldPercent?: number
   sourcePurchaseItemId?: string | null
 }
 
@@ -23,6 +24,9 @@ function normalizeInput(input: PreparedIngredientInput) {
   const usageUnit = String(input.usageUnit || defaults?.usageUnit || "").trim().toUpperCase()
   const conversionValue = Number(input.conversionValue ?? defaults?.conversionValue)
   const price = Number(input.price)
+  const yieldPercent = input.yieldPercent === undefined || input.yieldPercent === null
+    ? 100
+    : Number(input.yieldPercent)
   const sourcePurchaseItemId = String(input.sourcePurchaseItemId || "").trim() || null
 
   if (!name) return { error: "Nama bahan siap pakai wajib diisi." }
@@ -34,11 +38,14 @@ function normalizeInput(input: PreparedIngredientInput) {
   if (!Number.isFinite(price) || price < 0) {
     return { error: "Harga harus valid dan tidak negatif." }
   }
+  if (!Number.isFinite(yieldPercent) || yieldPercent <= 0) {
+    return { error: "Yield harus lebih dari 0%." }
+  }
   if (sourcePurchaseItemId && !/^[a-f0-9]{24}$/i.test(sourcePurchaseItemId)) {
     return { error: "Bahan mentah acuan tidak valid." }
   }
 
-  return { data: { name, unit, usageUnit, conversionValue, price, sourcePurchaseItemId } }
+  return { data: { name, unit, usageUnit, conversionValue, price, yieldPercent, sourcePurchaseItemId } }
 }
 
 /** Item purchase aktif untuk referensi HPP bahan mentah saat ini. */

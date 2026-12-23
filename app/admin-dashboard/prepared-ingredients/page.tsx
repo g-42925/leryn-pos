@@ -24,6 +24,7 @@ interface PreparedIngredient {
   usageUnit: string
   conversionValue: number
   price: number
+  yieldPercent?: number
   sourcePurchaseItemId?: string | null
   sourcePurchaseItem?: { _id: string; name: string; usageUnit: string; averageCostPerUsageUnit: number } | null
 }
@@ -42,6 +43,7 @@ interface FormState {
   usageUnit: string
   conversionValue: string
   price: string
+  yieldPercent: string
   sourcePurchaseItemId: string
 }
 
@@ -51,6 +53,7 @@ const EMPTY_FORM: FormState = {
   usageUnit: "",
   conversionValue: "",
   price: "",
+  yieldPercent: "100",
   sourcePurchaseItemId: "",
 }
 
@@ -144,6 +147,7 @@ export default function PreparedIngredientsPage() {
         usageUnit: form.usageUnit,
         conversionValue: Number(form.conversionValue),
         price: Number(form.price),
+        yieldPercent: Number(form.yieldPercent),
         sourcePurchaseItemId: form.sourcePurchaseItemId || null,
       })
       if (!res.success) {
@@ -165,6 +169,7 @@ export default function PreparedIngredientsPage() {
       usageUnit: item.usageUnit,
       conversionValue: String(item.conversionValue),
       price: String(item.price),
+      yieldPercent: String(item.yieldPercent ?? 100),
       sourcePurchaseItemId: item.sourcePurchaseItemId || "",
     })
   }
@@ -180,6 +185,7 @@ export default function PreparedIngredientsPage() {
         usageUnit: editForm.usageUnit,
         conversionValue: Number(editForm.conversionValue),
         price: Number(editForm.price),
+        yieldPercent: Number(editForm.yieldPercent),
         sourcePurchaseItemId: editForm.sourcePurchaseItemId || null,
       })
       if (!res.success) {
@@ -370,6 +376,24 @@ export default function PreparedIngredientsPage() {
               />
             </div>
 
+            <div>
+              <label htmlFor="prep-yield" className={labelClass}>Yield konversi (%)</label>
+              <input
+                id="prep-yield"
+                type="number"
+                min="0.000001"
+                step="any"
+                value={form.yieldPercent}
+                onChange={(e) => setForm({ ...form, yieldPercent: e.target.value })}
+                placeholder="Mis. 200"
+                required
+                className={fieldClass}
+              />
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5">
+                Hasil prepared dari raw: mis. 1 kg beras menjadi 2 kg nasi = 200%.
+              </p>
+            </div>
+
             {hasPreview && (
               <div className="rounded-xl bg-teal-50 dark:bg-teal-900/20 border border-teal-200 dark:border-teal-800 p-4 space-y-2 text-sm">
                 <p className="font-semibold text-teal-800 dark:text-teal-300">
@@ -512,6 +536,20 @@ export default function PreparedIngredientsPage() {
                                 step="any"
                                 value={editForm.price}
                                 onChange={(e) => setEditForm({ ...editForm, price: e.target.value })}
+                                className={fieldClass}
+                              />
+                            </div>
+                            <div>
+                              <label htmlFor={`edit-yield-${item._id}`} className={labelClass}>
+                                Yield konversi (%)
+                              </label>
+                              <input
+                                id={`edit-yield-${item._id}`}
+                                type="number"
+                                min="0.000001"
+                                step="any"
+                                value={editForm.yieldPercent}
+                                onChange={(e) => setEditForm({ ...editForm, yieldPercent: e.target.value })}
                                 className={fieldClass}
                               />
                             </div>

@@ -26,6 +26,15 @@ export function computePreparedCostPerUsageUnit(price: number): number {
   return p
 }
 
+/** Jumlah hasil prepared (satuan pakai) dari jumlah raw (satuan pakai) sesuai yield (%). */
+export function computePreparedYieldQty(rawUsageQty: number, yieldPercent?: number | null): number {
+  const raw = Number(rawUsageQty)
+  if (!Number.isFinite(raw) || raw < 0) return 0
+  const percent = Number(yieldPercent)
+  const safePercent = Number.isFinite(percent) && percent > 0 ? percent : 100
+  return raw * safePercent / 100
+}
+
 /** Biaya bahan siap pakai untuk sejumlah quantity dalam satuan pakai. */
 export function computePreparedIngredientCost(
   price: number,

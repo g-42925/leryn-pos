@@ -9,6 +9,7 @@ import { getPurchaseItemsAction } from "@/app/actions/purchase"
 import { getBranchesAction } from "@/app/actions/manage-branch"
 import { getPreparedIngredientsAction } from "@/app/actions/prepared-ingredients"
 import { convertRawToPreparedStockAction } from "@/app/actions/prepared-stock"
+import { computePreparedYieldQty } from "@/lib/prepared-ingredient"
 
 interface PreparedOption {
   _id: string
@@ -17,6 +18,7 @@ interface PreparedOption {
   usageUnit: string
   conversionValue?: number
   price: number
+  yieldPercent?: number
   sourcePurchaseItemId?: string | null
 }
 
@@ -44,6 +46,17 @@ function StockManager({ item, accountId, onUpdate, disabled, preparedOptions = [
   const activeRawUnit = rawUnit || item.usageUnit
   const stockUnit = item.stockUnit || item.unit
   const rawUnitOptions = stockUnit && stockUnit !== item.usageUnit ? [item.usageUnit, stockUnit] : [item.usageUnit]
+  const preparedYieldPercent = selectedPrepared && Number(selectedPrepared.yieldPercent) > 0
+    ? Number(selectedPrepared.yieldPercent)
+    : 100
+  const previewResult = (() => {
+    const rawAmount = Number(amount)
+    if (!selectedPrepared || !Number.isFinite(rawAmount) || rawAmount <= 0) return null
+    const rawConversion = Number(item.conversionValue) || 1
+    const rawInStockUnit = activeRawUnit === stockUnit && stockUnit !== item.usageUnit
+    const rawAmountInUsageUnit = rawInStockUnit ? rawAmount * rawConversion : rawAmount
+    return computePreparedYieldQty(rawAmountInUsageUnit, preparedYieldPercent)
+  })()
 
   const handleConvert = async () => {
     const rawAmount = Number(amount)
@@ -127,16 +140,6 @@ function StockManager({ item, accountId, onUpdate, disabled, preparedOptions = [
             </select>
           )}
         </div>
-        {selectedPrepared && rawUnitOptions.length > 1 && (
-          <p className="text-xs text-slate-600 dark:text-slate-300">
-            Konversi: {unitLabel(activeRawUnit)} → {unitLabel(selectedPrepared.usageUnit)}
-          </p>
-        )}
-        {selectedPrepared && (
-          <p className="text-xs text-slate-600 dark:text-slate-300 tabular-nums">
-            HPP {selectedPrepared.name}: Rp{Number(selectedPrepared.price).toLocaleString("id-ID")} / {selectedPrepared.usageUnit}
-          </p>
-        )}
         <div className="flex items-center gap-2">
           <button onClick={handleConvert} disabled={loading || !preparedId} className="px-3 py-1.5 bg-teal-600 text-white rounded-md text-sm font-medium hover:bg-teal-700 disabled:opacity-50 transition-colors shadow-sm">
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Ubah"}

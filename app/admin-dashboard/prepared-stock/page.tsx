@@ -153,8 +153,7 @@ export default function PreparedStockPage() {
                     <div className="space-y-1.5">
                       <h3 className="font-bold text-base">{item.name}</h3>
                       <p className="text-sm text-slate-600 dark:text-slate-300 tabular-nums">
-                        Stok: <span className="font-semibold text-slate-900 dark:text-slate-50">{formatNumber(Number(item.usageQty) || 0)} {item.usageUnit}</span>
-                        {" "}· {formatNumber(Number(item.stockQty) || 0)} {item.stockUnit}
+                        Stok: <span className="font-semibold text-slate-900 dark:text-slate-50">{formatNumber(Number(item.stockQty) || 0)} {item.stockUnit}</span>
                       </p>
                       <p className="text-sm text-teal-700 dark:text-teal-400 tabular-nums">
                         HPP <span className="font-semibold">{formatRupiah(Number(item.costPerUsageUnit) || 0)}</span> / {item.usageUnit}

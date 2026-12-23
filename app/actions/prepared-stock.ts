@@ -8,6 +8,7 @@ import Branch from "@/model/branch"
 import { guardAdmin, guardRead, UNAUTHORIZED } from "@/lib/action-guard"
 import { resolveAdminScope } from "@/lib/auth"
 import { applyStockMovement } from "@/lib/inventory"
+import { computePreparedYieldQty } from "@/lib/prepared-ingredient"
 
 export async function getPreparedStocksAction(accountId: string) {
   try {
@@ -77,9 +78,10 @@ export async function convertRawToPreparedStockAction(
     const rawInStockUnit = rawUnit === rawStockUnit && rawStockUnit !== rawItem.usageUnit
     const rawAmountInUsageUnit = rawInStockUnit ? amount * rawConversion : amount
 
-    // Hasil prepared stock mengikuti jumlah raw: 1 KG beras = 1000 G nasi.
+    // Hasil prepared stock mengikuti yield prepared ingredient:
+    // 1 KG beras (1000 G) dengan yield 200% = 2000 G nasi.
     const resultUsageQtyNormalized = resultUsageQty === undefined
-      ? rawAmountInUsageUnit
+      ? computePreparedYieldQty(rawAmountInUsageUnit, prepared.yieldPercent)
       : Number(resultUsageQty)
     if (!Number.isFinite(resultUsageQtyNormalized) || resultUsageQtyNormalized <= 0) {
       return { success: false, message: "Hasil prepared stock harus lebih dari 0." }
