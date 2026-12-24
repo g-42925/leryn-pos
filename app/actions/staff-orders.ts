@@ -14,6 +14,11 @@ import { priceOrderInput, totalsForExistingItems } from "@/lib/order-pricing"
 import { refundMidtransTransaction } from "@/app/actions/midtrans"
 import { assertCapability } from "@/lib/staff-permission"
 import Shift from "@/model/shift"
+import {
+  additionalRequirementsFromItems,
+  deductAdditionalRequirements,
+  restoreAdditionalRequirements,
+} from "@/lib/additional-options"
 
 type ResolvedStock =
   | { kind: "inventory"; itemId: string; name: string }
@@ -333,6 +338,15 @@ export async function activateOrderAction(orderId: string, accountId: string, br
       deducted.push({ stock, amount: Number(totalQtyNeeded) })
     }
 
+    const additionalRequirements = additionalRequirementsFromItems(order.items)
+    const additionalResult = await deductAdditionalRequirements(accountId, branchId, additionalRequirements)
+    if (!additionalResult.success) {
+      for (const d of deducted) {
+        await restoreResolvedStock(d.stock, accountId, d.amount)
+      }
+      return { success: false, message: additionalResult.message }
+    }
+
     // 5. Inisialisasi seatPayments jika belum ada
     if (order.seatPayments.length === 0 && order.pax > 0) {
       const seatNos = [...new Set(order.items.map((i: any) => i.seat || 1))] as number[]
@@ -386,6 +400,7 @@ export async function activateOrderAction(orderId: string, accountId: string, br
       for (const d of deducted) {
         await restoreResolvedStock(d.stock, accountId, d.amount)
       }
+      await restoreAdditionalRequirements(accountId, branchId, additionalRequirements)
       return { success: false, message: `Gagal mengaktifkan pesanan: ${saveError.message}` }
     }
 
@@ -496,6 +511,15 @@ export async function addItemsToActiveOrderAction(
       deducted.push({ stock, amount })
     }
 
+    const additionalRequirements = additionalRequirementsFromItems(newItems)
+    const additionalResult = await deductAdditionalRequirements(accountId, branchId, additionalRequirements)
+    if (!additionalResult.success) {
+      for (const d of deducted) {
+        await restoreResolvedStock(d.stock, accountId, d.amount)
+      }
+      return { success: false, message: additionalResult.message }
+    }
+
     order.items = [...order.items, ...newItems] as any
 
     const promoDiscount = (order.appliedPromotions || []).reduce(
@@ -571,7 +595,15 @@ export async function addItemsToActiveOrderAction(
       order.paymentStatus = "partial"
     }
 
-    await order.save()
+    try {
+      await order.save()
+    } catch (saveError: any) {
+      for (const d of deducted) {
+        await restoreResolvedStock(d.stock, accountId, d.amount)
+      }
+      await restoreAdditionalRequirements(accountId, branchId, additionalRequirements)
+      return { success: false, message: `Gagal menambah item: ${saveError.message}` }
+    }
 
     try {
       await refreshMenuAvailability(
@@ -718,6 +750,16 @@ export async function voidOrderAction(orderId: string, voidReason: string) {
             // kita harus kembalikan dulu (koreksi), lalu keluarkan lagi sebagai waste.
             await restoreResolvedStock(stock, accountId, amount, "koreksi batal pesanan");
             await deductResolvedStock(stock, accountId, amount, "pembatalan");
+          }
+        }
+
+        const addRequirements = additionalRequirementsFromItems([item])
+        if (Object.keys(addRequirements).length > 0) {
+          if (!isPreparingOrReady) {
+            await restoreAdditionalRequirements(accountId, branchId, addRequirements, "void - dikembalikan")
+          } else {
+            await restoreAdditionalRequirements(accountId, branchId, addRequirements, "koreksi batal pesanan")
+            await deductAdditionalRequirements(accountId, branchId, addRequirements, "pembatalan")
           }
         }
       }

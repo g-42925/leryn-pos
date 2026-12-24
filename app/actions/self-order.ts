@@ -4,7 +4,12 @@ import { connectToDatabase } from "@/lib/mongodb"
 import Table from "@/model/table"
 import Branch from "@/model/branch"
 import Menu from "@/model/menu"
-import { loadAdditionalOptions } from "@/lib/additional-options"
+import {
+  additionalRequirementsFromItems,
+  deductAdditionalRequirements,
+  loadAdditionalOptions,
+  restoreAdditionalRequirements,
+} from "@/lib/additional-options"
 import MenuCategory from "@/model/menu-category"
 import Order from "@/model/order"
 import Shift from "@/model/shift"
@@ -19,7 +24,7 @@ export interface SelfOrderMenuItem {
   categoryId: string
   categoryName: string
   isAvailable: boolean
-  additionals: { name: string; price: number }[]
+  additionals: { name: string; price: number; availableQty: number }[]
 }
 
 export async function getSelfOrderMenuAction(token: string) {
@@ -46,6 +51,7 @@ export async function getSelfOrderMenuAction(token: string) {
     const additionalOptions = (await loadAdditionalOptions(String(table.accountId), String(table.branchId))).map((a) => ({
       name: a.name,
       price: a.price,
+      availableQty: a.availableQty,
     }))
     const items: SelfOrderMenuItem[] = menus.filter((m) => menuAllowsOrderType(m, "dine-in")).map((m) => ({
       id: String(m._id),
@@ -78,7 +84,7 @@ export async function submitSelfOrderAction(
     customerName?: string
     customerPhone?: string
     notes?: string
-    items: { menuId: string; quantity: number; notes?: string; additionals?: string[] }[]
+    items: { menuId: string; quantity: number; notes?: string; additionals?: (string | { name: string; quantity?: number })[] }[]
   }
 ) {
   try {
@@ -134,7 +140,12 @@ export async function submitSelfOrderAction(
         menuId: item.menuId,
         quantity: item.quantity,
         notes: item.notes,
-        additionals: (item.additionals || []).map((name) => ({ name: String(name).slice(0, 60) })),
+        additionals: (item.additionals || []).map((add) => {
+          const name = typeof add === "string" ? add : add?.name
+          const rawQty = typeof add === "string" ? 1 : Math.floor(Number(add?.quantity ?? 1))
+          const quantity = Number.isFinite(rawQty) ? Math.min(99, Math.max(1, rawQty)) : 1
+          return { name: String(name ?? "").slice(0, 60), quantity }
+        }),
         seat: 1,
       })),
       orderType: "dine-in",
@@ -147,30 +158,46 @@ export async function submitSelfOrderAction(
     )
     const orderNumber = (updatedShift?.orderCounter || 0).toString().padStart(3, "0")
 
-    const order = await Order.create({
-      accountId: table.accountId,
-      branchId: table.branchId,
-      staffId: "",
-      tableId: String(table._id),
-      tableName: table.name,
-      tableAreaId: String(table.tableAreaId || ""),
-      pax: 1,
-      orderType: "dine-in",
-      source: "self_order",
-      customerName: String(payload.customerName || "").slice(0, 80),
-      customerPhone: String(payload.customerPhone || "").slice(0, 30),
-      notes: String(payload.notes || "").slice(0, 300),
-      items: priced.items,
-      subtotal: priced.subtotal,
-      totalDiscountAmount: priced.totalDiscountAmount,
-      taxes: priced.taxes,
-      serviceCharges: priced.serviceCharges,
-      appliedPromotions: priced.appliedPromotions,
-      totalAmount: priced.totalAmount,
-      shiftId: String(activeShift._id),
-      orderNumber,
-      status: "active",
-    })
+    const additionalRequirements = additionalRequirementsFromItems(priced.items)
+    const additionalResult = await deductAdditionalRequirements(
+      String(table.accountId),
+      String(table.branchId),
+      additionalRequirements
+    )
+    if (!additionalResult.success) {
+      return { success: false as const, message: additionalResult.message }
+    }
+
+    let order: any
+    try {
+      order = await Order.create({
+        accountId: table.accountId,
+        branchId: table.branchId,
+        staffId: "",
+        tableId: String(table._id),
+        tableName: table.name,
+        tableAreaId: String(table.tableAreaId || ""),
+        pax: 1,
+        orderType: "dine-in",
+        source: "self_order",
+        customerName: String(payload.customerName || "").slice(0, 80),
+        customerPhone: String(payload.customerPhone || "").slice(0, 30),
+        notes: String(payload.notes || "").slice(0, 300),
+        items: priced.items,
+        subtotal: priced.subtotal,
+        totalDiscountAmount: priced.totalDiscountAmount,
+        taxes: priced.taxes,
+        serviceCharges: priced.serviceCharges,
+        appliedPromotions: priced.appliedPromotions,
+        totalAmount: priced.totalAmount,
+        shiftId: String(activeShift._id),
+        orderNumber,
+        status: "active",
+      })
+    } catch (createError) {
+      await restoreAdditionalRequirements(String(table.accountId), String(table.branchId), additionalRequirements)
+      throw createError
+    }
 
     if (table.status !== "occupied") {
       await Table.updateOne({ _id: table._id }, { $set: { status: "occupied" } })

@@ -1,12 +1,14 @@
 "use client"
 
 import { useState } from "react"
-import { X } from "lucide-react"
+import { Minus, Plus, X } from "lucide-react"
 
 export interface Topping {
   menuId: string
   name: string
   price: number
+  quantity?: number
+  availableQty?: number
 }
 
 interface ToppingPickerProps {
@@ -17,16 +19,31 @@ interface ToppingPickerProps {
 }
 
 export function ToppingPicker({ menuName, toppings, onConfirm, onClose }: ToppingPickerProps) {
-  const [selected, setSelected] = useState<string[]>([])
+  const [selected, setSelected] = useState<Record<string, number>>({})
 
-  const toggle = (name: string) => {
-    setSelected((prev) =>
-      prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name]
-    )
+  const maxQtyFor = (topping: Topping) =>
+    Math.min(99, Math.max(0, Math.floor(topping.availableQty ?? 99)))
+
+  const toggle = (topping: Topping) => {
+    if (maxQtyFor(topping) <= 0) return
+    setSelected((prev) => {
+      const next = { ...prev }
+      if (next[topping.name]) delete next[topping.name]
+      else next[topping.name] = 1
+      return next
+    })
   }
 
-  const chosen = toppings.filter((t) => selected.includes(t.name))
-  const extra = chosen.reduce((sum, t) => sum + t.price, 0)
+  const setQty = (topping: Topping, qty: number) => {
+    const max = maxQtyFor(topping)
+    if (max <= 0) return
+    setSelected((prev) => ({ ...prev, [topping.name]: Math.min(max, Math.max(1, qty)) }))
+  }
+
+  const chosen = toppings
+    .filter((t) => selected[t.name])
+    .map((t) => ({ ...t, quantity: selected[t.name] }))
+  const extra = chosen.reduce((sum, t) => sum + t.price * (t.quantity || 1), 0)
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
@@ -46,25 +63,61 @@ export function ToppingPicker({ menuName, toppings, onConfirm, onClose }: Toppin
         </div>
 
         <div className="max-h-72 overflow-y-auto px-5 py-3">
-          {toppings.map((topping) => (
-            <label
-              key={topping.name}
-              className="flex cursor-pointer items-center justify-between gap-3 rounded-xl px-1 py-2.5 hover:bg-gray-50"
-            >
-              <span className="flex items-center gap-3">
-                <input
-                  type="checkbox"
-                  checked={selected.includes(topping.name)}
-                  onChange={() => toggle(topping.name)}
-                  className="h-4 w-4 rounded border-gray-300 accent-teal-600"
-                />
-                <span className="text-sm font-medium text-gray-700">{topping.name}</span>
-              </span>
-              <span className="text-sm font-semibold text-teal-600">
-                +Rp {topping.price.toLocaleString("id-ID")}
-              </span>
-            </label>
-          ))}
+          {toppings.map((topping) => {
+            const qty = selected[topping.name]
+            const max = maxQtyFor(topping)
+            const soldOut = max <= 0
+            return (
+              <div
+                key={topping.name}
+                className="flex items-center justify-between gap-3 rounded-xl px-1 py-2 hover:bg-gray-50"
+              >
+                <label
+                  className={`flex flex-1 items-center gap-3 ${soldOut ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(qty)}
+                    disabled={soldOut}
+                    onChange={() => toggle(topping)}
+                    className="h-4 w-4 rounded border-gray-300 accent-teal-600"
+                  />
+                  <span className="flex flex-col">
+                    <span className="text-sm font-medium text-gray-700">{topping.name}</span>
+                    <span className={`text-xs ${soldOut ? "text-red-500" : "text-gray-500"}`}>
+                      {soldOut ? "Stok habis" : `Sisa stok ${max}`}
+                    </span>
+                  </span>
+                </label>
+                {qty ? (
+                  <span className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label={`Kurangi jumlah ${topping.name}`}
+                      onClick={() => setQty(topping, qty - 1)}
+                      disabled={qty <= 1}
+                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-40"
+                    >
+                      <Minus size={12} />
+                    </button>
+                    <span className="w-6 text-center text-sm font-bold text-gray-800" aria-live="polite">{qty}</span>
+                    <button
+                      type="button"
+                      aria-label={`Tambah jumlah ${topping.name}`}
+                      onClick={() => setQty(topping, qty + 1)}
+                      disabled={qty >= max}
+                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-40"
+                    >
+                      <Plus size={12} />
+                    </button>
+                  </span>
+                ) : null}
+                <span className="w-24 text-right text-sm font-semibold text-teal-600">
+                  +Rp {topping.price.toLocaleString("id-ID")}
+                </span>
+              </div>
+            )
+          })}
         </div>
 
         <div className="flex items-center justify-between gap-3 border-t border-gray-100 px-5 py-4">

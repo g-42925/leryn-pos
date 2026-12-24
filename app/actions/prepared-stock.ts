@@ -262,6 +262,30 @@ export async function undoPreparedStockToRawAction(
   }
 }
 
+/** Tandai apakah prepared stock tersedia sebagai additional menu di cabangnya. */
+export async function setPreparedStockAdditionalAvailabilityAction(stockId: string, accountId: string, available: boolean) {
+  try {
+    const scope = await guardAdmin(accountId)
+    if (!scope) return UNAUTHORIZED
+    accountId = scope
+    await connectToDatabase()
+
+    const stock = await PreparedStock.findOne({ _id: stockId, accountId })
+    if (!stock) return { success: false, message: "Prepared stock tidak ditemukan." }
+
+    const session = await resolveAdminScope(accountId)
+    if (session && session.role !== "superadmin" && session.branchId && String(stock.branchId) !== String(session.branchId)) {
+      return { success: false, message: "Prepared stock berada di cabang lain." }
+    }
+
+    stock.availableAsAdditional = Boolean(available)
+    await stock.save()
+    return { success: true, data: { availableAsAdditional: stock.availableAsAdditional } }
+  } catch (error: any) {
+    return { success: false, message: error.message }
+  }
+}
+
 /** Kurangi prepared stock (rusak/waste/penyesuaian). */
 export async function reducePreparedStockAction(
   accountId: string,

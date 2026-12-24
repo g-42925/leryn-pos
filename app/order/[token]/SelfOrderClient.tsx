@@ -39,19 +39,27 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
 
   const menuById = useMemo(() => new Map(data.items.map((i) => [i.id, i])), [data.items])
 
-  const lineKey = (menuId: string, toppings: string[]) =>
-    `${menuId}::${[...toppings].sort().join("|")}`
+  const lineKey = (menuId: string, toppings: { name: string; quantity: number }[]) =>
+    `${menuId}::${toppings
+      .map((t) => `${t.name}~${t.quantity}`)
+      .sort()
+      .join("|")}`
 
   const cartLines = Object.entries(cart)
     .filter(([, qty]) => qty > 0)
     .map(([key, qty]) => {
       const [id, toppingPart] = key.split("::")
-      const toppings = toppingPart ? toppingPart.split("|") : []
+      const toppings = (toppingPart ? toppingPart.split("|") : []).map((part) => {
+        const idx = part.lastIndexOf("~")
+        return idx >= 0
+          ? { name: part.slice(0, idx), quantity: Number(part.slice(idx + 1)) || 1 }
+          : { name: part, quantity: 1 }
+      })
       const item = menuById.get(id)
       if (!item) return null
-      const toppingTotal = toppings.reduce((sum, name) => {
-        const add = item.additionals.find((a) => a.name === name)
-        return sum + (add ? add.price : 0)
+      const toppingTotal = toppings.reduce((sum, t) => {
+        const add = item.additionals.find((a) => a.name === t.name)
+        return sum + (add ? add.price * t.quantity : 0)
       }, 0)
       return { key, item, qty, toppings, unitPrice: item.price + toppingTotal }
     })
@@ -71,14 +79,14 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
 
   const [toppingItem, setToppingItem] = useState<SelfOrderMenuItem | null>(null)
   const modalOpen = showCart || toppingItem !== null
-  const [selectedToppings, setSelectedToppings] = useState<string[]>([])
+  const [selectedToppings, setSelectedToppings] = useState<Record<string, number>>({})
 
   const menuQty = (id: string) =>
     cartLines.reduce((sum, line) => sum + (line!.item.id === id ? line!.qty : 0), 0)
 
   const addItem = (item: SelfOrderMenuItem) => {
     if (item.additionals.length > 0) {
-      setSelectedToppings([])
+      setSelectedToppings({})
       setToppingItem(item)
     } else {
       changeQty(lineKey(item.id, []), 1)
@@ -106,7 +114,7 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
         items: cartLines.map((line) => ({
           menuId: line!.item.id,
           quantity: line!.qty,
-          additionals: line!.toppings,
+          additionals: line!.toppings.map((t) => ({ name: t.name, quantity: t.quantity })),
         })),
       })
       if (!result.success) {
@@ -250,36 +258,89 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
             <p className="mt-1 text-xs text-slate-500">Pilih topping tambahan (opsional)</p>
             <ul className="mt-4 space-y-2">
               {toppingItem.additionals.map((add) => {
-                const checked = selectedToppings.includes(add.name)
+                const qty = selectedToppings[add.name] || 0
+                const checked = qty > 0
+                const max = Math.min(99, Math.max(0, Math.floor(add.availableQty ?? 99)))
+                const soldOut = max <= 0
                 return (
                   <li key={add.name}>
-                    <label
-                      className={`flex cursor-pointer items-center justify-between rounded-xl border px-4 py-3 text-sm transition-colors ${
+                    <div
+                      className={`flex items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm transition-colors ${
                         checked ? "border-teal-600 bg-teal-50" : "border-slate-200"
                       }`}
                     >
-                      <span className="flex items-center gap-3 font-semibold text-slate-800">
+                      <label
+                        className={`flex flex-1 items-center gap-3 font-semibold text-slate-800 ${
+                          soldOut ? "cursor-not-allowed opacity-50" : "cursor-pointer"
+                        }`}
+                      >
                         <input
                           type="checkbox"
                           checked={checked}
-                          onChange={() =>
-                            setSelectedToppings((prev) =>
-                              checked ? prev.filter((n) => n !== add.name) : [...prev, add.name]
-                            )
-                          }
+                          disabled={soldOut}
+                          onChange={() => {
+                            if (soldOut) return
+                            setSelectedToppings((prev) => {
+                              const next = { ...prev }
+                              if (next[add.name]) delete next[add.name]
+                              else next[add.name] = 1
+                              return next
+                            })
+                          }}
                           className="h-4 w-4 accent-teal-600"
                         />
-                        {add.name}
-                      </span>
+                        <span className="flex flex-col">
+                          <span>{add.name}</span>
+                          <span className={`text-xs font-normal ${soldOut ? "text-red-500" : "text-slate-500"}`}>
+                            {soldOut ? "Stok habis" : `Sisa stok ${max}`}
+                          </span>
+                        </span>
+                      </label>
+                      {checked && (
+                        <span className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            aria-label={`Kurangi jumlah ${add.name}`}
+                            onClick={() =>
+                              setSelectedToppings((prev) => ({ ...prev, [add.name]: Math.max(1, (prev[add.name] || 1) - 1) }))
+                            }
+                            disabled={qty <= 1}
+                            className="flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-40"
+                          >
+                            −
+                          </button>
+                          <span className="w-6 text-center font-bold text-slate-800">{qty}</span>
+                          <button
+                            type="button"
+                            aria-label={`Tambah jumlah ${add.name}`}
+                            onClick={() =>
+                              setSelectedToppings((prev) => ({
+                                ...prev,
+                                [add.name]: Math.min(max, (prev[add.name] || 1) + 1),
+                              }))
+                            }
+                            disabled={qty >= max}
+                            className="flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:opacity-40"
+                          >
+                            +
+                          </button>
+                        </span>
+                      )}
                       <span className="font-bold text-teal-700">+{rupiah(add.price)}</span>
-                    </label>
+                    </div>
                   </li>
                 )
               })}
             </ul>
             <button
               onClick={() => {
-                changeQty(lineKey(toppingItem.id, selectedToppings), 1)
+                changeQty(
+                  lineKey(
+                    toppingItem.id,
+                    Object.entries(selectedToppings).map(([name, quantity]) => ({ name, quantity }))
+                  ),
+                  1
+                )
                 setToppingItem(null)
               }}
               className="mt-5 w-full rounded-xl bg-teal-600 py-3.5 text-sm font-bold text-white hover:bg-teal-700"
@@ -304,7 +365,7 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
                   <div>
                     <p className="text-sm font-bold text-slate-900">{line!.item.name}</p>
                     {line!.toppings.length > 0 && (
-                      <p className="text-xs text-teal-700">+ {line!.toppings.join(", ")}</p>
+                      <p className="text-xs text-teal-700">+ {line!.toppings.map((t) => (t.quantity > 1 ? `${t.name} x${t.quantity}` : t.name)).join(", ")}</p>
                     )}
                     <p className="text-xs text-slate-500">{rupiah(line!.unitPrice)}</p>
                   </div>

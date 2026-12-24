@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
-import { ArrowLeft, Boxes, Loader2, RefreshCw, MinusCircle, Undo2 } from "lucide-react"
+import { ArrowLeft, Boxes, Check, Loader2, Plus, RefreshCw, MinusCircle, Undo2 } from "lucide-react"
 import useGlobalState from "@/store/global"
-import { getPreparedStocksAction, reducePreparedStockAction, undoPreparedStockToRawAction } from "@/app/actions/prepared-stock"
+import { getPreparedStocksAction, reducePreparedStockAction, setPreparedStockAdditionalAvailabilityAction, undoPreparedStockToRawAction } from "@/app/actions/prepared-stock"
 
 interface SourceRawStock {
   _id: string
@@ -24,6 +24,7 @@ interface PreparedStockItem {
   usageQty: number
   stockQty: number
   costPerUsageUnit: number
+  availableAsAdditional?: boolean
   branchId?: { _id: string; name: string } | string | null
   sourceRawStock?: SourceRawStock | null
 }
@@ -92,6 +93,23 @@ export default function PreparedStockPage() {
       await load()
     } finally {
       setSaving(false)
+    }
+  }
+
+  const toggleAdditional = async (item: PreparedStockItem) => {
+    if (!accountId) return
+    setError("")
+    setNotice("")
+    try {
+      const res = await setPreparedStockAdditionalAvailabilityAction(item._id, accountId, !item.availableAsAdditional)
+      if (!res.success) {
+        setError(res.message || "Gagal mengubah status additional menu.")
+        return
+      }
+      await load()
+    } catch (e) {
+      console.error(e)
+      setError("Gagal mengubah status additional menu.")
     }
   }
 
@@ -218,6 +236,20 @@ export default function PreparedStockPage() {
                       <p className="text-xs text-slate-600 dark:text-slate-300">Cabang: {branchName}</p>
                     </div>
                     <div className="shrink-0 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        aria-pressed={Boolean(item.availableAsAdditional)}
+                        aria-label={`${item.availableAsAdditional ? "Nonaktifkan" : "Aktifkan"} ${item.name} sebagai additional menu`}
+                        title={item.availableAsAdditional ? "Additional menu: aktif" : "Jadikan additional menu"}
+                        onClick={() => toggleAdditional(item)}
+                        className={`inline-flex items-center justify-center rounded-xl border px-3 py-2.5 min-h-11 min-w-11 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
+                          item.availableAsAdditional
+                            ? "bg-amber-50 dark:bg-amber-500/10 hover:bg-amber-100 dark:hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-500/30"
+                            : "bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                        }`}
+                      >
+                        {item.availableAsAdditional ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                      </button>
                       {!isReducing && raw && (
                         <button
                           type="button"

@@ -25,7 +25,7 @@ export function EditDraftModal({ order, menus, categories, toppings = [], onClos
 
   // Inisialisasi cart dari items order yang sudah ada
   const initialCart = (order.items || []).map((item: any) => ({
-    key: lineKey(item.menuId, item.seat || 1, (item.additionals || []).map((a: any) => a.name)),
+    key: lineKey(item.menuId, item.seat || 1, (item.additionals || []).map((a: any) => ((a.quantity || 1) > 1 ? `${a.name}x${a.quantity}` : a.name))),
     menuId: item.menuId,
     menuName: item.menuName,
     quantity: item.quantity,
@@ -62,7 +62,7 @@ export function EditDraftModal({ order, menus, categories, toppings = [], onClos
   }
 
   const addLine = (menu: any, chosen: Topping[]) => {
-    const names = chosen.map((t) => t.name)
+    const names = chosen.map((t) => (t.quantity && t.quantity > 1 ? `${t.name}x${t.quantity}` : t.name))
     const key = lineKey(menu._id, activeSeat, names)
     setCart(prev => {
       const existing = prev.find(item => item.key === key)
@@ -83,7 +83,10 @@ export function EditDraftModal({ order, menus, categories, toppings = [], onClos
           notes: "",
           discountAmount: 0,
           seat: activeSeat,
-          additionals: chosen.map((t) => ({ name: t.name, price: t.price })),
+          additionals: chosen.map((t) => {
+            const qty = t.quantity || 1
+            return { name: t.name, price: t.price * qty, unitPrice: t.price, quantity: qty }
+          }),
         }
       ]
     })
@@ -334,7 +337,7 @@ export function EditDraftModal({ order, menus, categories, toppings = [], onClos
                     <h4 className="font-bold text-sm text-gray-800">{item.menuName}</h4>
                     {(item.additionals?.length ?? 0) > 0 && (
                       <p className="text-xs text-gray-500 mt-0.5">
-                        + {item.additionals.map((a: any) => a.name).join(", ")}
+                        + {item.additionals.map((a: any) => ((a.quantity || 1) > 1 ? `${a.name} x${a.quantity}` : a.name)).join(", ")}
                       </p>
                     )}
                     <p className="text-xs text-teal-600 font-bold mt-0.5">

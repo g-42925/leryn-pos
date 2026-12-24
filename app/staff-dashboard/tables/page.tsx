@@ -41,6 +41,7 @@ export default async function StaffTablesPage() {
     menuId: "",
     name: a.name,
     price: a.price,
+    availableQty: a.availableQty,
   }))
   
   // Filter menus by branchId

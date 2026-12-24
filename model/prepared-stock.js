@@ -12,6 +12,7 @@ const PreparedStockSchema = new Schema(
     usageQty: { type: Number, default: 0, min: 0 },
     stockQty: { type: Number, default: 0, min: 0 },
     costPerUsageUnit: { type: Number, default: 0, min: 0 },
+    availableAsAdditional: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

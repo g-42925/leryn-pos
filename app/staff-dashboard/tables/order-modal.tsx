@@ -113,8 +113,8 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
   }
 
   const addLine = (menu: any, chosen: Topping[]) => {
-    const names = chosen.map((t) => t.name)
-    const extra = chosen.reduce((sum, t) => sum + t.price, 0)
+    const names = chosen.map((t) => (t.quantity && t.quantity > 1 ? `${t.name}x${t.quantity}` : t.name))
+    const extra = chosen.reduce((sum, t) => sum + t.price * (t.quantity || 1), 0)
     setCart(prev => {
       const key = lineKey(menu._id, activeSeat, names)
       const existing = prev.find(item => item.key === key)
@@ -127,7 +127,10 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
         menuName: menu.name,
         quantity: 1,
         price: menu.price,
-        additionals: names.map((name) => ({ name, price: toppingsForMenu(menu._id).find((t) => t.name === name)?.price ?? 0 })),
+        additionals: chosen.map((t) => {
+          const qty = t.quantity || 1
+          return { name: t.name, price: t.price * qty, unitPrice: t.price, quantity: qty }
+        }),
         taxIncluded: menu.taxIncluded,
         notes: "",
         discountAmount: 0,
@@ -421,7 +424,7 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
                     <h4 className="font-bold text-sm text-gray-800">{item.menuName}</h4>
                     {(item.additionals?.length ?? 0) > 0 && (
                       <p className="text-xs text-gray-500 mt-0.5">
-                        + {item.additionals.map((a: any) => a.name).join(", ")}
+                        + {item.additionals.map((a: any) => ((a.quantity || 1) > 1 ? `${a.name} x${a.quantity}` : a.name)).join(", ")}
                       </p>
                     )}
                     <p className="text-xs text-teal-600 font-bold mt-0.5">

@@ -18,7 +18,7 @@ export interface RawOrderItemInput {
   quantity: number
   seat?: number
   notes?: string
-  additionals?: { name: string }[]
+  additionals?: { name: string; quantity?: number }[]
   status?: string
 }
 
@@ -31,7 +31,7 @@ export interface PricedItem {
   price: number
   notes: string
   discountAmount: number
-  additionals: { name: string; price: number }[]
+  additionals: { name: string; price: number; unitPrice: number; quantity: number }[]
   status: string
   kitchenStation: string
   taxIncluded: boolean
@@ -89,6 +89,7 @@ export async function priceOrderInput(params: {
 
   const additionalOptions = await loadAdditionalOptions(accountId, branchId)
   const additionalPriceByName = new Map<string, number>()
+  const additionalOptionByName = new Map(additionalOptions.map((add) => [add.name, add]))
   for (const add of additionalOptions) {
     additionalPriceByName.set(add.name, add.price)
   }
@@ -146,7 +147,9 @@ export async function priceOrderInput(params: {
       if (price === undefined) {
         throw new Error(`Tambahan "${add.name}" untuk menu "${(menu as any).name}" tidak valid.`)
       }
-      return { name: add.name, price }
+      const rawQty = Math.floor(Number(add.quantity ?? 1))
+      const addQty = Number.isFinite(rawQty) ? Math.min(99, Math.max(1, rawQty)) : 1
+      return { name: add.name, price: price * addQty, unitPrice: price, quantity: addQty }
     })
 
     return {
@@ -167,6 +170,20 @@ export async function priceOrderInput(params: {
   })
 
   // Diskon per baris: hanya boleh sebesar nilai baris itu sendiri.
+  const additionalUsage = new Map<string, number>()
+  for (const priced of pricedItems) {
+    for (const add of priced.additionals) {
+      const used = (additionalUsage.get(add.name) || 0) + add.quantity * priced.quantity
+      additionalUsage.set(add.name, used)
+      const option = additionalOptionByName.get(add.name)
+      if (option && used > option.availableQty) {
+        throw new Error(
+          `Stok tambahan "${add.name}" tidak mencukupi (tersedia ${option.availableQty}).`
+        )
+      }
+    }
+  }
+
   for (const priced of pricedItems) {
     const requested = params.itemDiscounts?.find(
       (d) => d.menuId === priced.menuId && d.seat === priced.seat

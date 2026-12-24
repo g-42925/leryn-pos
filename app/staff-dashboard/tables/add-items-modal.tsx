@@ -46,7 +46,7 @@ export function AddItemsModal({ table, menus, categories, toppings, onClose }: A
   }
 
   const addLine = (menu: any, chosen: Topping[]) => {
-    const names = chosen.map((t) => t.name)
+    const names = chosen.map((t) => (t.quantity && t.quantity > 1 ? `${t.name}x${t.quantity}` : t.name))
     const key = lineKey(menu._id, names)
     setCart((prev) => {
       const existing = prev.find((item) => item.key === key)
@@ -62,7 +62,10 @@ export function AddItemsModal({ table, menus, categories, toppings, onClose }: A
           menuId: menu._id,
           name: menu.name,
           price: menu.price,
-          additionals: chosen.map((t) => ({ name: t.name, price: t.price })),
+          additionals: chosen.map((t) => {
+            const qty = t.quantity || 1
+            return { name: t.name, price: t.price * qty, unitPrice: t.price, quantity: qty }
+          }),
           quantity: 1,
           notes: "",
         },
@@ -211,7 +214,7 @@ export function AddItemsModal({ table, menus, categories, toppings, onClose }: A
                       <p className="text-sm font-bold text-gray-800">{item.name}</p>
                       {(item.additionals?.length ?? 0) > 0 && (
                         <p className="text-xs text-gray-500">
-                          + {item.additionals.map((a: any) => a.name).join(", ")}
+                          + {item.additionals.map((a: any) => ((a.quantity || 1) > 1 ? `${a.name} x${a.quantity}` : a.name)).join(", ")}
                         </p>
                       )}
                     </div>
