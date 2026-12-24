@@ -1,0 +1,5 @@
+{
+  "/api/dev-session/route": "app/api/dev-session/route.js",
+  "/ui-check-draft/page": "app/ui-check-draft/page.js",
+  "/staff-dashboard/tables/page": "app/staff-dashboard/tables/page.js"
+}

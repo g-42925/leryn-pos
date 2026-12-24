@@ -1,0 +1,26 @@
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+   ▲ Next.js 16.0.7 (webpack)
+   - Local:         http://127.0.0.1:3002
+   - Network:       http://127.0.0.1:3002
+   - Environments: .env
+   - Experiments (use with caution):
+     · serverActions
+
+ ✓ Starting...
+ ✓ Ready in 5.5s
+ ○ Compiling /ui-check-draft ...
+ GET /ui-check-draft 200 in 3.1s (compile: 1681ms, render: 1442ms)
+ GET /ui-check-draft 200 in 231ms (compile: 75ms, render: 156ms)
+ GET /ui-check-draft 200 in 180ms (compile: 76ms, render: 104ms)
+ GET /ui-check-draft 200 in 183ms (compile: 15ms, render: 168ms)
+ GET /ui-check-draft 200 in 382ms (compile: 14ms, render: 368ms)
+ GET /ui-check-draft 200 in 251ms (compile: 11ms, render: 240ms)
+ GET /ui-check-draft 200 in 180ms (compile: 19ms, render: 161ms)
+ GET /ui-check-draft 200 in 57ms (compile: 3ms, render: 54ms)
+ GET /ui-check-draft 200 in 303ms (compile: 169ms, render: 134ms)
+ ○ Compiling /login ...
+ ⚠ Fast Refresh had to perform a full reload. Read more: https://nextjs.org/docs/messages/fast-refresh-reload
+ GET /ui-check-draft 200 in 307ms (compile: 73ms, render: 234ms)
+ GET /login 200 in 5.5s (compile: 4.8s, proxy.ts: 21ms, render: 728ms)
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+[?25h

@@ -1,0 +1,62 @@
+   ▲ Next.js 16.0.7
+   - Local:         http://127.0.0.1:3002
+   - Network:       http://127.0.0.1:3002
+
+ ✓ Starting...
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+ ⚠ "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+ ✓ Ready in 1760ms
+MongoDB Error: bad auth : authentication failed
+MongoDB Error: bad auth : authentication failed
+ ⨯ MongoServerError: bad auth : authentication failed
+    at ignore-listed frames {
+  errorLabelSet: [Set],
+  errorResponse: [Object],
+  ok: 0,
+  code: 8000,
+  codeName: 'AtlasError',
+  connectionGeneration: 0,
+  digest: '1556200044'
+}
+MongoDB Error: bad auth : authentication failed
+MongoDB Error: bad auth : authentication failed
+MongoDB Error: bad auth : authentication failed
+MongoDB Error: bad auth : authentication failed
+MongoDB Error: bad auth : authentication failed
+MongoDB Error: bad auth : authentication failed
+MongoDB Error: bad auth : authentication failed
+ ⨯ MongoServerError: bad auth : authentication failed
+    at ignore-listed frames {
+  errorLabelSet: [Set],
+  errorResponse: [Object],
+  ok: 0,
+  code: 8000,
+  codeName: 'AtlasError',
+  connectionGeneration: 0,
+  digest: '1556200044'
+}
+MongoDB Error: bad auth : authentication failed
+MongoDB Error: bad auth : authentication failed
+MongoDB Error: bad auth : authentication failed
+MongoDB Error: bad auth : authentication failed
+MongoDB Error: bad auth : authentication failed
+ ⨯ MongoServerError: bad auth : authentication failed
+    at ignore-listed frames {
+  errorLabelSet: [Set],
+  errorResponse: [Object],
+  ok: 0,
+  code: 8000,
+  codeName: 'AtlasError',
+  connectionGeneration: 0,
+  digest: '1556200044'
+}
+ ⨯ MongoServerError: bad auth : authentication failed
+    at ignore-listed frames {
+  errorLabelSet: [Set],
+  errorResponse: [Object],
+  ok: 0,
+  code: 8000,
+  codeName: 'AtlasError',
+  connectionGeneration: 0,
+  digest: '1556200044'
+}

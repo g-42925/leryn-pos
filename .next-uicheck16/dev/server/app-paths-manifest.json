@@ -1,0 +1,4 @@
+{
+  "/login/page": "app/login/page.js",
+  "/ui-check-draft/page": "app/ui-check-draft/page.js"
+}
