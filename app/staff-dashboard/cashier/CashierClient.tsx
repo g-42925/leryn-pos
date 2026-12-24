@@ -362,8 +362,8 @@ export function CashierClient({ activeOrders, activeShift: initialShift }: Cashi
         </section>
 
         {/* Kolom Kanan: Detail Checkout */}
-        <aside className={`bg-white flex flex-col z-30 ${selectedOrder
-          ? "fixed inset-0 z-30 h-[100dvh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] bg-white md:static md:inset-auto md:h-auto md:w-[400px] lg:w-[420px] md:shrink-0 md:border-l md:border-[#E2E8ED] md:pt-0 md:pb-0"
+        <aside className={`bg-white flex flex-col ${selectedOrder
+          ? "fixed inset-0 z-[55] h-[100dvh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] bg-white md:static md:inset-auto md:z-auto md:h-auto md:w-[400px] lg:w-[420px] md:shrink-0 md:border-l md:border-[#E2E8ED] md:pt-0 md:pb-0"
           : "hidden md:flex md:w-[400px] lg:w-[420px] md:shrink-0 md:border-l md:border-[#E2E8ED]"
           }`}>
           {!selectedOrder ? (
