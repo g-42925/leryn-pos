@@ -3,6 +3,7 @@ import { connectToDatabase } from "@/lib/mongodb"
 import OfflineRelay from "@/model/offline-relay"
 import { notFound } from "next/navigation"
 import { ClientPrintAction } from "./ClientPrintAction"
+import { additionalQuantityLabel } from "@/lib/quantity-format"
 
 export const dynamic = "force-dynamic"
 
@@ -108,7 +109,7 @@ export default async function KitchenTicketPage({
                     {/* Additionals / Toppings */}
                     {item.additionals && item.additionals.length > 0 && (
                       <p className="text-[10px] mt-0.5 leading-tight">
-                        + {item.additionals.map((a: any) => a.name).join(", ")}
+                        + {item.additionals.map((a: any) => [a.name, additionalQuantityLabel(a)].filter(Boolean).join(" ")).join(", ")}
                       </p>
                     )}
                     

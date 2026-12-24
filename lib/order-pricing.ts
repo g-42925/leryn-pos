@@ -32,7 +32,15 @@ export interface PricedItem {
   price: number
   notes: string
   discountAmount: number
-  additionals: { name: string; price: number; unitPrice: number; quantity: number }[]
+  additionals: {
+    name: string
+    price: number
+    unitPrice: number
+    quantity: number
+    usageUnit?: string
+    stockUnit?: string
+    conversionValue?: number
+  }[]
   status: string
   kitchenStation: string
   taxIncluded: boolean
@@ -150,7 +158,20 @@ export async function priceOrderInput(params: {
       }
       const rawQty = Math.floor(Number(add.quantity ?? 1))
       const addQty = Number.isFinite(rawQty) ? Math.min(99, Math.max(1, rawQty)) : 1
-      return { name: add.name, price: price * addQty, unitPrice: price, quantity: addQty }
+      const option = additionalOptionByName.get(add.name)
+      return {
+        name: add.name,
+        price: price * addQty,
+        unitPrice: price,
+        quantity: addQty,
+        ...(option
+          ? {
+              usageUnit: option.usageUnit,
+              stockUnit: option.stockUnit,
+              conversionValue: option.conversionValue,
+            }
+          : {}),
+      }
     })
 
     return {

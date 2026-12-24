@@ -5,6 +5,7 @@ import { X, Plus, Minus, Search, Loader2 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { addItemsToActiveOrderAction, getActiveOrderForTableAction } from "@/app/actions/staff-orders"
 import { ToppingPicker, type Topping } from "@/components/ToppingPicker"
+import { additionalQuantityLabel } from "@/lib/quantity-format"
 import { menuAllowsOrderType } from "@/lib/menu-order-types"
 
 interface AddItemsModalProps {
@@ -64,7 +65,15 @@ export function AddItemsModal({ table, menus, categories, toppings, onClose }: A
           price: menu.price,
           additionals: chosen.map((t) => {
             const qty = t.quantity || 1
-            return { name: t.name, price: t.price * qty, unitPrice: t.price, quantity: qty }
+            return {
+              name: t.name,
+              price: t.price * qty,
+              unitPrice: t.price,
+              quantity: qty,
+              usageUnit: t.usageUnit,
+              stockUnit: t.stockUnit,
+              conversionValue: t.conversionValue,
+            }
           }),
           quantity: 1,
           notes: "",
@@ -214,7 +223,7 @@ export function AddItemsModal({ table, menus, categories, toppings, onClose }: A
                       <p className="text-sm font-bold text-gray-800">{item.name}</p>
                       {(item.additionals?.length ?? 0) > 0 && (
                         <p className="text-xs text-gray-500">
-                          + {item.additionals.map((a: any) => ((a.quantity || 1) > 1 ? `${a.name} x${a.quantity}` : a.name)).join(", ")}
+                          + {item.additionals.map((a: any) => [a.name, additionalQuantityLabel(a)].filter(Boolean).join(" ")).join(", ")}
                         </p>
                       )}
                     </div>

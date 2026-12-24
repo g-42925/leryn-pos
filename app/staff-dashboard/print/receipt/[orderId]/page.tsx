@@ -1,6 +1,7 @@
 import { getOrderByIdAction } from "@/app/actions/staff-orders"
 import { notFound } from "next/navigation"
 import { ClientPrintAction } from "../../kitchen/[orderId]/ClientPrintAction"
+import { additionalQuantityLabel } from "@/lib/quantity-format"
 
 export const dynamic = "force-dynamic"
 
@@ -86,7 +87,7 @@ export default async function ReceiptPage({
                 <span>{rupiah(lineUnit * item.quantity)}</span>
               </div>
               {(item.additionals || []).map((ad: any, i: number) => (
-                <p key={i} className="pl-2 text-[10px]">+ {ad.name} ({rupiah(ad.price)})</p>
+                <p key={i} className="pl-2 text-[10px]">+ {ad.name}{additionalQuantityLabel(ad) ? ` ${additionalQuantityLabel(ad)}` : ""} ({rupiah(ad.price)})</p>
               ))}
               {item.notes && <p className="pl-2 text-[10px] italic">Catatan: {item.notes}</p>}
             </div>

@@ -8,6 +8,7 @@ import { PaymentModal } from "./payment-modal"
 import { OrderDetailsModal } from "./order-details-modal"
 import { EditDraftModal } from "./edit-draft-modal"
 import type { Topping } from "@/components/ToppingPicker"
+import { additionalQuantityLabel } from "@/lib/quantity-format"
 
 export function OrderCard({ order, menus = [], categories = [], toppings = [] }: { order: any; menus?: any[]; categories?: any[]; toppings?: Topping[] }) {
   const router = useRouter()
@@ -115,7 +116,7 @@ export function OrderCard({ order, menus = [], categories = [], toppings = [] }:
                     )}
                     {item.additionals?.length > 0 && (
                       <div className="text-xs text-gray-400 mt-0.5 font-normal">
-                        + {item.additionals.map((a: any) => a.name).join(", ")}
+                        + {item.additionals.map((a: any) => [a.name, additionalQuantityLabel(a)].filter(Boolean).join(" ")).join(", ")}
                       </div>
                     )}
                     {item.notes && (

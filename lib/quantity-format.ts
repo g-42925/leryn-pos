@@ -32,3 +32,18 @@ export function formatQuantity(value: number, ctx: QuantityUnitContext = {}): st
   const formatted = shown.toLocaleString("id-ID", { maximumFractionDigits: 2 })
   return unit ? `${formatted} ${unit}` : formatted
 }
+
+export interface AdditionalQuantityContext extends QuantityUnitContext {
+  quantity?: number | null
+}
+
+/**
+ * Label jumlah untuk satu additional menu pada baris pesanan, mis. "200 G" atau "1,5 KG".
+ * Pesanan lama tanpa info satuan tetap tampil seperti semula ("2x" atau kosong untuk 1).
+ */
+export function additionalQuantityLabel(add: AdditionalQuantityContext | null | undefined): string {
+  const qty = Math.max(1, Math.floor(Number(add?.quantity) || 1))
+  const hasUnit = Boolean(String(add?.usageUnit || "").trim() || String(add?.stockUnit || "").trim())
+  if (!hasUnit) return qty > 1 ? `${qty}x` : ""
+  return formatQuantity(qty, add ?? undefined)
+}

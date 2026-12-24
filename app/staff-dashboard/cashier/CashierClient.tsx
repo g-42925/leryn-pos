@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation"
 import useGlobalState from "@/store/global"
 import { offlineDB } from "@/lib/offline-db"
 import { saveRelayedOrderToLocal } from "@/lib/offline-sync"
+import { additionalQuantityLabel } from "@/lib/quantity-format"
 
 interface CashierClientProps {
   activeOrders: any[]
@@ -429,12 +430,13 @@ export function CashierClient({ activeOrders, activeShift: initialShift }: Cashi
                             const addQty = Math.max(1, Math.floor(Number(add.quantity) || 1))
                             const addPrice = Number(add.price || 0)
                             const addUnit = Number(add.unitPrice) || addPrice / addQty
+                            const qtyLabel = additionalQuantityLabel(add)
                             return (
                               <li key={i} className="flex justify-between gap-3 text-xs text-[#5A6672]">
-                                <span className="min-w-0 break-words">+ {addQty}x {add.name}</span>
+                                <span className="min-w-0 break-words">+ {add.name}{qtyLabel ? ` ${qtyLabel}` : ""}</span>
                                 <span className="shrink-0 tabular-nums text-[#141C24]">
                                   {fmt(addPrice)}
-                                  {addQty > 1 && <span className="text-[#5A6672]"> ({addQty} × {fmt(addUnit)})</span>}
+                                  {addQty > 1 && <span className="text-[#5A6672]"> ({qtyLabel} × {fmt(addUnit)})</span>}
                                 </span>
                               </li>
                             )

@@ -4,6 +4,7 @@ import { X, Receipt, AlertTriangle, AlertCircle, Loader2 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { voidOrderAction, refundOrderAction } from "@/app/actions/staff-orders"
+import { additionalQuantityLabel } from "@/lib/quantity-format"
 
 export function OrderDetailsModal({ order, onClose }: { order: any, onClose: () => void }) {
   const router = useRouter()
@@ -248,13 +249,14 @@ export function OrderDetailsModal({ order, onClose }: { order: any, onClose: () 
                                 const addQty = Math.max(1, Math.floor(Number(a.quantity) || 1))
                                 const addTotal = Number(a.price || 0)
                                 const addUnit = Number(a.unitPrice) || addTotal / addQty
+                                const qtyLabel = additionalQuantityLabel(a)
                                 return (
                                   <li key={addIdx} className="flex justify-between gap-3 text-xs text-gray-600">
-                                    <span className="min-w-0 break-words">+ {addQty}x {a.name}</span>
+                                    <span className="min-w-0 break-words">+ {a.name}{qtyLabel ? ` ${qtyLabel}` : ""}</span>
                                     <span className="shrink-0 tabular-nums text-gray-700">
                                       {formatRupiah(addTotal)}
                                       {addQty > 1 && (
-                                        <span className="text-gray-500"> ({addQty} × {formatRupiah(addUnit)})</span>
+                                        <span className="text-gray-500"> ({qtyLabel} × {formatRupiah(addUnit)})</span>
                                       )}
                                     </span>
                                   </li>

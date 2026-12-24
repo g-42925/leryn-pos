@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react"
 import { Minus, Plus, ShoppingCart, CheckCircle2, Loader2, ArrowLeft, Trash2 } from "lucide-react"
 import { submitSelfOrderAction, type SelfOrderMenuItem } from "@/app/actions/self-order"
-import { formatQuantity } from "@/lib/quantity-format"
+import { formatQuantity, additionalQuantityLabel } from "@/lib/quantity-format"
 
 interface SelfOrderData {
   tableName: string
@@ -368,7 +368,7 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
                   <div>
                     <p className="text-sm font-bold text-slate-900">{line!.item.name}</p>
                     {line!.toppings.length > 0 && (
-                      <p className="text-xs text-teal-700">+ {line!.toppings.map((t) => (t.quantity > 1 ? `${t.name} x${t.quantity}` : t.name)).join(", ")}</p>
+                      <p className="text-xs text-teal-700">+ {line!.toppings.map((t) => { const add = line!.item.additionals.find((a) => a.name === t.name); return [t.name, additionalQuantityLabel(add ? { ...add, ...t } : t)].filter(Boolean).join(" ") }).join(", ")}</p>
                     )}
                     <p className="text-xs text-slate-500">{rupiah(line!.unitPrice)}</p>
                   </div>

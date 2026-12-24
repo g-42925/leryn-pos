@@ -4,7 +4,8 @@ import { useState } from "react"
 import { X, ShoppingCart, Plus, Minus, Search, Users, ChevronLeft } from "lucide-react"
 import { createDraftOrderAction } from "@/app/actions/staff-orders"
 import { saveOfflineOrder } from "@/lib/offline-sync"
-import { ToppingPicker, type Topping } from "@/components/ToppingPicker" 
+import { ToppingPicker, type Topping } from "@/components/ToppingPicker"
+import { additionalQuantityLabel } from "@/lib/quantity-format" 
 import { useRouter } from "next/navigation"
 import { menuAllowsOrderType } from "@/lib/menu-order-types"
 
@@ -129,7 +130,15 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
         price: menu.price,
         additionals: chosen.map((t) => {
           const qty = t.quantity || 1
-          return { name: t.name, price: t.price * qty, unitPrice: t.price, quantity: qty }
+          return {
+              name: t.name,
+              price: t.price * qty,
+              unitPrice: t.price,
+              quantity: qty,
+              usageUnit: t.usageUnit,
+              stockUnit: t.stockUnit,
+              conversionValue: t.conversionValue,
+            }
         }),
         taxIncluded: menu.taxIncluded,
         notes: "",
@@ -424,7 +433,7 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
                     <h4 className="font-bold text-sm text-gray-800">{item.menuName}</h4>
                     {(item.additionals?.length ?? 0) > 0 && (
                       <p className="text-xs text-gray-500 mt-0.5">
-                        + {item.additionals.map((a: any) => ((a.quantity || 1) > 1 ? `${a.name} x${a.quantity}` : a.name)).join(", ")}
+                        + {item.additionals.map((a: any) => [a.name, additionalQuantityLabel(a)].filter(Boolean).join(" ")).join(", ")}
                       </p>
                     )}
                     <p className="text-xs text-teal-600 font-bold mt-0.5">

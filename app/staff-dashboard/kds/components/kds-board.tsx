@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { Clock, CheckCircle, ChefHat, Play, Check, Printer } from "lucide-react"
+import { additionalQuantityLabel } from "@/lib/quantity-format"
 
 // Status transitions
 const nextStatus = (status: string) => {
@@ -118,7 +119,7 @@ export function KdsBoard({ orders, onUpdateItem, readOnly = false }: { orders: a
                       {/* Varian / Additionals */}
                       {item.additionals?.length > 0 && (
                         <div className="ml-9 sm:ml-10 mt-1 text-xs text-slate-500 font-medium">
-                          + {item.additionals.map((a: any) => a.name).join(", ")}
+                          + {item.additionals.map((a: any) => [a.name, additionalQuantityLabel(a)].filter(Boolean).join(" ")).join(", ")}
                         </div>
                       )}
 
