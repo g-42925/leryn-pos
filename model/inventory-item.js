@@ -67,6 +67,11 @@ const InventoryItemSchema = new Schema(
       default: 0,
       min: 0,
     },
+    // Bahan ini bisa dipilih sebagai tambahan (additional menu) saat memesan.
+    availableAsAdditional: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,

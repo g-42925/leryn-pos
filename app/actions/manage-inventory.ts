@@ -222,6 +222,25 @@ export async function setReorderPointAction(itemId: string, accountId: string, r
   }
 }
 
+/** Tandai apakah bahan raw stock tersedia sebagai additional menu di cabangnya. */
+export async function setAdditionalMenuAvailabilityAction(itemId: string, accountId: string, available: boolean) {
+  try {
+    const scope = await guardAdmin(accountId)
+    if (!scope) return UNAUTHORIZED
+
+    await connectToDatabase()
+    const result = await inventoryItem.updateOne(
+      { _id: itemId, accountId: scope },
+      { $set: { availableAsAdditional: Boolean(available) } }
+    )
+    if (result.matchedCount === 0) return { success: false, message: "Bahan tidak ditemukan." }
+
+    return { success: true, data: { availableAsAdditional: Boolean(available) } }
+  } catch (error: any) {
+    return { success: false, message: error.message }
+  }
+}
+
 /** Bahan yang stoknya sudah menyentuh atau di bawah batas minimum. */
 export async function getLowStockItemsAction(accountId: string, branchId?: string) {
   try {

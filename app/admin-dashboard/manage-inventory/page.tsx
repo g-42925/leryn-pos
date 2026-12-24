@@ -2,9 +2,9 @@
 
 import React, { useState, useEffect } from "react"
 import Link from "next/link"
-import { PackageOpen, Plus, Loader2, RefreshCw, ArrowDownCircle, Calendar, List, Layers, CookingPot } from "lucide-react"
+import { PackageOpen, Plus, Loader2, RefreshCw, ArrowDownCircle, Calendar, List, Layers, CookingPot, Check } from "lucide-react"
 import useGlobalState from "@/store/global"
-import { getInventoryItemsAction, addInventoryItemAction, updateStockAction, getInventoryBatchesAction, setReorderPointAction } from "@/app/actions/manage-inventory"
+import { getInventoryItemsAction, addInventoryItemAction, updateStockAction, getInventoryBatchesAction, setReorderPointAction, setAdditionalMenuAvailabilityAction } from "@/app/actions/manage-inventory"
 import { getPurchaseItemsAction } from "@/app/actions/purchase"
 import { getBranchesAction } from "@/app/actions/manage-branch"
 import { getPreparedIngredientsAction } from "@/app/actions/prepared-ingredients"
@@ -551,6 +551,26 @@ export default function ManageInventoryPage() {
                                 }}
                                 disabled={!canManageInventory}
                               />
+                              <button
+                                type="button"
+                                disabled={!canManageInventory}
+                                aria-pressed={Boolean(item.availableAsAdditional)}
+                                aria-label={`${item.availableAsAdditional ? "Nonaktifkan" : "Aktifkan"} ${item.name} sebagai additional menu`}
+                                title={item.availableAsAdditional ? "Additional menu: aktif" : "Jadikan additional menu"}
+                                onClick={async () => {
+                                  const next = !item.availableAsAdditional
+                                  const res = await setAdditionalMenuAvailabilityAction(item._id, accountId!, next)
+                                  if (res.success) loadData()
+                                  else setError(res.message || "Gagal mengubah status additional menu.")
+                                }}
+                                className={`p-1.5 rounded-md transition-colors border shadow-sm disabled:opacity-30 ${
+                                  item.availableAsAdditional
+                                    ? "bg-amber-50 dark:bg-amber-500/10 hover:bg-amber-100 dark:hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-500/30"
+                                    : "bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                                }`}
+                              >
+                                {item.availableAsAdditional ? <Check size={18} /> : <Plus size={18} />}
+                              </button>
                               {item.hasExpiry !== false && (
                                 <button
                                   onClick={() => handleViewBatches(item._id)}
