@@ -51,7 +51,7 @@ export function ToppingPicker({ menuName, toppings, onConfirm, onClose }: Toppin
         <div className="flex items-start justify-between border-b border-gray-100 px-5 py-4">
           <div>
             <h3 className="font-bold text-gray-800">Tambahan untuk {menuName}</h3>
-            <p className="mt-0.5 text-xs text-gray-500">Pilih topping (opsional)</p>
+            <p className="mt-0.5 text-xs text-gray-600">Pilih topping (opsional)</p>
           </div>
           <button
             onClick={onClose}
@@ -70,7 +70,7 @@ export function ToppingPicker({ menuName, toppings, onConfirm, onClose }: Toppin
             return (
               <div
                 key={topping.name}
-                className="flex items-center justify-between gap-3 rounded-xl px-1 py-2 hover:bg-gray-50"
+                className="flex items-center justify-between gap-3 rounded-xl px-1 py-2"
               >
                 <label
                   className={`flex flex-1 items-center gap-3 ${soldOut ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}
@@ -83,8 +83,8 @@ export function ToppingPicker({ menuName, toppings, onConfirm, onClose }: Toppin
                     className="h-4 w-4 rounded border-gray-300 accent-teal-600"
                   />
                   <span className="flex flex-col">
-                    <span className="text-sm font-medium text-gray-700">{topping.name}</span>
-                    <span className={`text-xs ${soldOut ? "text-red-500" : "text-gray-500"}`}>
+                    <span className="text-sm font-medium text-gray-900">{topping.name}</span>
+                    <span className={`text-xs ${soldOut ? "text-red-600" : "text-gray-600"}`}>
                       {soldOut ? "Stok habis" : `Sisa stok ${max}`}
                     </span>
                   </span>
@@ -112,7 +112,7 @@ export function ToppingPicker({ menuName, toppings, onConfirm, onClose }: Toppin
                     </button>
                   </span>
                 ) : null}
-                <span className="w-24 text-right text-sm font-semibold text-teal-600">
+                <span className="w-24 text-right text-sm font-semibold text-teal-700">
                   +Rp {topping.price.toLocaleString("id-ID")}
                 </span>
               </div>
@@ -121,7 +121,7 @@ export function ToppingPicker({ menuName, toppings, onConfirm, onClose }: Toppin
         </div>
 
         <div className="flex items-center justify-between gap-3 border-t border-gray-100 px-5 py-4">
-          <span className="text-sm text-gray-500">
+          <span className="text-sm text-gray-600">
             Tambahan: <span className="font-semibold text-gray-800">Rp {extra.toLocaleString("id-ID")}</span>
           </span>
           <button
