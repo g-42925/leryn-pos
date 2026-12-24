@@ -4,8 +4,7 @@ import React, { useState, useEffect } from "react"
 import Link from "next/link"
 import { PackageOpen, Plus, Loader2, RefreshCw, ArrowDownCircle, Calendar, List, Layers, CookingPot, Check } from "lucide-react"
 import useGlobalState from "@/store/global"
-import { getInventoryItemsAction, addInventoryItemAction, updateStockAction, getInventoryBatchesAction, setReorderPointAction, setAdditionalMenuAvailabilityAction } from "@/app/actions/manage-inventory"
-import { getPurchaseItemsAction } from "@/app/actions/purchase"
+import { getInventoryItemsAction, updateStockAction, getInventoryBatchesAction, setReorderPointAction, setAdditionalMenuAvailabilityAction } from "@/app/actions/manage-inventory"
 import { getBranchesAction } from "@/app/actions/manage-branch"
 import { getPreparedIngredientsAction } from "@/app/actions/prepared-ingredients"
 import { convertRawToPreparedStockAction } from "@/app/actions/prepared-stock"
@@ -224,17 +223,10 @@ export default function ManageInventoryPage() {
   const [branches, setBranches] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
 
-  const [branchId, setBranchId] = useState("")
-  const [submitting, setSubmitting] = useState(false)
+  const [filterBranchId, setFilterBranchId] = useState("")
   const [error, setError] = useState("")
 
-  const [purchaseItems, setPurchaseItems] = useState<any[]>([])
   const [preparedOptions, setPreparedOptions] = useState<PreparedOption[]>([])
-  const [selectedPurchaseItemId, setSelectedPurchaseItemId] = useState("")
-  const availablePurchaseItems = purchaseItems.filter(
-    (p) => !items.some((i) => i.purchaseItemId && String(i.purchaseItemId) === String(p._id))
-  )
-  const selectedPurchaseItem = purchaseItems.find((p) => p._id === selectedPurchaseItemId)
 
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null)
   const [itemBatches, setItemBatches] = useState<any[]>([])
@@ -287,40 +279,18 @@ export default function ManageInventoryPage() {
       getBranchesAction(accountId).then(res => {
         if (res.success) setBranches(res.data || [])
       })
-      getPurchaseItemsAction(accountId).then(res => {
-        if (res.success) setPurchaseItems(res.data || [])
-      })
       getPreparedIngredientsAction(accountId).then(res => {
         if (res.success) setPreparedOptions((res.data || []) as PreparedOption[])
       })
-      if (!isSuperadmin && userBranch) {
-        setBranchId(userBranch)
-      }
     } else if (hasHydrated) {
       setLoading(false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accountId, hasHydrated, isSuperadmin, userBranch])
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!selectedPurchaseItemId || !branchId) {
-      setError("Item purchase dan cabang wajib dipilih.")
-      return
-    }
-    setSubmitting(true)
-    setError("")
-
-    const result = await addInventoryItemAction(selectedPurchaseItemId, accountId, branchId)
-    if (result.success) {
-      setSelectedPurchaseItemId("")
-      if (!(!isSuperadmin && userBranch)) setBranchId("")
-      loadData()
-    } else {
-      setError(result.message)
-    }
-    setSubmitting(false)
-  }
+  const visibleItems = isSuperadmin
+    ? items.filter((i) => !filterBranchId || String(i.branchId?._id || i.branchId) === filterBranchId)
+    : items.filter((i) => (i.branchId?._id || String(i.branchId)) === userBranch)
 
   if (!hasHydrated) {
     return (
@@ -375,83 +345,41 @@ export default function ManageInventoryPage() {
           </div>
         </header>
 
-        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm relative">
-          {!canManageInventory && (
-            <div className="absolute inset-0 z-10 bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] rounded-2xl flex items-center justify-center">
-              <div className="bg-slate-800 text-white px-6 py-3 rounded-xl shadow-xl font-medium flex items-center gap-2">
-                <span className="text-xl">🔒</span> Anda tidak memiliki izin untuk mengelola inventory.
-              </div>
-            </div>
-          )}
-          {error && <div className="mb-4 text-red-500 text-sm font-medium">{error}</div>}
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Item hanya bisa didaftarkan dari daftar item Purchase yang dibuat pusat. HPP diambil otomatis dari harga pokok rata-rata pusat.
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="flex flex-col gap-1 lg:col-span-2">
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Item Purchase</label>
+        <section className="space-y-4">
+          {error && <div className="text-red-500 text-sm font-medium">{error}</div>}
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <h2 className="text-xl font-bold">Daftar Item & Stock ({visibleItems.length})</h2>
+            <div className="flex items-center gap-3">
+              {isSuperadmin && (
                 <select
-                  value={selectedPurchaseItemId}
-                  onChange={(e) => setSelectedPurchaseItemId(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-indigo-500 outline-none transition-all appearance-none"
-                  required
+                  value={filterBranchId}
+                  onChange={(e) => setFilterBranchId(e.target.value)}
+                  aria-label="Filter cabang"
+                  className="h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
                 >
-                  <option value="" disabled className="dark:bg-slate-900">Pilih Item Purchase</option>
-                  {availablePurchaseItems.map((p) => (
-                    <option key={p._id} value={p._id} className="dark:bg-slate-900">
-                      {p.name} ({p.stockUnit}{p.isContinuousWeight ? ` → ${p.usageUnit}` : ""})
-                    </option>
+                  <option value="">Semua Cabang</option>
+                  {branches.map((b) => (
+                    <option key={b._id} value={b._id}>{b.name}</option>
                   ))}
                 </select>
-                {selectedPurchaseItem && (
-                  <p className="text-xs text-slate-400">
-                    HPP saat ini: Rp {(selectedPurchaseItem.averageCostPerUsageUnit || 0).toLocaleString("id-ID", { maximumFractionDigits: 2 })} / {selectedPurchaseItem.usageUnit}
-                  </p>
-                )}
-              </div>
-              {isSuperadmin && (
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Cabang</label>
-                  <select
-                    value={branchId}
-                    onChange={(e) => setBranchId(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-2 focus:ring-indigo-500 outline-none transition-all appearance-none"
-                    required
-                  >
-                    <option value="" disabled className="dark:bg-slate-900">Pilih Cabang</option>
-                    {branches.map(b => (
-                      <option key={b._id} value={b._id} className="dark:bg-slate-900">{b.name}</option>
-                    ))}
-                  </select>
-                </div>
               )}
-            </div>
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={submitting || availablePurchaseItems.length === 0}
-                className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl font-semibold transition-all flex items-center justify-center gap-2 whitespace-nowrap"
-              >
-                {submitting ? <Loader2 className="animate-spin w-5 h-5" /> : <Plus className="w-5 h-5" />}
-                <span>Daftarkan Item</span>
+              <button onClick={loadData} className="text-indigo-600 hover:text-indigo-700 flex items-center gap-1 text-sm font-medium transition-colors">
+                <RefreshCw size={16} /> <span>Refresh</span>
               </button>
             </div>
-          </form>
-        </section>
-
-        <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xl font-bold">Daftar Item & Stock ({items.length})</h2>
-            <button onClick={loadData} className="text-indigo-600 hover:text-indigo-700 flex items-center gap-1 text-sm font-medium transition-colors">
-              <RefreshCw size={16} /> <span>Refresh</span>
-            </button>
           </div>
 
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
-            {items.length === 0 ? (
+          <div className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+            {!canManageInventory && (
+              <div className="absolute inset-0 z-10 bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] flex items-center justify-center">
+                <div className="bg-slate-800 text-white px-6 py-3 rounded-xl shadow-xl font-medium flex items-center gap-2">
+                  <span className="text-xl">🔒</span> Anda tidak memiliki izin untuk mengelola inventory.
+                </div>
+              </div>
+            )}
+            {visibleItems.length === 0 ? (
               <div className="py-16 text-center text-slate-500 dark:text-slate-400">
-                Belum ada item inventory. Daftarkan item dari daftar Purchase di atas.
+                Belum ada item inventory.
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -469,7 +397,7 @@ export default function ManageInventoryPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {(isSuperadmin ? items : items.filter(i => (i.branchId?._id || String(i.branchId)) === userBranch)).map((item) => (
+                    {visibleItems.map((item) => (
                       <React.Fragment key={item._id}>
                         <tr className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
                           <td className="pr-6 py-4 pl-6 font-medium">

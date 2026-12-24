@@ -25,7 +25,7 @@ export function AddItemsModal({ table, menus, categories, toppings, onClose }: A
   const [error, setError] = useState<string | null>(null)
   const [toppingMenu, setToppingMenu] = useState<any | null>(null)
 
-  const toppingsForMenu = (menuId: string) => toppings.filter((t) => t.menuId === menuId)
+  const toppingsForMenu = (menuId: string) => toppings.filter((t) => t.menuId === menuId || !t.menuId)
 
   const lineKey = (menuId: string, names: string[]) =>
     `${menuId}::${[...names].sort().join("|")}`

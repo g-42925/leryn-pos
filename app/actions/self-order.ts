@@ -4,7 +4,7 @@ import { connectToDatabase } from "@/lib/mongodb"
 import Table from "@/model/table"
 import Branch from "@/model/branch"
 import Menu from "@/model/menu"
-import AdditionalMenu from "@/model/additional-menu"
+import { loadAdditionalOptions } from "@/lib/additional-options"
 import MenuCategory from "@/model/menu-category"
 import Order from "@/model/order"
 import Shift from "@/model/shift"
@@ -34,22 +34,19 @@ export async function getSelfOrderMenuAction(token: string) {
       return { success: false as const, message: "QR meja tidak dikenali." }
     }
 
-    const [branch, area, shift, menus, categories, additionals] = await Promise.all([
+    const [branch, area, shift, menus, categories] = await Promise.all([
       Branch.findById(table.branchId).lean() as any,
       TableArea.findById(table.tableAreaId).lean() as any,
       Shift.findOne({ accountId: table.accountId, branchId: table.branchId, status: "open" }).lean() as any,
       Menu.find({ accountId: table.accountId, branchId: table.branchId }).lean() as unknown as any[],
       MenuCategory.find({ accountId: table.accountId, branchId: table.branchId }).lean() as unknown as any[],
-      AdditionalMenu.find({ accountId: table.accountId, branchId: table.branchId }).lean() as unknown as any[],
     ])
 
     const categoryName = new Map(categories.map((c) => [String(c._id), c.name]))
-    const additionalByMenu = new Map<string, { name: string; price: number }[]>()
-    for (const add of additionals) {
-      const key = String(add.menuId)
-      if (!additionalByMenu.has(key)) additionalByMenu.set(key, [])
-      additionalByMenu.get(key)!.push({ name: add.name, price: add.price })
-    }
+    const additionalOptions = (await loadAdditionalOptions(String(table.accountId), String(table.branchId))).map((a) => ({
+      name: a.name,
+      price: a.price,
+    }))
     const items: SelfOrderMenuItem[] = menus.filter((m) => menuAllowsOrderType(m, "dine-in")).map((m) => ({
       id: String(m._id),
       name: m.name,
@@ -57,7 +54,7 @@ export async function getSelfOrderMenuAction(token: string) {
       categoryId: String(m.categoryId),
       categoryName: categoryName.get(String(m.categoryId)) ?? "Lainnya",
       isAvailable: m.isAvailable !== false,
-      additionals: additionalByMenu.get(String(m._id)) ?? [],
+      additionals: additionalOptions,
     }))
 
     return {

@@ -42,7 +42,7 @@ export function OrderModal({ table, area, menus, categories, taxes, promotions, 
   const [mobileCartOpen, setMobileCartOpen] = useState(false)
 
   const toppingsForMenu = (menuId: string): Topping[] =>
-    toppings.filter((t) => t.menuId === menuId)
+    toppings.filter((t) => t.menuId === menuId || !t.menuId)
 
   const lineKey = (menuId: string, seat: number, names: string[]) =>
     `${menuId}::${seat}::${[...names].sort().join("|")}`

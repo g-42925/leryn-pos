@@ -4,7 +4,7 @@ import { getTableAreasAction, getBranchTablesAction } from "@/app/actions/manage
 import { getMenusAction, getBranchCategoriesAction } from "@/app/actions/manage-menu"
 import { getTaxesAction } from "@/app/actions/manage-tax"
 import { getPromotionsAction } from "@/app/actions/manage-promotion"
-import { getAdditionalMenusAction } from "@/app/actions/manage-additional-menu"
+import { loadAdditionalOptions } from "@/lib/additional-options"
 import { TableMap } from "./table-map"
 import { LayoutDashboard } from "lucide-react"
 
@@ -28,7 +28,7 @@ export default async function StaffTablesPage() {
   // Fetch active shifts for the branch
   const activeShiftsRes = await getActiveShiftsForBranchAction(accountId, branchId)
 
-  const additionalsRes = await getAdditionalMenusAction(accountId)
+  const additionalOptions = await loadAdditionalOptions(accountId, branchId)
 
   const areas = areasRes.data || []
   const tables = tablesRes.data || []
@@ -37,13 +37,11 @@ export default async function StaffTablesPage() {
   const taxes = taxesRes.data || []
   const promotions = (promosRes.data || []).filter((p: any) => p.isActive)
   const activeShifts = activeShiftsRes.data || []
-  const toppings = (additionalsRes.data || [])
-    .filter((a: any) => a.branchId?._id === branchId || a.branchId === branchId)
-    .map((a: any) => ({
-      menuId: a.menuId?._id ?? a.menuId,
-      name: a.name,
-      price: a.price,
-    }))
+  const toppings = additionalOptions.map((a) => ({
+    menuId: "",
+    name: a.name,
+    price: a.price,
+  }))
   
   // Filter menus by branchId
   const menus = allMenus.filter((m: any) => m.branchId?._id === branchId || m.branchId === branchId)

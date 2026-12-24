@@ -1,7 +1,7 @@
 import { connectToDatabase } from "@/lib/mongodb"
 import Menu from "@/model/menu"
 import { menuAllowsOrderType, allowedOrderTypesLabel } from "@/lib/menu-order-types"
-import AdditionalMenu from "@/model/additional-menu"
+import { loadAdditionalOptions } from "@/lib/additional-options"
 import Tax from "@/model/tax"
 import OrderSettings from "@/model/order-settings"
 import Promotion from "@/model/promotion"
@@ -87,16 +87,10 @@ export async function priceOrderInput(params: {
   const menus = await Menu.find({ _id: { $in: menuIds }, accountId, branchId }).lean()
   const menuMap = new Map(menus.map((m: any) => [String(m._id), m]))
 
-  const additionalDocs = await AdditionalMenu.find({
-    accountId,
-    branchId,
-    menuId: { $in: menus.map((m: any) => m._id) },
-  }).lean()
-  const additionalMap = new Map<string, Map<string, number>>()
-  for (const add of additionalDocs as any[]) {
-    const key = String(add.menuId)
-    if (!additionalMap.has(key)) additionalMap.set(key, new Map())
-    additionalMap.get(key)!.set(add.name, add.price)
+  const additionalOptions = await loadAdditionalOptions(accountId, branchId)
+  const additionalPriceByName = new Map<string, number>()
+  for (const add of additionalOptions) {
+    additionalPriceByName.set(add.name, add.price)
   }
 
   const dbTaxes = await Tax.find({ accountId }).lean()
@@ -148,7 +142,7 @@ export async function priceOrderInput(params: {
     const seat = Math.max(1, Math.floor(Number(raw.seat) || 1))
 
     const additionals = (raw.additionals || []).map((add) => {
-      const price = additionalMap.get(String((menu as any)._id))?.get(add.name)
+      const price = additionalPriceByName.get(add.name)
       if (price === undefined) {
         throw new Error(`Tambahan "${add.name}" untuk menu "${(menu as any).name}" tidak valid.`)
       }
