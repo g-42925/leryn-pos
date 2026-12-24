@@ -150,6 +150,76 @@ export function CashierClient({ activeOrders, activeShift: initialShift }: Cashi
     setShowPaymentModal(true)
   }
 
+  const billBreakdown = selectedOrder ? (
+    <div className="space-y-2">
+      <div className="flex justify-between text-sm">
+        <span className="text-[#5A6672]">Subtotal</span>
+        <span className="font-medium text-[#141C24] tabular-nums">{fmt(selectedOrder.subtotal)}</span>
+      </div>
+      {selectedOrder.totalDiscountAmount > 0 && (
+        <div className="flex justify-between text-sm text-[#0B6E4F]">
+          <span>Diskon</span>
+          <span className="tabular-nums">-{fmt(selectedOrder.totalDiscountAmount)}</span>
+        </div>
+      )}
+      {selectedOrder.serviceCharges?.filter((sc: any) => Number(sc.amount) !== 0).map((sc: any, idx: number) => (
+        <div key={`sc-${idx}`} className="flex justify-between text-sm">
+          <span className="text-[#5A6672]">{sc.name} ({sc.percentage}%)</span>
+          <span className="font-medium text-[#141C24] tabular-nums">{fmt(sc.amount)}</span>
+        </div>
+      ))}
+      {selectedOrder.taxes?.map((tax: any, idx: number) => {
+        const included = Number(tax.included) || 0
+        const charged = Math.max(0, Number(tax.amount) - included)
+        return (
+          <div key={idx} className="space-y-1">
+            {charged > 0 && (
+              <div className="flex justify-between text-sm">
+                <span className="text-[#5A6672]">{tax.name} ({tax.percentage}%)</span>
+                <span className="font-medium text-[#141C24] tabular-nums">{fmt(charged)}</span>
+              </div>
+            )}
+            {included > 0 && (
+              <div className="flex justify-between text-xs text-[#5A6672] italic">
+                <span>{tax.name} ({tax.percentage}%) termasuk harga menu</span>
+                <span className="tabular-nums">{fmt(included)}</span>
+              </div>
+            )}
+          </div>
+        )
+      })}
+      {selectedOrder.payments?.length > 0 && (
+        <div className="flex justify-between text-sm text-[#0B6E4F] font-medium">
+          <span>Telah Dibayar</span>
+          <span className="tabular-nums">-{fmt(selectedOrder.payments.reduce((a: number, p: any) => a + p.amount, 0))}</span>
+        </div>
+      )}
+    </div>
+  ) : null
+
+  const mergeActions = (
+    <>
+      {activeOrders.length > 1 && (
+        <button
+          onClick={() => setShowMergeModal(true)}
+          className="w-full min-h-[44px] py-2.5 bg-white hover:bg-[#F5F7F9] text-[#141C24] border border-[#E2E8ED] rounded-[10px] font-semibold text-sm transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E4F]"
+        >
+          <GitMerge size={18} className="text-[#0B6E4F]" />
+          Gabung dengan Meja Lain
+        </button>
+      )}
+      {hasMergedItems && (
+        <button
+          onClick={() => setShowUnmergeModal(true)}
+          className="w-full min-h-[44px] py-2.5 bg-[#FFF1F2] hover:bg-[#FFE4E6] text-[#9F1239] border border-[#FECDD3] rounded-[10px] font-semibold text-sm transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E4F]"
+        >
+          <Scissors size={18} />
+          Pisahkan Tagihan
+        </button>
+      )}
+    </>
+  )
+
   return (
     <>
       {/* Blokir akses kasir jika shift belum dibuka */}
@@ -293,7 +363,7 @@ export function CashierClient({ activeOrders, activeShift: initialShift }: Cashi
 
         {/* Kolom Kanan: Detail Checkout */}
         <aside className={`bg-white flex flex-col z-30 ${selectedOrder
-          ? "fixed inset-0 md:static md:inset-auto md:w-[400px] lg:w-[420px] md:shrink-0 md:border-l md:border-[#E2E8ED]"
+          ? "fixed inset-0 z-30 h-[100dvh] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] bg-white md:static md:inset-auto md:h-auto md:w-[400px] lg:w-[420px] md:shrink-0 md:border-l md:border-[#E2E8ED] md:pt-0 md:pb-0"
           : "hidden md:flex md:w-[400px] lg:w-[420px] md:shrink-0 md:border-l md:border-[#E2E8ED]"
           }`}>
           {!selectedOrder ? (
@@ -308,7 +378,7 @@ export function CashierClient({ activeOrders, activeShift: initialShift }: Cashi
             </div>
           ) : (
             <div className="flex flex-col h-full min-h-0">
-              <div className="p-4 sm:p-5 border-b border-[#E2E8ED] bg-white">
+              <div className="px-4 py-3 sm:p-5 border-b border-[#E2E8ED] bg-white shrink-0">
                 <div className="flex justify-between items-start gap-2 mb-1">
                   <div className="flex items-center gap-2 min-w-0">
                     <button
@@ -330,10 +400,11 @@ export function CashierClient({ activeOrders, activeShift: initialShift }: Cashi
                 <p className="text-sm text-[#5A6672] flex items-center gap-2 mt-1">
                   <span className={`w-2 h-2 rounded-full ${selectedOrder.status === "partially_paid" ? "bg-[#0B6E4F]" : "bg-[#B45309]"}`}></span>
                   {selectedOrder.status === "partially_paid" ? "Sebagian Dibayar" : "Active"}
+                  <span className="md:hidden">· {selectedOrder.items?.length || 0} Menu · {selectedOrder.pax} Pax</span>
                 </p>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 bg-[#F5F7F9]">
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-3 bg-[#F5F7F9]">
                 {selectedOrder.items.map((item: any, idx: number) => {
                   const additionals: any[] = Array.isArray(item.additionals) ? item.additionals : []
                   const addTotal = additionals.reduce((a: number, x: any) => a + Number(x.price || 0), 0)
@@ -373,58 +444,21 @@ export function CashierClient({ activeOrders, activeShift: initialShift }: Cashi
                     </div>
                   )
                 })}
+
+                <div className="md:hidden bg-white rounded-[10px] border border-[#E2E8ED] p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#0B6E4F] mb-2">Rincian tagihan</p>
+                  {billBreakdown}
+                </div>
+                <div className="md:hidden space-y-2 pb-1">{mergeActions}</div>
               </div>
 
-              <div className="p-4 sm:p-5 border-t border-[#E2E8ED] bg-white space-y-4 shrink-0">
-                <div className="space-y-2">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-[#5A6672]">Subtotal</span>
-                    <span className="font-medium text-[#141C24] tabular-nums">{fmt(selectedOrder.subtotal)}</span>
-                  </div>
-                  {selectedOrder.totalDiscountAmount > 0 && (
-                    <div className="flex justify-between text-sm text-[#0B6E4F]">
-                      <span>Diskon</span>
-                      <span className="tabular-nums">-{fmt(selectedOrder.totalDiscountAmount)}</span>
-                    </div>
-                  )}
-                  {selectedOrder.serviceCharges?.filter((sc: any) => Number(sc.amount) !== 0).map((sc: any, idx: number) => (
-                    <div key={`sc-${idx}`} className="flex justify-between text-sm">
-                      <span className="text-[#5A6672]">{sc.name} ({sc.percentage}%)</span>
-                      <span className="font-medium text-[#141C24] tabular-nums">{fmt(sc.amount)}</span>
-                    </div>
-                  ))}
-                  {selectedOrder.taxes?.map((tax: any, idx: number) => {
-                    const included = Number(tax.included) || 0
-                    const charged = Math.max(0, Number(tax.amount) - included)
-                    return (
-                      <div key={idx} className="space-y-1">
-                        {charged > 0 && (
-                          <div className="flex justify-between text-sm">
-                            <span className="text-[#5A6672]">{tax.name} ({tax.percentage}%)</span>
-                            <span className="font-medium text-[#141C24] tabular-nums">{fmt(charged)}</span>
-                          </div>
-                        )}
-                        {included > 0 && (
-                          <div className="flex justify-between text-xs text-[#5A6672] italic">
-                            <span>{tax.name} ({tax.percentage}%) termasuk harga menu</span>
-                            <span className="tabular-nums">{fmt(included)}</span>
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })}
-                  {selectedOrder.payments?.length > 0 && (
-                    <div className="flex justify-between text-sm text-[#0B6E4F] font-medium">
-                      <span>Telah Dibayar</span>
-                      <span className="tabular-nums">-{fmt(selectedOrder.payments.reduce((a: number, p: any) => a + p.amount, 0))}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between items-baseline pt-3 border-t border-[#E2E8ED]">
-                    <span className="text-sm font-semibold text-[#141C24]">Sisa Tagihan</span>
-                    <span className="text-2xl sm:text-[28px] font-bold text-[#0B6E4F] tabular-nums leading-none">
-                      {fmt(getUnpaidAmount(selectedOrder))}
-                    </span>
-                  </div>
+              <div className="shrink-0 border-t border-[#E2E8ED] bg-white px-4 pt-3 pb-3 sm:p-5 space-y-3 sm:space-y-4">
+                <div className="hidden md:block">{billBreakdown}</div>
+                <div className="flex justify-between items-baseline">
+                  <span className="text-sm font-semibold text-[#141C24]">Sisa Tagihan</span>
+                  <span className="text-2xl sm:text-[28px] font-bold text-[#0B6E4F] tabular-nums leading-none">
+                    {fmt(getUnpaidAmount(selectedOrder))}
+                  </span>
                 </div>
 
                 <div className="space-y-2">
@@ -460,24 +494,7 @@ export function CashierClient({ activeOrders, activeShift: initialShift }: Cashi
                     Proses Pembayaran
                   </button>
                 </div>
-                {activeOrders.length > 1 && (
-                  <button
-                    onClick={() => setShowMergeModal(true)}
-                    className="w-full min-h-[44px] py-2.5 bg-white hover:bg-[#F5F7F9] text-[#141C24] border border-[#E2E8ED] rounded-[10px] font-semibold text-sm transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E4F]"
-                  >
-                    <GitMerge size={18} className="text-[#0B6E4F]" />
-                    Gabung dengan Meja Lain
-                  </button>
-                )}
-                {hasMergedItems && (
-                  <button
-                    onClick={() => setShowUnmergeModal(true)}
-                    className="w-full min-h-[44px] py-2.5 bg-[#FFF1F2] hover:bg-[#FFE4E6] text-[#9F1239] border border-[#FECDD3] rounded-[10px] font-semibold text-sm transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E4F]"
-                  >
-                    <Scissors size={18} />
-                    Pisahkan Tagihan
-                  </button>
-                )}
+                <div className="hidden md:block space-y-2">{mergeActions}</div>
               </div>
             </div>
           )}

@@ -57,7 +57,11 @@
     ".next-check-tmp/types/**/*.ts",
     ".next-check-tmp/dev/types/**/*.ts",
     ".next-livecheck/types/**/*.ts",
-    ".next-livecheck/dev/types/**/*.ts"
+    ".next-livecheck/dev/types/**/*.ts",
+    ".next-uicheck10/types/**/*.ts",
+    ".next-uicheck10/dev/types/**/*.ts",
+    ".next-uicheck12/types/**/*.ts",
+    ".next-uicheck12/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",
