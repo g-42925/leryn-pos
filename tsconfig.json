@@ -61,6 +61,16 @@
   ],
   "exclude": [
     "node_modules",
-    ".next-dev"
+    ".next-dev",
+    ".next-check-tmp",
+    ".next-verify",
+    ".next-verify-dev",
+    ".next-uicheck",
+    ".next-e2e",
+    ".next-e2e2",
+    ".next-e2e4",
+    ".next-e2e5",
+    ".next-e2e6",
+    ".next-livecheck"
   ]
 }
