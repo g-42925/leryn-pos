@@ -4,6 +4,7 @@ import PreparedStock from "@/model/prepared-stock"
 import PreparedIngredient from "@/model/prepared-ingredient"
 import { computePreparedCostPerUsageUnit } from "@/lib/prepared-ingredient"
 import { deductStockAtomic, restoreStockAtomic } from "@/lib/inventory"
+import { formatQuantity } from "@/lib/quantity-format"
 
 export interface AdditionalOption {
   source: "raw" | "prepared"
@@ -11,6 +12,8 @@ export interface AdditionalOption {
   name: string
   price: number
   usageUnit: string
+  stockUnit: string
+  conversionValue: number
   availableQty: number
 }
 
@@ -42,6 +45,8 @@ export async function loadAdditionalOptions(accountId: string, branchId: string)
       name,
       price: Number(raw.costPerUsageUnit) || 0,
       usageUnit: String(raw.usageUnit || raw.stockUnit || ""),
+      stockUnit: String(raw.stockUnit || raw.usageUnit || ""),
+      conversionValue: Number(raw.conversionValue) || 1,
       availableQty: Math.max(0, Math.floor(Number(raw.usageQty) || 0)),
     })
   }
@@ -57,6 +62,8 @@ export async function loadAdditionalOptions(accountId: string, branchId: string)
       name,
       price: ingredient ? computePreparedCostPerUsageUnit(ingredient.price) : Number(stock.costPerUsageUnit) || 0,
       usageUnit: String(stock.usageUnit || ""),
+      stockUnit: String(stock.stockUnit || stock.usageUnit || ""),
+      conversionValue: Number(stock.conversionValue) || 1,
       availableQty: Math.max(0, Math.floor(Number(stock.usageQty) || 0)),
     })
   }
@@ -145,7 +152,7 @@ export async function deductAdditionalRequirements(
       for (const d of deducted) await restoreOptionStock(d.option, accountId, d.amount, source)
       return {
         success: false,
-        message: `Stok tambahan "${name}" tidak mencukupi (tersedia ${option.availableQty}).`,
+        message: `Stok tambahan "${name}" tidak mencukupi (tersedia ${formatQuantity(option.availableQty, option)}).`,
       }
     }
     deducted.push({ option, amount })

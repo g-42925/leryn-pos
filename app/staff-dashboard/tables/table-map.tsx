@@ -15,7 +15,15 @@ interface TableMapProps {
   taxes: any[];
   promotions: any[];
   activeShifts: any[];
-  toppings: { menuId: string; name: string; price: number }[];
+  toppings: {
+    menuId: string;
+    name: string;
+    price: number;
+    availableQty?: number;
+    usageUnit?: string;
+    stockUnit?: string;
+    conversionValue?: number;
+  }[];
   staffId: string;
   branchId: string;
   accountId: string;

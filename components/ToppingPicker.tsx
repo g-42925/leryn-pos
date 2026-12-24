@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { Minus, Plus, X } from "lucide-react"
+import { formatQuantity } from "@/lib/quantity-format"
 
 export interface Topping {
   menuId: string
@@ -9,6 +10,9 @@ export interface Topping {
   price: number
   quantity?: number
   availableQty?: number
+  usageUnit?: string
+  stockUnit?: string
+  conversionValue?: number
 }
 
 interface ToppingPickerProps {
@@ -85,7 +89,7 @@ export function ToppingPicker({ menuName, toppings, onConfirm, onClose }: Toppin
                   <span className="flex flex-col">
                     <span className="text-sm font-medium text-gray-900">{topping.name}</span>
                     <span className={`text-xs ${soldOut ? "text-red-600" : "text-gray-600"}`}>
-                      {soldOut ? "Stok habis" : `Sisa stok ${max}`}
+                      {soldOut ? "Stok habis" : `Sisa stok ${formatQuantity(topping.availableQty ?? max, topping)}`}
                     </span>
                   </span>
                 </label>
@@ -100,7 +104,9 @@ export function ToppingPicker({ menuName, toppings, onConfirm, onClose }: Toppin
                     >
                       <Minus size={12} />
                     </button>
-                    <span className="w-6 text-center text-sm font-bold text-gray-800" aria-live="polite">{qty}</span>
+                    <span className="min-w-14 text-center text-sm font-bold text-gray-800" aria-live="polite">
+                      {formatQuantity(qty, topping)}
+                    </span>
                     <button
                       type="button"
                       aria-label={`Tambah jumlah ${topping.name}`}

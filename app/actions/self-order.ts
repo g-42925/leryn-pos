@@ -24,7 +24,14 @@ export interface SelfOrderMenuItem {
   categoryId: string
   categoryName: string
   isAvailable: boolean
-  additionals: { name: string; price: number; availableQty: number }[]
+  additionals: {
+    name: string
+    price: number
+    availableQty: number
+    usageUnit: string
+    stockUnit: string
+    conversionValue: number
+  }[]
 }
 
 export async function getSelfOrderMenuAction(token: string) {
@@ -52,6 +59,9 @@ export async function getSelfOrderMenuAction(token: string) {
       name: a.name,
       price: a.price,
       availableQty: a.availableQty,
+      usageUnit: a.usageUnit,
+      stockUnit: a.stockUnit,
+      conversionValue: a.conversionValue,
     }))
     const items: SelfOrderMenuItem[] = menus.filter((m) => menuAllowsOrderType(m, "dine-in")).map((m) => ({
       id: String(m._id),

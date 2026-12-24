@@ -2,6 +2,7 @@ import { connectToDatabase } from "@/lib/mongodb"
 import Menu from "@/model/menu"
 import { menuAllowsOrderType, allowedOrderTypesLabel } from "@/lib/menu-order-types"
 import { loadAdditionalOptions } from "@/lib/additional-options"
+import { formatQuantity } from "@/lib/quantity-format"
 import Tax from "@/model/tax"
 import OrderSettings from "@/model/order-settings"
 import Promotion from "@/model/promotion"
@@ -178,7 +179,7 @@ export async function priceOrderInput(params: {
       const option = additionalOptionByName.get(add.name)
       if (option && used > option.availableQty) {
         throw new Error(
-          `Stok tambahan "${add.name}" tidak mencukupi (tersedia ${option.availableQty}).`
+          `Stok tambahan "${add.name}" tidak mencukupi (tersedia ${formatQuantity(option.availableQty, option)}).`
         )
       }
     }

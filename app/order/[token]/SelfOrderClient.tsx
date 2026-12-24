@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react"
 import { Minus, Plus, ShoppingCart, CheckCircle2, Loader2, ArrowLeft, Trash2 } from "lucide-react"
 import { submitSelfOrderAction, type SelfOrderMenuItem } from "@/app/actions/self-order"
+import { formatQuantity } from "@/lib/quantity-format"
 
 interface SelfOrderData {
   tableName: string
@@ -292,7 +293,7 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
                         <span className="flex flex-col">
                           <span>{add.name}</span>
                           <span className={`text-xs font-normal ${soldOut ? "text-red-500" : "text-slate-500"}`}>
-                            {soldOut ? "Stok habis" : `Sisa stok ${max}`}
+                            {soldOut ? "Stok habis" : `Sisa stok ${formatQuantity(add.availableQty ?? max, add)}`}
                           </span>
                         </span>
                       </label>
@@ -309,7 +310,9 @@ export default function SelfOrderClient({ token, data }: { token: string; data: 
                           >
                             −
                           </button>
-                          <span className="w-6 text-center font-bold text-slate-800">{qty}</span>
+                          <span className="min-w-14 text-center font-bold text-slate-800">
+                            {formatQuantity(qty, add)}
+                          </span>
                           <button
                             type="button"
                             aria-label={`Tambah jumlah ${add.name}`}
