@@ -1,7 +1,7 @@
 "use client"
 
 import { X, Receipt, AlertTriangle, AlertCircle, Loader2 } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { voidOrderAction, refundOrderAction } from "@/app/actions/staff-orders"
 
@@ -13,6 +13,42 @@ export function OrderDetailsModal({ order, onClose }: { order: any, onClose: () 
   const [refundAmount, setRefundAmount] = useState("")
   const [refundReason, setRefundReason] = useState("")
   const [refundFieldError, setRefundFieldError] = useState<string | null>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  useEffect(() => {
+    const previousFocus = document.activeElement as HTMLElement | null
+    dialogRef.current?.focus()
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault()
+        onCloseRef.current()
+        return
+      }
+      if (e.key !== "Tab") return
+      const root = dialogRef.current
+      if (!root) return
+      const focusables = root.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )
+      if (focusables.length === 0) return
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener("keydown", onKeyDown)
+    return () => {
+      document.removeEventListener("keydown", onKeyDown)
+      previousFocus?.focus?.()
+    }
+  }, [])
 
   const payments: any[] = Array.isArray(order.payments) ? order.payments : []
   const paidPayments = payments.filter((p: any) => ["paid", "success", "settlement", "capture"].includes(p.status))
@@ -79,7 +115,14 @@ export function OrderDetailsModal({ order, onClose }: { order: any, onClose: () 
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-gray-900/40 backdrop-blur-sm">
-      <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-lg shadow-2xl flex flex-col max-h-[92vh] sm:max-h-[90vh]">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="order-details-title"
+        tabIndex={-1}
+        className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-lg shadow-2xl flex flex-col max-h-[92vh] sm:max-h-[90vh] outline-none"
+      >
         {/* Header */}
         <div className="flex items-center justify-between p-4 sm:p-6 border-b border-gray-100">
           <div className="flex items-center gap-3">
@@ -87,12 +130,16 @@ export function OrderDetailsModal({ order, onClose }: { order: any, onClose: () 
               <Receipt size={20} />
             </div>
             <div>
-              <h2 className="text-xl font-black text-gray-800">Detail Pesanan</h2>
+              <h2 id="order-details-title" className="text-xl font-black text-gray-800">Detail Pesanan</h2>
               <p className="text-sm font-medium text-gray-500">#{order.orderNumber ? order.orderNumber : order._id.slice(-6).toUpperCase()}</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors">
-            <X size={20} />
+          <button
+            onClick={onClose}
+            aria-label="Tutup detail pesanan"
+            className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
+          >
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
 
@@ -186,25 +233,41 @@ export function OrderDetailsModal({ order, onClose }: { order: any, onClose: () 
               <h3 className="font-bold text-gray-800 mb-3 text-sm">Daftar Item</h3>
               <ul className="space-y-3">
                 {order.items.map((item: any, idx: number) => {
-                  const additionalsTotal = (item.additionals || []).reduce((acc: number, add: any) => acc + add.price, 0)
-                  const itemTotal = (item.price + additionalsTotal) * item.quantity
+                  const additionals: any[] = Array.isArray(item.additionals) ? item.additionals : []
+                  const additionalsTotal = additionals.reduce((acc: number, add: any) => acc + Number(add.price || 0), 0)
+                  const itemTotal = (Number(item.price || 0) + additionalsTotal) * Number(item.quantity || 0)
                   return (
                     <li key={idx} className="flex justify-between items-start text-sm">
                       <div className="flex gap-3 min-w-0">
                         <span className="font-bold text-teal-600 shrink-0">{item.quantity}x</span>
                         <div className="min-w-0">
                           <p className="font-medium text-gray-800 break-words">{item.menuName}</p>
-                          {item.additionals?.length > 0 && (
-                            <p className="text-xs text-gray-500 mt-0.5">
-                              + {item.additionals.map((a: any) => a.name).join(", ")}
-                            </p>
+                          {additionals.length > 0 && (
+                            <ul className="mt-1 space-y-1" aria-label={`Tambahan untuk ${item.menuName}`}>
+                              {additionals.map((a: any, addIdx: number) => {
+                                const addQty = Math.max(1, Math.floor(Number(a.quantity) || 1))
+                                const addTotal = Number(a.price || 0)
+                                const addUnit = Number(a.unitPrice) || addTotal / addQty
+                                return (
+                                  <li key={addIdx} className="flex justify-between gap-3 text-xs text-gray-600">
+                                    <span className="min-w-0 break-words">+ {addQty}x {a.name}</span>
+                                    <span className="shrink-0 tabular-nums text-gray-700">
+                                      {formatRupiah(addTotal)}
+                                      {addQty > 1 && (
+                                        <span className="text-gray-500"> ({addQty} × {formatRupiah(addUnit)})</span>
+                                      )}
+                                    </span>
+                                  </li>
+                                )
+                              })}
+                            </ul>
                           )}
                           {item.notes && (
                             <p className="text-xs text-amber-600 italic mt-0.5">{`"${item.notes}"`}</p>
                           )}
                         </div>
                       </div>
-                      <span className="font-semibold text-gray-600">{formatRupiah(itemTotal)}</span>
+                      <span className="font-semibold text-gray-600 tabular-nums shrink-0">{formatRupiah(itemTotal)}</span>
                     </li>
                   )
                 })}
