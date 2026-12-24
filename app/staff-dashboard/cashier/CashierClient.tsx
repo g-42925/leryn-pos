@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Search, ShoppingBag, Receipt, LogOut, ArrowLeft, GitMerge, Scissors, LayoutDashboard } from "lucide-react"
+import { Search, ShoppingBag, Receipt, LogOut, ArrowLeft, GitMerge, Scissors, Banknote, QrCode, CreditCard, Utensils } from "lucide-react"
 import { PaymentModal } from "@/app/staff-dashboard/orders/components/payment-modal"
 import { MergeOrderModal } from "./components/MergeOrderModal"
 import { UnmergeOrderModal } from "./components/UnmergeOrderModal"
@@ -16,6 +16,16 @@ import { saveRelayedOrderToLocal } from "@/lib/offline-sync"
 interface CashierClientProps {
   activeOrders: any[]
   activeShift: any | null
+}
+
+type QuickMethod = "cash" | "qris" | "card"
+
+const getKitchenState = (order: any): "ready" | "preparing" | "pending" | null => {
+  const items: any[] = Array.isArray(order.items) ? order.items.filter((i: any) => !i.paidQuantity || i.paidQuantity < i.quantity) : []
+  if (items.length === 0) return null
+  if (items.every((i) => i.status === "ready" || i.status === "served")) return "ready"
+  if (items.some((i) => i.status === "preparing" || i.status === "ready" || i.status === "served")) return "preparing"
+  return "pending"
 }
 
 export function CashierClient({ activeOrders, activeShift: initialShift }: CashierClientProps) {
@@ -65,6 +75,7 @@ export function CashierClient({ activeOrders, activeShift: initialShift }: Cashi
   const [search, setSearch] = useState("")
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null)
   const [showPaymentModal, setShowPaymentModal] = useState(false)
+  const [quickMethod, setQuickMethod] = useState<QuickMethod | undefined>(undefined)
   const [showMergeModal, setShowMergeModal] = useState(false)
   const [showUnmergeModal, setShowUnmergeModal] = useState(false)
   const [showCloseShiftModal, setShowCloseShiftModal] = useState(false)
@@ -132,29 +143,42 @@ export function CashierClient({ activeOrders, activeShift: initialShift }: Cashi
     window.location.href = "/home"
   }
 
+  const anyModalOpen = showPaymentModal || showMergeModal || showUnmergeModal || showCloseShiftModal || showCashModal
+
+  const openPayment = (method?: QuickMethod) => {
+    setQuickMethod(method)
+    setShowPaymentModal(true)
+  }
+
   return (
     <>
       {/* Blokir akses kasir jika shift belum dibuka */}
       {!currentShift && (
         <StartShiftModal onShiftOpened={(shift) => setCurrentShift(shift)} />
       )}
-      <header className="bg-white border-b shadow-sm z-10 shrink-0">
-        <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 sm:flex-nowrap sm:gap-4 sm:px-6 sm:py-4">
-          <a href="/staff-login" title="Ganti Mode Kerja" aria-label="Ganti Mode Kerja" className="w-10 h-10 shrink-0 flex items-center justify-center rounded-full hover:bg-slate-100 text-slate-500 transition-colors">
+      <header className={`bg-white border-b border-[#E2E8ED] z-10 shrink-0 ${anyModalOpen ? "invisible" : ""}`}>
+        <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:flex-nowrap sm:gap-5 sm:px-6">
+          <a href="/staff-login" title="Ganti Mode Kerja" aria-label="Ganti Mode Kerja" className="w-11 h-11 shrink-0 flex items-center justify-center rounded-[10px] text-[#5A6672] hover:bg-[#F5F7F9] hover:text-[#141C24] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E4F] transition-colors">
             <ArrowLeft size={20} />
           </a>
 
-          <div className="order-last w-full sm:order-none sm:flex-1 sm:max-w-md sm:mx-6">
+          <div className="hidden sm:block shrink-0">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#0B6E4F]">Modul Kasir</p>
+            <h1 className="text-lg font-bold text-[#141C24] leading-tight">Kasir</h1>
+          </div>
+
+          <div className="order-last w-full sm:order-none sm:flex-1 sm:max-w-md">
             <div className="relative w-full">
               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <Search size={18} className="text-slate-400" />
+                <Search size={18} className="text-[#5A6672]" />
               </div>
               <input
                 type="text"
                 placeholder="Cari pesanan (No Meja / ID)..."
+                aria-label="Cari pesanan"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 bg-slate-100 border-none rounded-xl text-sm focus:ring-2 focus:ring-blue-500 transition-all outline-none"
+                className="w-full min-h-[44px] pl-10 pr-4 py-2.5 bg-[#F5F7F9] border border-[#E2E8ED] rounded-[10px] text-sm text-[#141C24] placeholder:text-[#7A8691] focus:outline-none focus:ring-2 focus:ring-[#0B6E4F] focus:border-[#0B6E4F] transition-all"
               />
             </div>
           </div>
@@ -165,76 +189,102 @@ export function CashierClient({ activeOrders, activeShift: initialShift }: Cashi
                 <button
                   onClick={() => setShowCashModal(true)}
                   aria-label="Manajemen Kas"
-                  className="min-h-[40px] px-3 sm:px-4 py-2 bg-indigo-50 text-indigo-700 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 whitespace-nowrap hover:bg-indigo-100 border border-indigo-200 transition-colors"
+                  className="min-h-[44px] px-3 sm:px-4 py-2 bg-white text-[#141C24] rounded-[10px] font-semibold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 whitespace-nowrap hover:bg-[#F5F7F9] border border-[#E2E8ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E4F] transition-colors"
                 >
-                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0"><rect width="20" height="12" x="2" y="6" rx="2" /><circle cx="12" cy="12" r="2" /><path d="M6 12h.01M18 12h.01" /></svg>
+                  <Banknote size={16} className="shrink-0 text-[#0B6E4F]" />
                   <span className="sm:hidden">Kas</span>
                   <span className="hidden sm:inline">Manajemen Kas</span>
                 </button>
                 <button
                   id="btn-close-shift"
                   onClick={() => setShowCloseShiftModal(true)}
-                  className="min-h-[40px] px-3 sm:px-4 py-2 bg-amber-50 text-amber-700 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 whitespace-nowrap hover:bg-amber-100 border border-amber-200 transition-colors"
+                  className="min-h-[44px] px-3 sm:px-4 py-2 bg-[#FFFBEB] text-[#78350F] rounded-[10px] font-semibold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 whitespace-nowrap hover:bg-[#FEF3C7] border border-[#FDE68A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E4F] transition-colors"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
                   Tutup Shift
                 </button>
               </>
             )}
-            <button onClick={handleLogout} className="min-h-[40px] px-3 sm:px-4 py-2 bg-red-50 text-red-600 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 whitespace-nowrap hover:bg-red-100 transition-colors">
+            <button onClick={handleLogout} className="min-h-[44px] px-3 sm:px-4 py-2 bg-[#FEF2F2] text-[#991B1B] rounded-[10px] font-semibold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 whitespace-nowrap hover:bg-[#FEE2E2] border border-[#FECACA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E4F] transition-colors">
               <LogOut size={16} className="shrink-0" /> <span className="hidden sm:inline">Keluar</span>
             </button>
           </div>
         </div>
       </header>
 
-      <main className="flex-1 flex overflow-hidden min-h-0">
+      <main className={`flex-1 flex overflow-hidden min-h-0 ${anyModalOpen ? "invisible" : ""}`}>
         {/* Kolom Kiri: Daftar Pesanan */}
-        <section className="flex-1 min-w-0 border-r bg-[#f8fafc] overflow-y-auto p-3 sm:p-6">
+        <section className={`flex-1 min-w-0 border-r border-[#E2E8ED] bg-[#F5F7F9] overflow-y-auto p-3 sm:p-6 ${selectedOrder ? "max-md:invisible" : ""}`} aria-label="Antrean pesanan">
           {filteredOrders.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-full text-slate-400">
-              <ShoppingBag size={48} className="mb-4 opacity-50" />
-              <p className="font-medium text-lg text-slate-500">
+            <div className="flex flex-col items-center justify-center h-full text-center text-[#5A6672] px-4">
+              <div className="w-14 h-14 rounded-[10px] bg-white border border-[#E2E8ED] flex items-center justify-center mb-4">
+                <ShoppingBag size={26} className="text-[#0B6E4F]" />
+              </div>
+              <p className="font-bold text-lg text-[#141C24]">
                 {search ? "Pesanan tidak ditemukan" : "Belum ada pesanan aktif"}
               </p>
-              <p className="text-sm">
-                {search ? "Coba kata kunci lain." : "Tunggu Waitress mengonfirmasi pesanan (Draft ke Active)."}
+              <p className="text-sm mt-1 max-w-xs">
+                {search ? "Coba kata kunci lain atau periksa nomor meja." : "Pesanan muncul di sini setelah waitress mengonfirmasi draft menjadi active."}
               </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
               {filteredOrders.map((order: any) => {
                 const isSelected = selectedOrder?._id === order._id
+                const kitchen = getKitchenState(order)
+                const additionalsCount = (order.items || []).reduce(
+                  (acc: number, item: any) => acc + (item.additionals?.length || 0),
+                  0
+                )
                 return (
-                  <div
+                  <button
                     key={order._id}
+                    type="button"
                     onClick={() => setSelectedOrder(order)}
-                    className={`bg-white rounded-2xl p-4 sm:p-5 border transition-all cursor-pointer group flex flex-col justify-between ${isSelected ? "border-blue-500 shadow-md ring-2 ring-blue-500/20" : "shadow-sm hover:shadow-md hover:border-blue-300"
+                    aria-pressed={isSelected}
+                    className={`text-left bg-white rounded-[10px] p-4 border transition-all cursor-pointer flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E4F] ${isSelected
+                      ? "border-[#0B6E4F] ring-2 ring-[#0B6E4F]/20 shadow-md"
+                      : "border-[#E2E8ED] shadow-sm hover:border-[#0B6E4F]/50 hover:shadow-md"
                       }`}
                   >
                     <div>
-                      <div className="flex justify-between items-start mb-3">
-                        <div>
-                          <h3 className={`font-bold text-lg transition-colors ${isSelected ? "text-blue-700" : "text-slate-800 group-hover:text-blue-600"}`}>
+                      <div className="flex justify-between items-start gap-2 mb-2">
+                        <div className="min-w-0">
+                          <h3 className={`font-bold text-lg truncate ${isSelected ? "text-[#0B6E4F]" : "text-[#141C24]"}`}>
                             {order.tableId ? order.tableName : (order.orderType === "take-away" ? "Bungkus/Takeaway" : "Tanpa Meja")}
                           </h3>
-                          <p className="text-xs text-slate-500 mt-0.5 font-mono">#{order.orderNumber ? order.orderNumber : order._id.slice(-6).toUpperCase()}</p>
+                          <p className="text-xs text-[#5A6672] mt-0.5 font-mono">#{order.orderNumber ? order.orderNumber : order._id.slice(-6).toUpperCase()}</p>
                         </div>
-                        <span className={`px-2.5 py-1 rounded-lg text-xs font-bold ${order.status === "partially_paid" ? "bg-blue-100 text-blue-700" : "bg-amber-100 text-amber-700"}`}>
+                        <span className={`shrink-0 px-2 py-1 rounded-md text-[11px] font-semibold ${order.status === "partially_paid" ? "bg-[#E6F2EE] text-[#0B6E4F]" : "bg-[#FEF3C7] text-[#78350F]"}`}>
                           {order.status === "partially_paid" ? "Bayar Sebagian" : "Belum Dibayar"}
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2 text-sm text-slate-600 mb-4">
-                        <ShoppingBag size={14} /> {order.items?.length || 0} Item Menu ({order.pax} Pax)
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-[#5A6672] mb-4">
+                        <span className="flex items-center gap-1.5">
+                          <ShoppingBag size={14} /> {order.items?.length || 0} Menu ({order.pax} Pax)
+                        </span>
+                        {additionalsCount > 0 && (
+                          <span className="text-xs font-medium text-[#141C24]">{additionalsCount} tambahan</span>
+                        )}
+                        {kitchen === "ready" && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#0B6E4F] text-white text-[11px] font-semibold">
+                            <Utensils size={11} /> Siap antar
+                          </span>
+                        )}
+                        {kitchen === "preparing" && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-white border border-[#E2E8ED] text-[#5A6672] text-[11px] font-medium">
+                            Diproses dapur
+                          </span>
+                        )}
                       </div>
                     </div>
 
-                    <div className="pt-3 border-t flex items-center justify-between">
-                      <span className="text-xs text-slate-500 font-medium">Sisa Tagihan</span>
-                      <span className="font-bold text-slate-800 text-lg">{fmt(getUnpaidAmount(order))}</span>
+                    <div className="pt-3 border-t border-[#E2E8ED] flex items-baseline justify-between gap-2">
+                      <span className="text-xs text-[#5A6672] font-medium">Sisa Tagihan</span>
+                      <span className="font-bold text-[#141C24] text-lg tabular-nums">{fmt(getUnpaidAmount(order))}</span>
                     </div>
-                  </div>
+                  </button>
                 )
               })}
             </div>
@@ -243,111 +293,166 @@ export function CashierClient({ activeOrders, activeShift: initialShift }: Cashi
 
         {/* Kolom Kanan: Detail Checkout */}
         <aside className={`bg-white flex flex-col z-30 ${selectedOrder
-          ? "fixed inset-0 md:static md:inset-auto md:w-[420px] md:shrink-0 md:shadow-[-4px_0_15px_rgba(0,0,0,0.03)]"
-          : "hidden md:flex md:w-[420px] md:shrink-0 md:shadow-[-4px_0_15px_rgba(0,0,0,0.03)]"
+          ? "fixed inset-0 md:static md:inset-auto md:w-[400px] lg:w-[420px] md:shrink-0 md:border-l md:border-[#E2E8ED]"
+          : "hidden md:flex md:w-[400px] lg:w-[420px] md:shrink-0 md:border-l md:border-[#E2E8ED]"
           }`}>
           {!selectedOrder ? (
-            <div className="p-6 border-b flex items-center justify-center bg-slate-50/50 h-full">
-              <div className="text-center">
-                <ShoppingBag size={48} className="mx-auto text-slate-300 mb-3" />
-                <h2 className="text-lg font-bold text-slate-600">Pilih Pesanan</h2>
-                <p className="text-sm text-slate-500 mt-1">Pilih pesanan dari daftar untuk melanjutkan proses pembayaran.</p>
+            <div className="p-6 flex items-center justify-center bg-[#F5F7F9] h-full">
+              <div className="text-center max-w-[240px]">
+                <div className="w-12 h-12 mx-auto rounded-[10px] bg-white border border-[#E2E8ED] flex items-center justify-center mb-3">
+                  <Receipt size={22} className="text-[#0B6E4F]" />
+                </div>
+                <h2 className="text-base font-bold text-[#141C24]">Pilih Pesanan</h2>
+                <p className="text-sm text-[#5A6672] mt-1">Pilih salah satu meja di antrean untuk melihat rincian dan menutup transaksi.</p>
               </div>
             </div>
           ) : (
             <div className="flex flex-col h-full min-h-0">
-              <div className="p-4 sm:p-5 border-b bg-slate-50">
+              <div className="p-4 sm:p-5 border-b border-[#E2E8ED] bg-white">
                 <div className="flex justify-between items-start gap-2 mb-1">
                   <div className="flex items-center gap-2 min-w-0">
                     <button
                       onClick={() => setSelectedOrder(null)}
                       aria-label="Kembali ke daftar pesanan"
-                      className="md:hidden w-9 h-9 -ml-1 shrink-0 flex items-center justify-center rounded-full text-slate-600 hover:bg-slate-200/70 active:bg-slate-200 transition-colors"
+                      className="md:hidden w-11 h-11 -ml-2 shrink-0 flex items-center justify-center rounded-[10px] text-[#5A6672] hover:bg-[#F5F7F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E4F] transition-colors"
                     >
                       <ArrowLeft size={20} />
                     </button>
-                    <h2 className="text-lg sm:text-xl font-bold text-slate-800 truncate">
-                      {selectedOrder.tableId ? selectedOrder.tableName : (selectedOrder.orderType === "take-away" ? "Takeaway" : "Order")}
-                    </h2>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#0B6E4F]">Rincian tagihan</p>
+                      <h2 className="text-lg sm:text-xl font-bold text-[#141C24] truncate">
+                        {selectedOrder.tableId ? selectedOrder.tableName : (selectedOrder.orderType === "take-away" ? "Takeaway" : "Order")}
+                      </h2>
+                    </div>
                   </div>
-                  <span className="text-xs sm:text-sm font-mono text-slate-500 shrink-0 mt-2 md:mt-0">#{selectedOrder.orderNumber ? selectedOrder.orderNumber : selectedOrder._id.slice(-6).toUpperCase()}</span>
+                  <span className="text-xs sm:text-sm font-mono text-[#5A6672] shrink-0 mt-2">#{selectedOrder.orderNumber ? selectedOrder.orderNumber : selectedOrder._id.slice(-6).toUpperCase()}</span>
                 </div>
-                <p className="text-sm text-slate-500 flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <p className="text-sm text-[#5A6672] flex items-center gap-2 mt-1">
+                  <span className={`w-2 h-2 rounded-full ${selectedOrder.status === "partially_paid" ? "bg-[#0B6E4F]" : "bg-[#B45309]"}`}></span>
                   {selectedOrder.status === "partially_paid" ? "Sebagian Dibayar" : "Active"}
                 </p>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
-                <div className="space-y-3">
-                  {selectedOrder.items.map((item: any, idx: number) => {
-                    const addTotal = (item.additionals || []).reduce((a: number, x: any) => a + x.price, 0)
-                    const isPaid = item.paidQuantity >= item.quantity
-                    return (
-                      <div key={idx} className={`flex justify-between items-start ${isPaid ? 'opacity-50 line-through' : ''}`}>
-                        <div>
-                          <p className="font-medium text-sm text-slate-800">{item.quantity}x {item.menuName}</p>
-                          {item.additionals?.map((add: any, i: number) => (
-                            <p key={i} className="text-xs text-slate-500">+ {add.name}</p>
-                          ))}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 bg-[#F5F7F9]">
+                {selectedOrder.items.map((item: any, idx: number) => {
+                  const additionals: any[] = Array.isArray(item.additionals) ? item.additionals : []
+                  const addTotal = additionals.reduce((a: number, x: any) => a + Number(x.price || 0), 0)
+                  const isPaid = item.paidQuantity >= item.quantity
+                  return (
+                    <div
+                      key={idx}
+                      className={`bg-white rounded-[10px] border border-[#E2E8ED] p-3 ${isPaid ? "opacity-50" : ""}`}
+                    >
+                      <div className="flex justify-between items-start gap-3">
+                        <div className="min-w-0">
+                          <p className={`font-semibold text-sm text-[#141C24] ${isPaid ? "line-through" : ""}`}>
+                            <span className="text-[#0B6E4F] font-bold">{item.quantity}x</span> {item.menuName}
+                          </p>
+                          {isPaid && <p className="text-[11px] text-[#5A6672] mt-0.5">Sudah dibayar</p>}
                         </div>
-                        <p className="font-semibold text-sm text-slate-700">{fmt((item.price + addTotal) * item.quantity)}</p>
+                        <p className="font-semibold text-sm text-[#141C24] tabular-nums shrink-0">{fmt((Number(item.price || 0) + addTotal) * Number(item.quantity || 0))}</p>
                       </div>
-                    )
-                  })}
-                </div>
+                      {additionals.length > 0 && (
+                        <ul className="mt-2 pt-2 border-t border-dashed border-[#E2E8ED] space-y-1" aria-label={`Tambahan untuk ${item.menuName}`}>
+                          {additionals.map((add: any, i: number) => {
+                            const addQty = Math.max(1, Math.floor(Number(add.quantity) || 1))
+                            const addPrice = Number(add.price || 0)
+                            const addUnit = Number(add.unitPrice) || addPrice / addQty
+                            return (
+                              <li key={i} className="flex justify-between gap-3 text-xs text-[#5A6672]">
+                                <span className="min-w-0 break-words">+ {addQty}x {add.name}</span>
+                                <span className="shrink-0 tabular-nums text-[#141C24]">
+                                  {fmt(addPrice)}
+                                  {addQty > 1 && <span className="text-[#5A6672]"> ({addQty} × {fmt(addUnit)})</span>}
+                                </span>
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                  )
+                })}
               </div>
 
-              <div className="p-4 sm:p-5 border-t bg-slate-50 space-y-4 shrink-0">
+              <div className="p-4 sm:p-5 border-t border-[#E2E8ED] bg-white space-y-4 shrink-0">
                 <div className="space-y-2">
                   <div className="flex justify-between text-sm">
-                    <span className="text-slate-500">Subtotal</span>
-                    <span className="font-medium text-slate-700">{fmt(selectedOrder.subtotal)}</span>
+                    <span className="text-[#5A6672]">Subtotal</span>
+                    <span className="font-medium text-[#141C24] tabular-nums">{fmt(selectedOrder.subtotal)}</span>
                   </div>
                   {selectedOrder.totalDiscountAmount > 0 && (
-                    <div className="flex justify-between text-sm text-emerald-600">
+                    <div className="flex justify-between text-sm text-[#0B6E4F]">
                       <span>Diskon</span>
-                      <span>-{fmt(selectedOrder.totalDiscountAmount)}</span>
+                      <span className="tabular-nums">-{fmt(selectedOrder.totalDiscountAmount)}</span>
                     </div>
                   )}
                   {selectedOrder.taxes?.map((tax: any, idx: number) => (
                     <div key={idx} className="flex justify-between text-sm">
-                      <span className="text-slate-500">{tax.name}</span>
-                      <span className="font-medium text-slate-700">{fmt(tax.amount)}</span>
+                      <span className="text-[#5A6672]">{tax.name}</span>
+                      <span className="font-medium text-[#141C24] tabular-nums">{fmt(tax.amount)}</span>
                     </div>
                   ))}
                   {selectedOrder.payments?.length > 0 && (
-                    <div className="flex justify-between text-sm text-blue-600 font-medium">
+                    <div className="flex justify-between text-sm text-[#0B6E4F] font-medium">
                       <span>Telah Dibayar</span>
-                      <span>-{fmt(selectedOrder.payments.reduce((a: number, p: any) => a + p.amount, 0))}</span>
+                      <span className="tabular-nums">-{fmt(selectedOrder.payments.reduce((a: number, p: any) => a + p.amount, 0))}</span>
                     </div>
                   )}
-                  <div className="flex justify-between text-lg font-black text-slate-800 pt-2 border-t border-slate-200">
-                    <span>Sisa Tagihan</span>
-                    <span className="text-blue-600">{fmt(getUnpaidAmount(selectedOrder))}</span>
+                  <div className="flex justify-between items-baseline pt-3 border-t border-[#E2E8ED]">
+                    <span className="text-sm font-semibold text-[#141C24]">Sisa Tagihan</span>
+                    <span className="text-2xl sm:text-[28px] font-bold text-[#0B6E4F] tabular-nums leading-none">
+                      {fmt(getUnpaidAmount(selectedOrder))}
+                    </span>
                   </div>
                 </div>
 
-                <button
-                  onClick={() => setShowPaymentModal(true)}
-                  className="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold shadow-lg shadow-blue-600/20 transition-all flex items-center justify-center gap-2"
-                >
-                  <Receipt size={18} />
-                  Proses Pembayaran
-                </button>
+                <div className="space-y-2">
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openPayment("cash")}
+                      className="min-h-[44px] px-2 py-2 rounded-[10px] border border-[#E2E8ED] bg-white hover:border-[#0B6E4F] hover:bg-[#F5F7F9] text-[#141C24] text-xs font-semibold flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E4F] transition-colors"
+                    >
+                      <Banknote size={16} className="text-[#0B6E4F]" /> Tunai
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openPayment("qris")}
+                      className="min-h-[44px] px-2 py-2 rounded-[10px] border border-[#E2E8ED] bg-white hover:border-[#0B6E4F] hover:bg-[#F5F7F9] text-[#141C24] text-xs font-semibold flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E4F] transition-colors"
+                    >
+                      <QrCode size={16} className="text-[#0B6E4F]" /> QRIS
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openPayment("card")}
+                      className="min-h-[44px] px-2 py-2 rounded-[10px] border border-[#E2E8ED] bg-white hover:border-[#0B6E4F] hover:bg-[#F5F7F9] text-[#141C24] text-xs font-semibold flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E4F] transition-colors"
+                    >
+                      <CreditCard size={16} className="text-[#0B6E4F]" /> Kartu
+                    </button>
+                  </div>
+
+                  <button
+                    onClick={() => openPayment()}
+                    className="w-full min-h-[52px] py-3.5 bg-[#0B6E4F] hover:bg-[#095A41] text-white rounded-[10px] font-bold text-base shadow-sm transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E4F] focus-visible:ring-offset-2"
+                  >
+                    <Receipt size={18} />
+                    Proses Pembayaran
+                  </button>
+                </div>
                 {activeOrders.length > 1 && (
                   <button
                     onClick={() => setShowMergeModal(true)}
-                    className="w-full py-3 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl font-bold transition-all flex items-center justify-center gap-2"
+                    className="w-full min-h-[44px] py-2.5 bg-white hover:bg-[#F5F7F9] text-[#141C24] border border-[#E2E8ED] rounded-[10px] font-semibold text-sm transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E4F]"
                   >
-                    <GitMerge size={18} />
+                    <GitMerge size={18} className="text-[#0B6E4F]" />
                     Gabung dengan Meja Lain
                   </button>
                 )}
                 {hasMergedItems && (
                   <button
                     onClick={() => setShowUnmergeModal(true)}
-                    className="w-full py-3 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl font-bold transition-all flex items-center justify-center gap-2"
+                    className="w-full min-h-[44px] py-2.5 bg-[#FFF1F2] hover:bg-[#FFE4E6] text-[#9F1239] border border-[#FECDD3] rounded-[10px] font-semibold text-sm transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E4F]"
                   >
                     <Scissors size={18} />
                     Pisahkan Tagihan
@@ -362,8 +467,10 @@ export function CashierClient({ activeOrders, activeShift: initialShift }: Cashi
       {showPaymentModal && selectedOrder && (
         <PaymentModal
           order={selectedOrder}
+          quickMethod={quickMethod}
           onClose={() => {
             setShowPaymentModal(false)
+            setQuickMethod(undefined)
             router.refresh()
             setSelectedOrder(null)
           }}

@@ -29,15 +29,18 @@ type Step =
 interface PaymentModalProps {
   order: any
   onClose: () => void
+  quickMethod?: "cash" | "qris" | "card"
 }
 
 declare global { interface Window { snap: any } }
 
-export function PaymentModal({ order, onClose }: PaymentModalProps) {
+export function PaymentModal({ order, onClose, quickMethod }: PaymentModalProps) {
   const router = useRouter()
 
   const isReviewable = order.status === "active" && navigator.onLine && !order.isOffline && !String(order._id).startsWith("offline-")
-  const [step, setStep] = useState<Step>(isReviewable ? "review_order" : "select_scope")
+  const [step, setStep] = useState<Step>(
+    quickMethod === "cash" ? "cash_input" : quickMethod ? "select_method" : (isReviewable ? "review_order" : "select_scope")
+  )
   const [splitMode, setSplitMode] = useState<SplitMode>(null)
   const [selectedSeats, setSelectedSeats] = useState<number[]>([])
   const [isLoading, setIsLoading] = useState(false)
@@ -189,6 +192,16 @@ export function PaymentModal({ order, onClose }: PaymentModalProps) {
     }
     load()
   }, [activeOrder.status, activeOrder.accountId, activeOrder.branchId])
+
+  // ── Quick-pay shortcut from kasir ─────────────────────────────────────
+  useEffect(() => {
+    if (!quickMethod || quickMethod === "cash" || step !== "select_method") return
+    const target = document.getElementById(quickMethod === "qris" ? "pay-method-qris" : "pay-method-card")
+    if (!target) return
+    if (target instanceof HTMLDetailsElement) target.open = true
+    target.scrollIntoView({ block: "nearest" })
+    target.focus({ preventScroll: true })
+  }, [quickMethod, step])
 
   // ── Navigation ────────────────────────────────────────────────────────
   const goBack = () => {
@@ -740,45 +753,46 @@ export function PaymentModal({ order, onClose }: PaymentModalProps) {
           {/* ── SELECT METHOD ─────────────────────────────────────────── */}
           {step === "select_method" && (
             <div className="space-y-3">
-              <div className="bg-slate-50 rounded-xl p-3 border border-slate-100 flex justify-between text-sm mb-2">
-                <span className="text-slate-500 font-medium">Total yang Dibayar</span>
-                <span className="font-black text-slate-800">{fmt(currentBillAmount)}</span>
+              <div className="bg-[#F5F7F9] rounded-xl p-3 border border-[#E2E8ED] flex justify-between text-sm mb-2">
+                <span className="text-[#5A6672] font-medium">Total yang Dibayar</span>
+                <span className="font-black text-[#141C24]">{fmt(currentBillAmount)}</span>
               </div>
-              <p className="text-slate-500 text-xs font-bold uppercase tracking-wider">Pilih Metode Pembayaran</p>
+              <p className="text-[#5A6672] text-xs font-bold uppercase tracking-wider">Pilih Metode Pembayaran</p>
 
               <button
                 onClick={() => { setStep("cash_input"); setCashTendered(""); setError(null) }}
-                className="w-full group flex items-center gap-4 p-4 rounded-2xl border-2 border-transparent bg-emerald-50 hover:border-emerald-400 transition-all"
+                className="w-full group flex items-center gap-4 p-4 rounded-2xl border-2 border-transparent bg-[#E6F2EE] hover:border-[#0B6E4F] transition-all"
               >
-                <div className="w-12 h-12 rounded-xl bg-emerald-500 text-white flex items-center justify-center group-hover:scale-110 transition-transform shadow-lg shadow-emerald-500/30">
+                <div className="w-12 h-12 rounded-xl bg-[#0B6E4F] text-white flex items-center justify-center group-hover:scale-110 transition-transform shadow-lg shadow-[#0B6E4F]/30">
                   <Banknote size={22} />
                 </div>
                 <div className="text-left flex-1">
-                  <p className="font-bold text-slate-900">Tunai (Cash)</p>
-                  <p className="text-slate-500 text-sm">Hitung kembalian secara otomatis</p>
+                  <p className="font-bold text-[#141C24]">Tunai (Cash)</p>
+                  <p className="text-[#3F4B57] text-sm">Hitung kembalian secara otomatis</p>
                 </div>
-                <ChevronRight size={20} className="text-emerald-400" />
+                <ChevronRight size={20} className="text-[#0B6E4F]" />
               </button>
 
               {/* Midtrans Online Payment */}
               <button
+                id="pay-method-qris"
                 onClick={processMidtrans}
                 disabled={!snapReady || isLoading || !navigator.onLine}
-                className="w-full group flex items-center gap-4 p-4 rounded-2xl border-2 border-transparent bg-violet-50 hover:border-violet-400 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                className={`w-full group flex items-center gap-4 p-4 rounded-2xl border-2 border-transparent transition-all disabled:cursor-not-allowed ${(!snapReady || !navigator.onLine) ? "bg-[#F5F7F9]" : "bg-[#F5F3FF] hover:border-[#6D28D9]"}`}
               >
-                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-white flex items-center justify-center group-hover:scale-110 transition-transform shadow-lg shadow-violet-500/30">
+                <div className={`w-12 h-12 rounded-xl text-white flex items-center justify-center group-hover:scale-110 transition-transform shadow-lg ${(!snapReady || !navigator.onLine) ? "bg-[#5A6672]" : "bg-[#6D28D9]"}`}>
                   {isLoading ? <Loader2 size={20} className="animate-spin" /> : <QrCode size={22} />}
                 </div>
                 <div className="text-left flex-1">
-                  <div className="flex items-center gap-2">
-                    <p className="font-bold text-slate-900">QRIS / Transfer / Kartu</p>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="font-bold text-[#141C24]">QRIS / Transfer / Kartu</p>
                     {(!snapReady || !navigator.onLine) && (
-                      <span className="text-[10px] font-semibold bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full">
+                      <span className="text-[10px] font-semibold bg-[#E2E8ED] text-[#3F4B57] px-2 py-0.5 rounded-full">
                         Hanya Online
                       </span>
                     )}
                   </div>
-                  <p className="text-slate-500 text-sm">
+                  <p className="text-[#3F4B57] text-sm">
                     {!navigator.onLine
                       ? "Tidak tersedia saat offline (gunakan Tunai)"
                       : !snapReady
@@ -789,23 +803,23 @@ export function PaymentModal({ order, onClose }: PaymentModalProps) {
                   </p>
                 </div>
                 <div className="flex items-center gap-1">
-                  <Smartphone size={14} className="text-violet-400" />
-                  <ChevronRight size={20} className="text-violet-400" />
+                  <Smartphone size={14} className="text-[#6D28D9]" />
+                  <ChevronRight size={20} className="text-[#6D28D9]" />
                 </div>
               </button>
 
               {/* Non-cash manual: transfer / kartu debit-kredit di EDC */}
-              <details className="rounded-2xl border border-slate-200 bg-slate-50 open:bg-white">
-                <summary className="cursor-pointer list-none px-4 py-3 text-sm font-bold text-slate-700 flex items-center gap-2">
-                  <CreditCard size={16} className="text-slate-400" />
+              <details id="pay-method-card" tabIndex={-1} className="rounded-2xl border border-[#E2E8ED] bg-[#F5F7F9] open:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6E4F]">
+                <summary className="cursor-pointer list-none px-4 py-3 text-sm font-bold text-[#141C24] flex items-center gap-2">
+                  <CreditCard size={16} className="text-[#5A6672]" />
                   Catat Transfer / Kartu Manual
-                  <ChevronRight size={16} className="ml-auto text-slate-400" />
+                  <ChevronRight size={16} className="ml-auto text-[#5A6672]" />
                 </summary>
                 <div className="px-4 pb-4 space-y-2">
                   <select
                     value={manualMethod}
                     onChange={(e) => setManualMethod(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700"
+                    className="w-full rounded-xl border border-[#E2E8ED] bg-white px-3 py-2.5 text-sm font-semibold text-[#141C24]"
                   >
                     <option value="transfer">Transfer Bank</option>
                     <option value="debit">Kartu Debit (EDC)</option>
@@ -816,16 +830,16 @@ export function PaymentModal({ order, onClose }: PaymentModalProps) {
                     value={manualRef}
                     onChange={(e) => setManualRef(e.target.value)}
                     placeholder="No. referensi / approval code"
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700"
+                    className="w-full rounded-xl border border-[#E2E8ED] bg-white px-3 py-2.5 text-sm text-[#141C24]"
                   />
                   <button
                     onClick={recordManualNonCash}
                     disabled={isLoading || !manualRef.trim()}
-                    className="w-full py-3 rounded-xl bg-slate-900 text-white text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-slate-800 transition-colors"
+                    className="w-full py-3 rounded-xl bg-[#0B6E4F] text-white text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#095A41] transition-colors"
                   >
                     {isLoading ? "Menyimpan..." : `Tandai Lunas ${fmt(currentBillAmount)}`}
                   </button>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-[#5A6672]">
                     Nomor referensi wajib diisi dan dipakai untuk mencegah pencatatan ganda.
                   </p>
                 </div>
@@ -833,7 +847,7 @@ export function PaymentModal({ order, onClose }: PaymentModalProps) {
 
               {process.env.NODE_ENV === "development" && (
                 <button onClick={forceCompleteMidtrans} disabled={isLoading}
-                  className="w-full mt-2 py-2 text-xs font-bold text-slate-500 bg-slate-100 rounded-xl hover:bg-slate-200 transition-all border border-slate-200 border-dashed"
+                  className="w-full mt-2 py-2 text-xs font-bold text-[#3F4B57] bg-[#EEF2F5] rounded-xl hover:bg-[#E2E8ED] transition-all border border-[#D5DDE4] border-dashed"
                 >
                   🚀 (Dev Only) Simulasi Sukses Tanpa Midtrans
                 </button>
@@ -844,17 +858,17 @@ export function PaymentModal({ order, onClose }: PaymentModalProps) {
           {/* ── CASH INPUT ────────────────────────────────────────────── */}
           {step === "cash_input" && (
             <div className="space-y-4">
-              <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100 flex justify-between items-center">
-                <span className="text-slate-500 font-medium text-sm">Total Tagihan</span>
-                <span className="font-black text-xl text-slate-800">{fmt(currentBillAmount)}</span>
+              <div className="bg-[#F5F7F9] rounded-2xl p-4 border border-[#E2E8ED] flex justify-between items-center">
+                <span className="text-[#5A6672] font-medium text-sm">Total Tagihan</span>
+                <span className="font-black text-xl text-[#141C24]">{fmt(currentBillAmount)}</span>
               </div>
               <div>
-                <label className="block text-sm font-bold text-slate-700 mb-2 flex items-center gap-2">
-                  <Wallet size={16} className="text-emerald-500" />
+                <label className="block text-sm font-bold text-[#141C24] mb-2 flex items-center gap-2">
+                  <Wallet size={16} className="text-[#0B6E4F]" />
                   Uang yang Diterima dari Pelanggan
                 </label>
                 <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 font-bold text-slate-400 text-sm">Rp</span>
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 font-bold text-[#5A6672] text-sm">Rp</span>
                   <input
                     type="number" autoFocus placeholder={String(currentBillAmount)}
                     value={cashTendered}
@@ -873,18 +887,18 @@ export function PaymentModal({ order, onClose }: PaymentModalProps) {
                   200000, 500000,
                 ].filter((v, i, arr) => v > 0 && arr.indexOf(v) === i).slice(0, 6).map((amount) => (
                   <button key={amount} onClick={() => setCashTendered(amount)}
-                    className={`py-2 px-3 text-xs font-bold rounded-xl border-2 transition-all ${cashTendered === amount ? "border-emerald-400 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-white text-slate-600 hover:border-emerald-300"}`}
+                    className={`py-2 px-3 text-xs font-bold rounded-xl border-2 transition-all ${cashTendered === amount ? "border-[#0B6E4F] bg-[#E6F2EE] text-[#0B6E4F]" : "border-[#E2E8ED] bg-white text-[#3F4B57] hover:border-[#0B6E4F]"}`}
                   >{fmt(amount)}</button>
                 ))}
               </div>
 
               {cashTendered !== "" && (
-                <div className={`rounded-2xl p-4 border-2 ${Number(cashTendered) >= currentBillAmount ? "border-emerald-300 bg-emerald-50" : "border-amber-300 bg-amber-50"}`}>
+                <div className={`rounded-2xl p-4 border-2 ${Number(cashTendered) >= currentBillAmount ? "border-[#A7D7C5] bg-[#E6F2EE]" : "border-[#FCD34D] bg-[#FFFBEB]"}`}>
                   <div className="flex justify-between items-center">
-                    <span className={`font-bold text-sm ${Number(cashTendered) >= currentBillAmount ? "text-emerald-700" : "text-amber-700"}`}>
+                    <span className={`font-bold text-sm ${Number(cashTendered) >= currentBillAmount ? "text-[#0B6E4F]" : "text-[#78350F]"}`}>
                       {Number(cashTendered) >= currentBillAmount ? "💰 Kembalian" : "⚠️ Sisa Tagihan (Dibayar Sebagian)"}
                     </span>
-                    <span className={`text-2xl font-black ${Number(cashTendered) >= currentBillAmount ? "text-emerald-600" : "text-amber-600"}`}>
+                    <span className={`text-2xl font-black ${Number(cashTendered) >= currentBillAmount ? "text-[#0B6E4F]" : "text-[#92400E]"}`}>
                       {Number(cashTendered) >= currentBillAmount ? fmt(cashChange) : fmt(currentBillAmount - Number(cashTendered))}
                     </span>
                   </div>
@@ -896,8 +910,8 @@ export function PaymentModal({ order, onClose }: PaymentModalProps) {
                 disabled={isLoading || cashTendered === "" || Number(cashTendered) <= 0}
                 className={`w-full py-4 text-white font-black rounded-2xl shadow-lg transition-all flex items-center justify-center gap-2 text-base ${
                   Number(cashTendered) >= currentBillAmount
-                    ? "bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 shadow-emerald-500/25"
-                    : "bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 shadow-amber-500/25"
+                    ? "bg-[#0B6E4F] hover:bg-[#095A41] shadow-[#0B6E4F]/25"
+                    : "bg-[#B45309] hover:bg-[#92400E] shadow-[#B45309]/25"
                 } disabled:opacity-50`}
               >
                 {isLoading ? <Loader2 size={18} className="animate-spin" /> : <Banknote size={18} />}

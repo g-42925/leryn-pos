@@ -1,0 +1,13 @@
+[00:00:03.602] Server  LOG      ✓ Ready in 3.1s
+[00:01:13.978] Server  LOG      ○ Compiling /ui-check-cashier ...
+[00:01:58.081] Browser INFO    %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
+[00:02:01.573] Server  LOG      ○ Compiling /api/offline-relay/listen ...
+[00:02:01.871] Browser WARN    Midtrans Snap tidak dapat dimuat (mode offline atau jaringan dibatasi).
+[00:02:01.871] Browser WARN    Midtrans Snap tidak dapat dimuat (mode offline atau jaringan dibatasi).
+[00:02:09.488] Server  ERROR    ⨯ Error: aborted
+[00:02:13.291] Browser INFO    %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
+[00:02:17.471] Browser WARN    Midtrans Snap tidak dapat dimuat (mode offline atau jaringan dibatasi).
+[00:02:17.472] Browser WARN    Midtrans Snap tidak dapat dimuat (mode offline atau jaringan dibatasi).
+[00:02:43.055] Browser INFO    %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
+[00:02:47.190] Browser WARN    Midtrans Snap tidak dapat dimuat (mode offline atau jaringan dibatasi).
+[00:02:47.191] Browser WARN    Midtrans Snap tidak dapat dimuat (mode offline atau jaringan dibatasi).

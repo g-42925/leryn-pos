@@ -1,0 +1,4 @@
+{
+  "/api/offline-relay/listen/route": "app/api/offline-relay/listen/route.js",
+  "/ui-check-cashier/page": "app/ui-check-cashier/page.js"
+}
