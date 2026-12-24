@@ -18,12 +18,24 @@ export interface Topping {
 interface ToppingPickerProps {
   menuName: string
   toppings: Topping[]
+  initial?: Topping[]
+  confirmLabel?: string
   onConfirm: (selected: Topping[]) => void
   onClose: () => void
 }
 
-export function ToppingPicker({ menuName, toppings, onConfirm, onClose }: ToppingPickerProps) {
-  const [selected, setSelected] = useState<Record<string, number>>({})
+export function ToppingPicker({ menuName, toppings, initial = [], confirmLabel = "Tambahkan", onConfirm, onClose }: ToppingPickerProps) {
+  const [selected, setSelected] = useState<Record<string, number>>(() => {
+    const start: Record<string, number> = {}
+    for (const add of initial) {
+      const option = toppings.find((t) => t.name === add.name)
+      if (!option) continue
+      const max = Math.min(99, Math.max(0, Math.floor(option.availableQty ?? 99)))
+      if (max <= 0) continue
+      start[add.name] = Math.min(max, Math.max(1, Math.floor(Number(add.quantity) || 1)))
+    }
+    return start
+  })
 
   const maxQtyFor = (topping: Topping) =>
     Math.min(99, Math.max(0, Math.floor(topping.availableQty ?? 99)))
@@ -134,7 +146,7 @@ export function ToppingPicker({ menuName, toppings, onConfirm, onClose }: Toppin
             onClick={() => onConfirm(chosen)}
             className="rounded-xl bg-teal-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-teal-700"
           >
-            Tambahkan
+            {confirmLabel}
           </button>
         </div>
       </div>

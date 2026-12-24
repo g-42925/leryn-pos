@@ -1,0 +1,25 @@
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+   ▲ Next.js 16.0.7 (webpack)
+   - Local:         http://localhost:3002
+   - Network:       http://192.168.1.80:3002
+   - Environments: .env
+   - Experiments (use with caution):
+     · serverActions
+
+ ✓ Starting...
+Error: EACCES: permission denied, open '/home/iqbal/Projects/web/leryn-pos/.next/dev/logs/next-development.log'
+    at ignore-listed frames {
+  errno: -13,
+  code: 'EACCES',
+  syscall: 'open',
+  path: '/home/iqbal/Projects/web/leryn-pos/.next/dev/logs/next-development.log'
+}
+Error: EACCES: permission denied, unlink '/home/iqbal/Projects/web/leryn-pos/.next/dev/logs/next-development.log'
+    at ignore-listed frames {
+  errno: -13,
+  code: 'EACCES',
+  syscall: 'unlink',
+  path: '/home/iqbal/Projects/web/leryn-pos/.next/dev/logs/next-development.log'
+}
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+[?25h
