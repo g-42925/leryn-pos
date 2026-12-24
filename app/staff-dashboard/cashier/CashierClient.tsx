@@ -387,12 +387,32 @@ export function CashierClient({ activeOrders, activeShift: initialShift }: Cashi
                       <span className="tabular-nums">-{fmt(selectedOrder.totalDiscountAmount)}</span>
                     </div>
                   )}
-                  {selectedOrder.taxes?.map((tax: any, idx: number) => (
-                    <div key={idx} className="flex justify-between text-sm">
-                      <span className="text-[#5A6672]">{tax.name}</span>
-                      <span className="font-medium text-[#141C24] tabular-nums">{fmt(tax.amount)}</span>
+                  {selectedOrder.serviceCharges?.filter((sc: any) => Number(sc.amount) !== 0).map((sc: any, idx: number) => (
+                    <div key={`sc-${idx}`} className="flex justify-between text-sm">
+                      <span className="text-[#5A6672]">{sc.name} ({sc.percentage}%)</span>
+                      <span className="font-medium text-[#141C24] tabular-nums">{fmt(sc.amount)}</span>
                     </div>
                   ))}
+                  {selectedOrder.taxes?.map((tax: any, idx: number) => {
+                    const included = Number(tax.included) || 0
+                    const charged = Math.max(0, Number(tax.amount) - included)
+                    return (
+                      <div key={idx} className="space-y-1">
+                        {charged > 0 && (
+                          <div className="flex justify-between text-sm">
+                            <span className="text-[#5A6672]">{tax.name} ({tax.percentage}%)</span>
+                            <span className="font-medium text-[#141C24] tabular-nums">{fmt(charged)}</span>
+                          </div>
+                        )}
+                        {included > 0 && (
+                          <div className="flex justify-between text-xs text-[#5A6672] italic">
+                            <span>{tax.name} ({tax.percentage}%) termasuk harga menu</span>
+                            <span className="tabular-nums">{fmt(included)}</span>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
                   {selectedOrder.payments?.length > 0 && (
                     <div className="flex justify-between text-sm text-[#0B6E4F] font-medium">
                       <span>Telah Dibayar</span>

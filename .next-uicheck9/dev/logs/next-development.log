@@ -1,23 +1,12 @@
-[00:00:08.148] Server  LOG     
-[00:00:08.149] Server  LOG        We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
-[00:00:08.150] Server  LOG        The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+[00:00:11.841] Server  LOG     
+[00:00:11.842] Server  LOG        We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+[00:00:11.843] Server  LOG        The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
 
-[00:00:08.150] Server  LOG        	- include was updated to add '.next-uicheck9/types/**/*.ts'
-[00:00:08.151] Server  LOG        	- include was updated to add '.next-uicheck9/dev/types/**/*.ts'
-[00:00:08.151] Server  LOG     
-[00:00:09.957] Server  LOG      ✓ Ready in 7.6s
-[00:00:13.183] Server  LOG      ○ Compiling proxy ...
-[00:00:16.933] Server  LOG      ○ Compiling /ui-check-cashier ...
-[00:01:07.069] Browser INFO    %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
-[00:01:11.419] Server  LOG      ○ Compiling /api/offline-relay/listen ...
-[00:01:14.637] Browser WARN    Midtrans Snap tidak dapat dimuat (mode offline atau jaringan dibatasi).
-[00:01:14.637] Browser WARN    Midtrans Snap tidak dapat dimuat (mode offline atau jaringan dibatasi).
-[00:01:21.865] Browser INFO    %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
-[00:01:27.309] Browser WARN    Midtrans Snap tidak dapat dimuat (mode offline atau jaringan dibatasi).
-[00:01:27.309] Browser WARN    Midtrans Snap tidak dapat dimuat (mode offline atau jaringan dibatasi).
-[00:02:29.033] Browser INFO    %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
-[00:02:32.666] Browser WARN    Midtrans Snap tidak dapat dimuat (mode offline atau jaringan dibatasi).
-[00:02:32.666] Browser WARN    Midtrans Snap tidak dapat dimuat (mode offline atau jaringan dibatasi).
-[00:02:39.602] Browser INFO    %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
-[00:02:43.369] Browser WARN    Midtrans Snap tidak dapat dimuat (mode offline atau jaringan dibatasi).
-[00:02:43.369] Browser WARN    Midtrans Snap tidak dapat dimuat (mode offline atau jaringan dibatasi).
+[00:00:11.844] Server  LOG        	- include was updated to add '.next-uicheck9/types/**/*.ts'
+[00:00:11.844] Server  LOG        	- include was updated to add '.next-uicheck9/dev/types/**/*.ts'
+[00:00:11.844] Server  LOG     
+[00:00:12.725] Server  LOG      ✓ Ready in 6.5s
+[00:00:42.963] Server  LOG      ○ Compiling /_not-found ...
+[00:01:09.616] Browser INFO    %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
+[00:01:13.770] Server  LOG      ○ Compiling /api/offline-relay/listen ...
+[00:01:31.882] Browser INFO    %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

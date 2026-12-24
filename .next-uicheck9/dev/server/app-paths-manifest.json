@@ -1,4 +1,6 @@
 {
+  "/_not-found/page": "app/_not-found/page.js",
   "/api/offline-relay/listen/route": "app/api/offline-relay/listen/route.js",
-  "/ui-check-cashier/page": "app/ui-check-cashier/page.js"
+  "/ui-check-cashier/page": "app/ui-check-cashier/page.js",
+  "/login/page": "app/login/page.js"
 }
