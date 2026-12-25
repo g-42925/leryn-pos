@@ -95,3 +95,63 @@ test("skema item order menyimpan snapshot taxes per item", async () => {
   const itemSchemaSource = source.slice(start, end)
   assert.match(itemSchemaSource, /\btaxes:\s*\{/, "item order harus punya field taxes agar tidak terbuang Mongoose")
 })
+
+// --- Keranjang edit draft (lib/draft-cart.ts) ---
+import {
+  addLineToCart,
+  applyAdditionalEditToCart,
+  cartFromOrderItems,
+  draftLineKey,
+} from "../lib/draft-cart.ts"
+
+const draftMenu = { _id: "m1", name: "Kopi Susu", price: 18_000 }
+const susu5 = { name: "Susu", price: 1_000, quantity: 5, usageUnit: "ml", stockUnit: "L", conversionValue: 1000 }
+const gula1 = { name: "Gula", price: 500, quantity: 1, usageUnit: "g", stockUnit: "kg", conversionValue: 1000 }
+
+test("draft cart: ubah tambahan mengganti baris yang sama, bukan menggandakan item", () => {
+  const cart = addLineToCart([], draftMenu, 1, [susu5])
+  assert.equal(cart.length, 1)
+  const edited = applyAdditionalEditToCart(cart, cart[0].key, [susu5, gula1])
+  assert.equal(edited.length, 1)
+  assert.equal(edited[0].key, cart[0].key)
+  assert.equal(edited[0].quantity, 1)
+  assert.deepEqual(edited[0].additionals.map((a: any) => a.name).sort(), ["Gula", "Susu"])
+  assert.equal(edited[0].additionals.find((a: any) => a.name === "Susu").quantity, 5)
+  assert.equal(edited[0].additionals.find((a: any) => a.name === "Susu").price, 5_000)
+})
+
+test("draft cart: ubah tambahan menjadi sama dengan baris lain menggabung quantity", () => {
+  let cart = addLineToCart([], draftMenu, 1, [susu5])
+  cart = addLineToCart(cart, draftMenu, 1, [gula1])
+  assert.equal(cart.length, 2)
+  const merged = applyAdditionalEditToCart(cart, cart[0].key, [gula1])
+  assert.equal(merged.length, 1)
+  assert.equal(merged[0].quantity, 2)
+  assert.deepEqual(merged[0].additionals.map((a: any) => a.name), ["Gula"])
+})
+
+test("draft cart: baris kembar dari pesanan tetap bisa diedit satu per satu", () => {
+  const items = [
+    { menuId: "m1", menuName: "Kopi Susu", quantity: 1, price: 18_000, seat: 1, notes: "less sugar", additionals: [] },
+    { menuId: "m1", menuName: "Kopi Susu", quantity: 1, price: 18_000, seat: 1, notes: "extra ice", additionals: [] },
+  ]
+  const cart = cartFromOrderItems(items)
+  assert.equal(cart.length, 2)
+  assert.notEqual(cart[0].key, cart[1].key)
+  const edited = applyAdditionalEditToCart(cart, cart[0].key, [susu5])
+  assert.equal(edited.length, 2)
+  assert.equal(edited[0].additionals.length, 1)
+  assert.equal(edited[1].additionals.length, 0)
+  assert.equal(edited[0].notes, "less sugar")
+  assert.equal(edited[1].notes, "extra ice")
+})
+
+test("draft cart: tambah menu dengan tambahan sama menambah quantity, berbeda menjadi baris baru", () => {
+  let cart = addLineToCart([], draftMenu, 1, [susu5])
+  cart = addLineToCart(cart, draftMenu, 1, [susu5])
+  assert.equal(cart.length, 1)
+  assert.equal(cart[0].quantity, 2)
+  cart = addLineToCart(cart, draftMenu, 1, [gula1])
+  assert.equal(cart.length, 2)
+  assert.equal(draftLineKey("m1", 1, [susu5]), draftLineKey("m1", 1, [susu5]))
+})

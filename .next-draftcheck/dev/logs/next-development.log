@@ -1,0 +1,11 @@
+[00:00:06.279] Server  LOG     
+[00:00:06.280] Server  LOG        We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+[00:00:06.280] Server  LOG        The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+
+[00:00:06.281] Server  LOG        	- include was updated to add '.next-draftcheck/types/**/*.ts'
+[00:00:06.281] Server  LOG        	- include was updated to add '.next-draftcheck/dev/types/**/*.ts'
+[00:00:06.281] Server  LOG     
+[00:00:06.906] Server  LOG      ✓ Ready in 4.9s
+[00:00:33.206] Server  LOG      ○ Compiling /ui-check-draft ...
+[00:01:29.616] Browser INFO    %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
+[00:01:47.332] Browser INFO    %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

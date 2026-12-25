@@ -5,6 +5,7 @@ import { X, ShoppingCart, Plus, Minus, Search, Users, Edit3, Trash2, ArrowLeft }
 import { updateDraftOrderAction } from "@/app/actions/staff-orders"
 import { ToppingPicker, type Topping } from "@/components/ToppingPicker"
 import { additionalQuantityLabel } from "@/lib/quantity-format"
+import { addLineToCart, applyAdditionalEditToCart, cartFromOrderItems } from "@/lib/draft-cart"
 import { useRouter } from "next/navigation"
 import { menuAllowsOrderType } from "@/lib/menu-order-types"
 
@@ -19,44 +20,13 @@ interface EditDraftModalProps {
 export function EditDraftModal({ order, menus, categories, toppings = [], onClose }: EditDraftModalProps) {
   const router = useRouter()
 
-  const lineKey = (menuId: string, seat: number, names: string[]) =>
-    `${menuId}::${seat}::${[...names].sort().join("|")}`
-
   const toppingsForMenu = (menuId: string) => toppings.filter((t) => t.menuId === menuId || !t.menuId)
-
-  const buildAdditionals = (chosen: Topping[]) =>
-    chosen.map((t) => {
-      const qty = t.quantity || 1
-      return {
-        name: t.name,
-        price: t.price * qty,
-        unitPrice: t.price,
-        quantity: qty,
-        usageUnit: t.usageUnit,
-        stockUnit: t.stockUnit,
-        conversionValue: t.conversionValue,
-      }
-    })
-
-  // Inisialisasi cart dari items order yang sudah ada
-  const initialCart = (order.items || []).map((item: any) => ({
-    key: lineKey(item.menuId, item.seat || 1, (item.additionals || []).map((a: any) => ((a.quantity || 1) > 1 ? `${a.name}x${a.quantity}` : a.name))),
-    menuId: item.menuId,
-    menuName: item.menuName,
-    quantity: item.quantity,
-    price: item.price,
-    taxIncluded: item.taxIncluded ?? false,
-    notes: item.notes || "",
-    discountAmount: item.discountAmount || 0,
-    seat: item.seat || 1,
-    additionals: item.additionals || [],
-  }))
 
   const [pax, setPax] = useState<number>(order.pax || 1)
   const [activeSeat, setActiveSeat] = useState<number>(1)
   const [activeCategoryId, setActiveCategoryId] = useState<string>("all")
   const [searchQuery, setSearchQuery] = useState("")
-  const [cart, setCart] = useState<any[]>(initialCart)
+  const [cart, setCart] = useState<any[]>(() => cartFromOrderItems(order.items))
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [toppingMenu, setToppingMenu] = useState<any | null>(null)
   const [editingLineKey, setEditingLineKey] = useState<string | null>(null)
@@ -121,48 +91,11 @@ export function EditDraftModal({ order, menus, categories, toppings = [], onClos
   }
 
   const applyAdditionalEdit = (key: string, chosen: Topping[]) => {
-    const names = chosen.map((t) => (t.quantity && t.quantity > 1 ? `${t.name}x${t.quantity}` : t.name))
-    setCart(prev => {
-      const line = prev.find((i) => i.key === key)
-      if (!line) return prev
-      const additionals = buildAdditionals(chosen)
-      const newKey = lineKey(line.menuId, line.seat, names)
-      const duplicate = newKey !== key ? prev.find((i) => i.key === newKey) : null
-      if (duplicate) {
-        return prev
-          .filter((i) => i.key !== key)
-          .map((i) => (i.key === newKey ? { ...i, quantity: i.quantity + line.quantity } : i))
-      }
-      return prev.map((i) => (i.key === key ? { ...i, key: newKey, additionals } : i))
-    })
+    setCart(prev => applyAdditionalEditToCart(prev, key, chosen))
   }
 
   const addLine = (menu: any, chosen: Topping[]) => {
-    const names = chosen.map((t) => (t.quantity && t.quantity > 1 ? `${t.name}x${t.quantity}` : t.name))
-    const key = lineKey(menu._id, activeSeat, names)
-    setCart(prev => {
-      const existing = prev.find(item => item.key === key)
-      if (existing) {
-        return prev.map(item =>
-          item.key === key ? { ...item, quantity: item.quantity + 1 } : item
-        )
-      }
-      return [
-        ...prev,
-        {
-          key,
-          menuId: menu._id,
-          menuName: menu.name,
-          quantity: 1,
-          price: menu.price,
-          taxIncluded: menu.taxIncluded ?? false,
-          notes: "",
-          discountAmount: 0,
-          seat: activeSeat,
-          additionals: buildAdditionals(chosen),
-        }
-      ]
-    })
+    setCart(prev => addLineToCart(prev, menu, activeSeat, chosen))
   }
 
   const updateQuantity = (key: string, delta: number) => {
@@ -242,7 +175,7 @@ export function EditDraftModal({ order, menus, categories, toppings = [], onClos
             {/* Pax adjuster */}
             <div className="flex items-center gap-1.5 sm:gap-2 bg-gray-100 rounded-xl px-2.5 sm:px-3 py-1.5 shrink-0">
               <Users size={16} className="text-gray-500" />
-              <span className="text-sm font-semibold text-gray-700">Pax:</span>
+              <span className="text-sm font-semibold text-gray-900">Pax:</span>
               <button
                 onClick={() => setPax(Math.max(1, pax - 1))}
                 className="w-6 h-6 rounded-full bg-white border border-gray-200 flex items-center justify-center hover:bg-red-50 hover:text-red-500 transition-colors shadow-sm"
@@ -278,7 +211,7 @@ export function EditDraftModal({ order, menus, categories, toppings = [], onClos
             className={`px-4 py-2 rounded-full whitespace-nowrap font-bold text-sm transition-all ${
               activeCategoryId === "all"
                 ? "bg-amber-500 text-white shadow-md shadow-amber-500/20"
-                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                : "bg-gray-100 text-gray-800 hover:bg-gray-200"
             }`}
           >
             Semua Menu
@@ -290,7 +223,7 @@ export function EditDraftModal({ order, menus, categories, toppings = [], onClos
               className={`px-4 py-2 rounded-full whitespace-nowrap font-bold text-sm transition-all ${
                 activeCategoryId === cat._id
                   ? "bg-amber-500 text-white shadow-md shadow-amber-500/20"
-                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                  : "bg-gray-100 text-gray-800 hover:bg-gray-200"
               }`}
             >
               {cat.name}
@@ -485,7 +418,7 @@ export function EditDraftModal({ order, menus, categories, toppings = [], onClos
               onClick={handleSaveEdit}
               className="w-full py-3.5 bg-amber-500 hover:bg-amber-600 disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white rounded-2xl font-bold transition-all flex items-center justify-center gap-2 shadow-lg shadow-amber-500/30 disabled:shadow-none"
             >
-              {isSubmitting ? "Menyimpan..." : `Simpan Perubahan (${cart.length} Item)`}
+              {isSubmitting ? "Menyimpan..." : `Simpan Perubahan (${cart.reduce((acc, i) => acc + i.quantity, 0)} Item)`}
             </button>
             <button
               onClick={onClose}
