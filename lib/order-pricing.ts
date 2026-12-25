@@ -185,7 +185,7 @@ export async function priceOrderInput(params: {
       discountAmount: 0,
       additionals,
       status: raw.status || "pending",
-      kitchenStation: (menu as any).kitchenStation || "",
+      kitchenStation: (menu as any).station === "bar" ? "bar" : "kitchen",
       taxIncluded: (menu as any).taxIncluded === true,
       taxes: resolveMenuTaxes(menu),
     }

@@ -65,7 +65,9 @@
     ".next-uicheck16/types/**/*.ts",
     ".next-uicheck16/dev/types/**/*.ts",
     ".next-uisplit/types/**/*.ts",
-    ".next-uisplit/dev/types/**/*.ts"
+    ".next-uisplit/dev/types/**/*.ts",
+    ".next-barcheck/types/**/*.ts",
+    ".next-barcheck/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

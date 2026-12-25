@@ -236,6 +236,9 @@ export default function ManageStaffPage() {
                   {roles.length === 0 && (
                     <option value="cashier" className="dark:bg-slate-900">Cashier (Default)</option>
                   )}
+                  {!roles.some((r) => r.accessType === "bar") && (
+                    <option value="bar" className="dark:bg-slate-900">Bar (Akses Bar)</option>
+                  )}
                   {roles.map((r) => (
                     <option key={r._id} value={r.name} className="dark:bg-slate-900">
                       {r.name.charAt(0).toUpperCase() + r.name.slice(1)}
@@ -345,6 +348,7 @@ export default function ManageStaffPage() {
                 <select required value={editRole} onChange={e => setEditRole(e.target.value)} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-rose-500">
                   <option value="" disabled>Pilih Role</option>
                   {roles.length === 0 && <option value="cashier">Cashier</option>}
+                  {!roles.some((r) => r.accessType === "bar") && <option value="bar">Bar (Akses Bar)</option>}
                   {roles.map((r) => (
                     <option key={r._id} value={r.name}>{r.name.charAt(0).toUpperCase() + r.name.slice(1)}</option>
                   ))}

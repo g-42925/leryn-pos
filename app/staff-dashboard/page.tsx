@@ -1,12 +1,20 @@
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
+import { getStaffSession } from "@/lib/auth"
 
 export default async function StaffDashboardPage() {
   const cookieStore = await cookies()
-  const staffModule = cookieStore.get("staff_module")?.value
+  let staffModule = cookieStore.get("staff_module")?.value
+
+  if (!staffModule) {
+    const session = await getStaffSession()
+    staffModule = session?.module
+  }
 
   if (staffModule === "kitchen") {
     redirect("/staff-dashboard/kds")
+  } else if (staffModule === "bar") {
+    redirect("/staff-dashboard/bar")
   } else if (staffModule === "waitress") {
     redirect("/staff-dashboard/orders/draft")
   } else if (staffModule === "monitor") {

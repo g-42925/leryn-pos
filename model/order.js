@@ -56,7 +56,7 @@ const OrderItemSchema = new Schema(
     },
     kitchenStation: {
       type: String,
-      default: "", // Snapshot of menu category's kitchenStation
+      default: "kitchen", // Snapshot station menu: "kitchen" atau "bar"
     },
     preparedAt: {
       type: Date,

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Clock, CheckCircle, ChefHat, Play, Check, Printer } from "lucide-react"
+import { Clock, CheckCircle, ChefHat, GlassWater, Play, Check, Printer } from "lucide-react"
 import { additionalQuantityLabel } from "@/lib/quantity-format"
 
 // Status transitions
@@ -11,17 +11,20 @@ const nextStatus = (status: string) => {
   return status
 }
 
-const statusText = (status: string) => {
-  switch (status) {
-    case "pending": return "Menunggu"
-    case "preparing": return "Dimasak"
-    case "ready": return "Siap"
-    default: return status
-  }
-}
-
-export function KdsBoard({ orders, onUpdateItem, readOnly = false }: { orders: any[], onUpdateItem: (orderId: string, itemId: string, newStatus: string) => void, readOnly?: boolean }) {
+export function KdsBoard({
+  orders,
+  onUpdateItem,
+  readOnly = false,
+  station = "kitchen",
+}: {
+  orders: any[],
+  onUpdateItem: (orderId: string, itemId: string, newStatus: string) => void,
+  readOnly?: boolean,
+  station?: "kitchen" | "bar",
+}) {
   const [loadingItems, setLoadingItems] = useState<Record<string, boolean>>({})
+  const isBar = station === "bar"
+  const StationIcon = isBar ? GlassWater : ChefHat
 
   const handleUpdate = async (orderId: string, itemId: string, currentStatus: string) => {
     const targetStatus = nextStatus(currentStatus)
@@ -35,8 +38,8 @@ export function KdsBoard({ orders, onUpdateItem, readOnly = false }: { orders: a
   if (orders.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-[60vh] text-slate-400">
-        <ChefHat size={48} className="mb-4 opacity-20" />
-        <p className="text-lg font-medium">Antrean dapur kosong.</p>
+        <StationIcon size={48} className="mb-4 opacity-20" />
+        <p className="text-lg font-medium">Antrean {isBar ? "bar" : "dapur"} kosong.</p>
         <p className="text-sm">Belum ada pesanan aktif.</p>
       </div>
     )
@@ -65,7 +68,7 @@ export function KdsBoard({ orders, onUpdateItem, readOnly = false }: { orders: a
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="font-black text-lg sm:text-xl">#{order.orderNumber ? order.orderNumber : order._id.slice(-6).toUpperCase()}</h3>
-                  {!readOnly && (
+                  {!readOnly && !isBar && (
                     <button
                       onClick={() => window.open(`/staff-dashboard/print/kitchen/${order._id}`, '_blank', 'width=400,height=600')}
                       title="Cetak Tiket Dapur"
@@ -146,7 +149,7 @@ export function KdsBoard({ orders, onUpdateItem, readOnly = false }: { orders: a
                         ) : isPending ? (
                           <>
                             <Play size={16} />
-                            <span>Masak</span>
+                            <span>{isBar ? "Proses" : "Masak"}</span>
                           </>
                         ) : isPreparing ? (
                           <>
@@ -172,8 +175,8 @@ export function KdsBoard({ orders, onUpdateItem, readOnly = false }: { orders: a
                           </>
                         ) : isPreparing ? (
                           <>
-                            <ChefHat size={16} />
-                            <span>Dimasak</span>
+                            <StationIcon size={16} />
+                            <span>{isBar ? "Diproses" : "Dimasak"}</span>
                           </>
                         ) : (
                           <>

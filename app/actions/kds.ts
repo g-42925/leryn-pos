@@ -12,7 +12,52 @@ import { getStaffSession as getVerifiedStaffSession } from "@/lib/auth"
 async function getStaffSession() {
   const session = await getVerifiedStaffSession()
   if (!session || !session.branchId) return null
-  return { staffId: session.sub, branchId: session.branchId, accountId: session.accountId }
+  return { staffId: session.sub, branchId: session.branchId, accountId: session.accountId, module: session.module }
+}
+
+function isBarItem(item: any) {
+  return item?.kitchenStation === "bar"
+}
+
+function filterOrdersByStation(orders: any[], station: "kitchen" | "bar") {
+  return orders
+    .map((order: any) => ({
+      ...order,
+      _id: order._id.toString(),
+      items: order.items
+        .filter((item: any) => (station === "bar" ? isBarItem(item) : !isBarItem(item)))
+        .map((item: any) => ({
+          ...item,
+          _id: item._id.toString()
+        }))
+    }))
+    .filter((order: any) => order.items.length > 0)
+}
+
+async function getOrdersByStation(station: "kitchen" | "bar", shiftId?: string) {
+  try {
+    const session = await getStaffSession()
+    if (!session) return { success: false, message: "Sesi tidak valid.", data: [] }
+
+    await connectToDatabase()
+    const { branchId, accountId } = session
+
+    const query: any = {
+      accountId,
+      branchId,
+      status: { $in: ["active", "partially_paid"] },
+      "items.status": { $in: ["pending", "preparing", "ready"] },
+    }
+
+    if (shiftId) {
+      query.shiftId = shiftId
+    }
+
+    const orders = await Order.find(query).sort({ createdAt: 1 }).lean()
+    return { success: true, data: filterOrdersByStation(orders, station) }
+  } catch (error: any) {
+    return { success: false, message: error.message, data: [] }
+  }
 }
 
 /**
@@ -60,42 +105,15 @@ export async function getOpenShiftsAction() {
  * Optional: filter by shiftId untuk dapur melihat hanya pesanan shift tertentu.
  */
 export async function getKdsOrdersAction(shiftId?: string) {
-  try {
-    const session = await getStaffSession()
-    if (!session) return { success: false, message: "Sesi tidak valid." }
+  // Hanya item yang diproses kitchen (bukan bar)
+  return getOrdersByStation("kitchen", shiftId)
+}
 
-    await connectToDatabase()
-    const { branchId, accountId } = session
-
-    const query: any = {
-      accountId,
-      branchId,
-      status: { $in: ["active", "partially_paid"] },
-      "items.status": { $in: ["pending", "preparing", "ready"] },
-    }
-
-    // Jika shiftId dipilih, filter hanya pesanan dari shift tersebut
-    if (shiftId) {
-      query.shiftId = shiftId
-    }
-
-    const orders = await Order.find(query).sort({ createdAt: 1 }).lean()
-
-    const filteredOrders = orders.map((order: any) => {
-      return {
-        ...order,
-        _id: order._id.toString(),
-        items: order.items.map((item: any) => ({
-          ...item,
-          _id: item._id.toString()
-        }))
-      }
-    })
-
-    return { success: true, data: filteredOrders }
-  } catch (error: any) {
-    return { success: false, message: error.message }
-  }
+/**
+ * Mengambil order aktif yang memiliki item dengan station bar.
+ */
+export async function getBarOrdersAction(shiftId?: string) {
+  return getOrdersByStation("bar", shiftId)
 }
 
 /**
@@ -114,6 +132,14 @@ export async function updateOrderItemStatusAction(orderId: string, itemId: strin
 
     const item = order.items.find((i: any) => i._id.toString() === itemId)
     if (!item) return { success: false, message: "Item tidak ditemukan." }
+
+    // Otorisasi station: dapur hanya item kitchen, bar hanya item bar
+    if (session.module === "bar" && !isBarItem(item)) {
+      return { success: false, message: "Item ini bukan pesanan bar." }
+    }
+    if (session.module === "kitchen" && isBarItem(item)) {
+      return { success: false, message: "Item ini adalah pesanan bar, bukan dapur." }
+    }
 
     item.status = newStatus
     

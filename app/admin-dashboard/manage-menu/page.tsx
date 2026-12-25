@@ -34,6 +34,7 @@ export default function ManageMenuPage() {
   const [editPrice, setEditPrice] = useState<number | "">("")
   const [editTaxIncluded, setEditTaxIncluded] = useState(false)
   const [editOrderScope, setEditOrderScope] = useState<"both" | "dine-in" | "take-away">("both")
+  const [editStation, setEditStation] = useState<"kitchen" | "bar">("kitchen")
   const [editCategoryId, setEditCategoryId] = useState("")
   const [editCategories, setEditCategories] = useState<any[]>([])
   const [editingSubmitting, setEditingSubmitting] = useState(false)
@@ -48,6 +49,7 @@ export default function ManageMenuPage() {
   const [price, setPrice] = useState<number | "">("")
   const [taxIncluded, setTaxIncluded] = useState<boolean>(false)
   const [orderScope, setOrderScope] = useState<"both" | "dine-in" | "take-away">("both")
+  const [station, setStation] = useState<"kitchen" | "bar">("kitchen")
   const [taxes, setTaxes] = useState<any[]>([])
   const [selectedTaxIds, setSelectedTaxIds] = useState<string[] | null>(null) // null = semua pajak akun
 
@@ -254,7 +256,7 @@ export default function ManageMenuPage() {
     setSubmitting(true)
     setError("")
 
-    const result = await addMenuAction(accountId, branchId, categoryId, recipeId, name, Number(price), taxIncluded, selectedTaxIds, orderTypeScopeToAllowed(orderScope))
+    const result = await addMenuAction(accountId, branchId, categoryId, recipeId, name, Number(price), taxIncluded, selectedTaxIds, orderTypeScopeToAllowed(orderScope), station)
     if (result.success) {
       setName("")
       setBranchId("")
@@ -263,6 +265,7 @@ export default function ManageMenuPage() {
       setPrice("")
       setTaxIncluded(false)
       setOrderScope("both")
+      setStation("kitchen")
       setSelectedTaxIds(null)
       setRecipes([])
       setCategories([])
@@ -291,6 +294,7 @@ export default function ManageMenuPage() {
     setEditPrice(menu.price)
     setEditTaxIncluded(menu.taxIncluded || false)
     setEditOrderScope(allowedOrderTypesToScope(menu.allowedOrderTypes))
+    setEditStation(menu.station === "bar" ? "bar" : "kitchen")
     // undefined = belum pernah diatur (pakai semua pajak); array = daftar pajak terpilih
     setEditSelectedTaxIds(menu.taxIds === undefined || menu.taxIds === null ? null : menu.taxIds.map((t: any) => String(t._id ?? t)))
     setEditCategoryId(menu.categoryId?._id || "")
@@ -312,7 +316,7 @@ export default function ManageMenuPage() {
       return
     }
     setEditingSubmitting(true)
-    const result = await editMenuAction(editingMenu._id, accountId, editName, Number(editPrice), editTaxIncluded, editCategoryId, editSelectedTaxIds, orderTypeScopeToAllowed(editOrderScope))
+    const result = await editMenuAction(editingMenu._id, accountId, editName, Number(editPrice), editTaxIncluded, editCategoryId, editSelectedTaxIds, orderTypeScopeToAllowed(editOrderScope), editStation)
     if (result.success) {
       setIsEditModalOpen(false)
       loadData()
@@ -669,6 +673,18 @@ export default function ManageMenuPage() {
                   <option value="take-away">Hanya Take Away (dibawa pulang)</option>
                 </select>
               </div>
+              <div className="space-y-2 md:col-span-2">
+                <label htmlFor="menu-station" className="text-sm font-semibold text-slate-700 dark:text-slate-300">Diproses Oleh</label>
+                <select
+                  id="menu-station"
+                  value={station}
+                  onChange={e => setStation(e.target.value as "kitchen" | "bar")}
+                  className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500"
+                >
+                  <option value="kitchen">Kitchen (Makanan)</option>
+                  <option value="bar">Bar (Minuman)</option>
+                </select>
+              </div>
             </div>
 
             <div className="flex justify-end pt-4">
@@ -749,6 +765,12 @@ export default function ManageMenuPage() {
                   </p>
                   <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-3">
                     Penyajian: {allowedOrderTypesLabel(menu.allowedOrderTypes)}
+                  </p>
+                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-3">
+                    Diproses oleh:{" "}
+                    <span className={`inline-flex items-center rounded-full px-2 py-0.5 font-bold ${menu.station === "bar" ? "bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300" : "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"}`}>
+                      {menu.station === "bar" ? "Bar" : "Kitchen"}
+                    </span>
                   </p>
 
                   {menu.belowCost && (
@@ -936,6 +958,13 @@ export default function ManageMenuPage() {
                   <option value="both">Dine In &amp; Take Away</option>
                   <option value="dine-in">Hanya Dine In (makan di tempat)</option>
                   <option value="take-away">Hanya Take Away (dibawa pulang)</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="edit-station" className="text-sm font-semibold mb-1 block">Diproses Oleh</label>
+                <select id="edit-station" value={editStation} onChange={e => setEditStation(e.target.value as "kitchen" | "bar")} className="w-full px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent focus:ring-emerald-500">
+                  <option value="kitchen">Kitchen (Makanan)</option>
+                  <option value="bar">Bar (Minuman)</option>
                 </select>
               </div>
               <div className="pt-4">

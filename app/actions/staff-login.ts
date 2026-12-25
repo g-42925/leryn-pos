@@ -29,13 +29,23 @@ export interface FormState<T> {
 
 const STAFF_SESSION_TTL = 60 * 60 * 12
 
-const ALLOWED_MODULES = ["cashier", "waitress", "kitchen"] as const
+const ALLOWED_MODULES = ["cashier", "waitress", "kitchen", "bar"] as const
 
 async function resolveModule(roleName: string, accountId: string): Promise<string> {
   const roleDoc = await RoleModel.findOne({ name: roleName, accountId }).lean()
-  const accessType = (roleDoc as { accessType?: string } | null)?.accessType || "kasir"
+  const nameKey = (roleName || "").trim().toLowerCase()
+  const fallbackByRole: Record<string, string> = {
+    bar: "bar",
+    waitress: "waitress",
+    kitchen: "dapur",
+    dapur: "dapur",
+    cashier: "kasir",
+    kasir: "kasir",
+  }
+  const accessType = (roleDoc as { accessType?: string } | null)?.accessType || fallbackByRole[nameKey] || "kasir"
   if (accessType === "dapur") return "kitchen"
   if (accessType === "waitress") return "waitress"
+  if (accessType === "bar") return "bar"
   return "cashier"
 }
 

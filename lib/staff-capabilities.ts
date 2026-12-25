@@ -22,6 +22,7 @@ export const DEFAULT_CAPABILITIES: Record<string, StaffCapability[]> = {
   kasir: ["void_order", "refund_order", "apply_discount", "manage_shift"],
   waitress: ["apply_discount"],
   dapur: [],
+  bar: [],
 }
 
 export const ALL_CAPABILITY_IDS = STAFF_CAPABILITIES.map((c) => c.id)

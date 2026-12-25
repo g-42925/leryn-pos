@@ -49,6 +49,11 @@ const MenuSchema = new Schema(
       type: [String],
       enum: ["dine-in", "take-away"],
       default: ["dine-in", "take-away"],
+    },
+    station: {
+      type: String,
+      enum: ["kitchen", "bar"],
+      default: "kitchen",
     }
   },
   {

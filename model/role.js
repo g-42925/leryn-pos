@@ -18,7 +18,7 @@ const RoleSchema = new Schema(
     },
     accessType: {
       type: String,
-      enum: ["kasir", "dapur", "waitress"],
+      enum: ["kasir", "dapur", "waitress", "bar"],
       default: "kasir",
     },
     // Kapabilitas yang benar-benar ditegakkan server action.

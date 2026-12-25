@@ -49,6 +49,8 @@ export default function KdsPage() {
         const payload = JSON.parse(event.data)
         if (payload.type === "new_order" && payload.order) {
           const ord = payload.order
+          const kitchenItems = (ord.items || []).filter((it: any) => it.kitchenStation !== "bar")
+          if (kitchenItems.length === 0) return
           setOfflineRelayOrders((prev) => {
             if (prev.some((x) => x.clientOrderId === ord.clientOrderId || x._id === ord.clientOrderId)) {
               return prev
@@ -60,7 +62,7 @@ export default function KdsPage() {
                 _id: ord.clientOrderId,
                 isOffline: true,
                 orderNumber: ord.clientOrderId.slice(-4).toUpperCase(),
-                items: ord.items.map((it: any, idx: number) => ({
+                items: kitchenItems.map((it: any, idx: number) => ({
                   ...it,
                   _id: it._id || `item-${idx}`,
                   menuName: it.menuName || it.name,

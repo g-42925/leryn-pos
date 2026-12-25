@@ -179,7 +179,7 @@ export async function addMenuCategoryAction(accountId: string, branchId: string,
   }
 }
 
-export async function addMenuAction(accountId: string, branchId: string, categoryId: string, recipeId: string, name: string, price: number, taxIncluded: boolean = false, taxIds: string[] | null = null, allowedOrderTypes: string[] | null = null) {
+export async function addMenuAction(accountId: string, branchId: string, categoryId: string, recipeId: string, name: string, price: number, taxIncluded: boolean = false, taxIds: string[] | null = null, allowedOrderTypes: string[] | null = null, station: string = "kitchen") {
   try {
     const scope = await guardBranch(accountId, branchId)
     if (!scope || !(await guardAdmin(accountId))) return UNAUTHORIZED
@@ -190,6 +190,10 @@ export async function addMenuAction(accountId: string, branchId: string, categor
 
     if (price < 0) {
       return { success: false, message: "Harga tidak boleh negatif" }
+    }
+
+    if (station !== "kitchen" && station !== "bar") {
+      return { success: false, message: "Station pemrosesan harus Kitchen atau Bar" }
     }
 
     let normalizedOrderTypes: ReturnType<typeof normalizeAllowedOrderTypes> = null
@@ -208,6 +212,7 @@ export async function addMenuAction(accountId: string, branchId: string, categor
       name,
       price,
       taxIncluded,
+      station,
       // null = pakai semua pajak akun (perilaku lama); array = hanya pajak terpilih
       ...(taxIds === null ? {} : { taxIds: taxIds.filter(id => mongoose.Types.ObjectId.isValid(id)) }),
       ...(normalizedOrderTypes ? { allowedOrderTypes: normalizedOrderTypes } : {})
@@ -222,7 +227,7 @@ export async function addMenuAction(accountId: string, branchId: string, categor
   }
 }
 
-export async function editMenuAction(menuId: string, accountId: string, name: string, price: number, taxIncluded: boolean, categoryId: string, taxIds: string[] | null = null, allowedOrderTypes: string[] | null = null) {
+export async function editMenuAction(menuId: string, accountId: string, name: string, price: number, taxIncluded: boolean, categoryId: string, taxIds: string[] | null = null, allowedOrderTypes: string[] | null = null, station: string = "kitchen") {
   try {
     const scope = await guardAdmin(accountId)
     if (!scope) return UNAUTHORIZED
@@ -232,6 +237,10 @@ export async function editMenuAction(menuId: string, accountId: string, name: st
 
     if (price < 0) {
       return { success: false, message: "Harga tidak boleh negatif" }
+    }
+
+    if (station !== "kitchen" && station !== "bar") {
+      return { success: false, message: "Station pemrosesan harus Kitchen atau Bar" }
     }
 
     let normalizedOrderTypes: ReturnType<typeof normalizeAllowedOrderTypes> = null
@@ -249,6 +258,7 @@ export async function editMenuAction(menuId: string, accountId: string, name: st
         price,
         taxIncluded,
         categoryId,
+        station,
         // null = pakai semua pajak akun (perilaku lama); array = hanya pajak terpilih
         ...(taxIds === null
           ? {}

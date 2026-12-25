@@ -4,7 +4,7 @@ import Link from "next/link"
 import useGlobalState from "@/store/global"
 
 import { usePathname } from "next/navigation"
-import { LayoutDashboard, Store, LogOut, Clock, CookingPot, CheckCircle, Package, Wallet, Eye } from "lucide-react"
+import { LayoutDashboard, Store, LogOut, Clock, CookingPot, CheckCircle, Package, Wallet, Eye, GlassWater } from "lucide-react"
 
 export function StaffNavigation({ name, branchName, role = "cashier", module: staffModule = "staff" }: { name: string, branchName: string, role?: string, module?: string }) {
   const staffLogout = useGlobalState((s) => s.staffLogout)
@@ -19,8 +19,10 @@ export function StaffNavigation({ name, branchName, role = "cashier", module: st
     { label: "Orders", href: "/staff-dashboard/orders/draft", icon: Package, prefix: "/staff-dashboard/orders", modules: ["staff", "waitress"] },
     { label: "Tables", href: "/staff-dashboard/tables", icon: LayoutDashboard, prefix: "/staff-dashboard/tables", modules: ["staff", "waitress"] },
     { label: "Pantau Dapur", href: "/staff-dashboard/kds-monitor", icon: Eye, prefix: "/staff-dashboard/kds-monitor", modules: ["staff", "waitress", "monitor"] },
+    { label: "Pantau Bar", href: "/staff-dashboard/bar-monitor", icon: Eye, prefix: "/staff-dashboard/bar-monitor", modules: ["staff", "waitress", "monitor", "bar"] },
     { label: "Shift & Kas", href: "/staff-dashboard/shift", icon: Wallet, prefix: "/staff-dashboard/shift", modules: ["staff", "cashier"] },
     { label: "KDS", href: "/staff-dashboard/kds", icon: CookingPot, prefix: "/staff-dashboard/kds", modules: ["kitchen"] },
+    { label: "Bar", href: "/staff-dashboard/bar", icon: GlassWater, prefix: "/staff-dashboard/bar", modules: ["bar"] },
     { label: "Kasir", href: "/staff-dashboard/cashier", icon: Wallet, prefix: "/staff-dashboard/cashier", modules: ["cashier"] },
   ]
 

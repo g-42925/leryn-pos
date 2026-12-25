@@ -5,6 +5,8 @@ import { role } from "@/model/role"
 import { guardAdmin, guardSuperadmin, UNAUTHORIZED } from "@/lib/action-guard"
 import { STAFF_CAPABILITIES, type StaffCapability } from "@/lib/staff-permission"
 
+const ACCESS_TYPES = ["kasir", "dapur", "waitress", "bar"]
+
 /** Hanya izinkan id kapabilitas yang dikenal; duplikat dibuang. `undefined` = jangan ubah. */
 function normalizeCapabilities(capabilities?: string[]): StaffCapability[] | undefined {
   if (!Array.isArray(capabilities)) return undefined
@@ -43,8 +45,11 @@ export async function addRoleAction(accountId: string, name: string, permissions
       return { success: false, message: "Nama peran (Role) ini sudah ada." }
     }
 
-    // permissions[0] is the accessType (kasir/dapur/waitress)
+    // permissions[0] is the accessType (kasir/dapur/waitress/bar)
     const accessType = permissions[0] || "kasir"
+    if (!ACCESS_TYPES.includes(accessType)) {
+      return { success: false, message: "Tipe akses tidak valid." }
+    }
     const sanitizedCaps = normalizeCapabilities(capabilities)
     const newRole = await role.create({
       accountId,
@@ -85,8 +90,11 @@ export async function editRoleAction(roleId: string, accountId: string, name: st
       return { success: false, message: "Nama peran (Role) ini sudah ada." }
     }
 
-    // permissions[0] is the accessType (kasir/dapur/waitress)
+    // permissions[0] is the accessType (kasir/dapur/waitress/bar)
     const accessType = permissions[0] || "kasir"
+    if (!ACCESS_TYPES.includes(accessType)) {
+      return { success: false, message: "Tipe akses tidak valid." }
+    }
     const updatedRole = await role.findOneAndUpdate(
       { _id: roleId, accountId },
       { name, accessType, capabilities: normalizeCapabilities(capabilities) },

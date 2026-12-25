@@ -12,6 +12,7 @@ const ACCESS_TYPES = [
   { id: "kasir", label: "Kasir (Pembayaran)" },
   { id: "dapur", label: "Dapur (KDS)" },
   { id: "waitress", label: "Waitress (Menerima Orderan)" },
+  { id: "bar", label: "Bar (Minuman)" },
 ]
 
 function CapabilityPicker({
