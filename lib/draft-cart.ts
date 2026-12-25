@@ -50,10 +50,31 @@ export function buildCartAdditionals(chosen: CartTopping[]): any[] {
   })
 }
 
-export function cartFromOrderItems(items: any[] | null | undefined): DraftCartLine[] {
+export function cartFromOrderItems(
+  items: any[] | null | undefined,
+  toppings: Array<CartTopping & { name: string; price: number }> = []
+): DraftCartLine[] {
+  const optionByName = new Map(toppings.map((t) => [t.name, t]))
   const used = new Map<string, number>()
   return (items || []).map((item: any) => {
-    const base = draftLineKey(item.menuId, item.seat || 1, item.additionals || [])
+    const additionals = (item.additionals || []).map((a: any) => {
+      if (a.quantity != null) return a
+      // Pesanan lama bisa kehilangan quantity; pulihkan dari price / harga satuan opsi.
+      const option = optionByName.get(a.name)
+      if (!option || !(option.price > 0) || !(a.price > option.price)) return a
+      const ratio = a.price / option.price
+      const qty = Math.round(ratio)
+      if (qty < 2 || Math.abs(ratio - qty) > 0.001) return a
+      return {
+        ...a,
+        quantity: qty,
+        unitPrice: option.price,
+        usageUnit: a.usageUnit ?? option.usageUnit,
+        stockUnit: a.stockUnit ?? option.stockUnit,
+        conversionValue: a.conversionValue ?? option.conversionValue,
+      }
+    })
+    const base = draftLineKey(item.menuId, item.seat || 1, additionals)
     const seen = (used.get(base) || 0) + 1
     used.set(base, seen)
     return {
@@ -66,9 +87,17 @@ export function cartFromOrderItems(items: any[] | null | undefined): DraftCartLi
       notes: item.notes || "",
       discountAmount: item.discountAmount || 0,
       seat: item.seat || 1,
-      additionals: item.additionals || [],
+      additionals,
     }
   })
+}
+
+function uniqueLineKey(cart: DraftCartLine[], base: string): string {
+  const taken = new Set(cart.map((i) => i.key))
+  if (!taken.has(base)) return base
+  let n = 2
+  while (taken.has(`${base}#${n}`)) n++
+  return `${base}#${n}`
 }
 
 export function addLineToCart(
@@ -79,14 +108,10 @@ export function addLineToCart(
 ): DraftCartLine[] {
   const additionals = buildCartAdditionals(chosen)
   const base = draftLineKey(menu._id, seat, additionals)
-  const existing = cart.find((i) => draftLineKey(i.menuId, i.seat, i.additionals) === base)
-  if (existing) {
-    return cart.map((i) => (i.key === existing.key ? { ...i, quantity: i.quantity + 1 } : i))
-  }
   return [
     ...cart,
     {
-      key: base,
+      key: uniqueLineKey(cart, base),
       menuId: menu._id,
       menuName: menu.name,
       quantity: 1,
@@ -101,27 +126,15 @@ export function addLineToCart(
 }
 
 /**
- * Ganti tambahan pada satu baris keranjang. Baris tetap satu (tidak menggandakan
- * item); bila hasilnya sama persis dengan baris lain, keduanya digabung.
+ * Ganti tambahan pada satu baris keranjang. Baris tetap satu dan tidak digabung
+ * dengan baris lain yang kebetulan punya tambahan sama.
  */
 export function applyAdditionalEditToCart(
   cart: DraftCartLine[],
   key: string,
   chosen: CartTopping[]
 ): DraftCartLine[] {
-  const line = cart.find((i) => i.key === key)
-  if (!line) return cart
+  if (!cart.some((i) => i.key === key)) return cart
   const additionals = buildCartAdditionals(chosen)
-  const newBase = draftLineKey(line.menuId, line.seat, additionals)
-  const duplicate = cart.find(
-    (i) => i.key !== key && draftLineKey(i.menuId, i.seat, i.additionals) === newBase
-  )
-  if (duplicate) {
-    return cart
-      .filter((i) => i.key !== key)
-      .map((i) =>
-        i.key === duplicate.key ? { ...i, quantity: i.quantity + line.quantity } : i
-      )
-  }
   return cart.map((i) => (i.key === key ? { ...i, additionals } : i))
 }

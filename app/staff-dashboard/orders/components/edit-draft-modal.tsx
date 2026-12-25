@@ -26,7 +26,7 @@ export function EditDraftModal({ order, menus, categories, toppings = [], onClos
   const [activeSeat, setActiveSeat] = useState<number>(1)
   const [activeCategoryId, setActiveCategoryId] = useState<string>("all")
   const [searchQuery, setSearchQuery] = useState("")
-  const [cart, setCart] = useState<any[]>(() => cartFromOrderItems(order.items))
+  const [cart, setCart] = useState<any[]>(() => cartFromOrderItems(order.items, toppings))
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [toppingMenu, setToppingMenu] = useState<any | null>(null)
   const [editingLineKey, setEditingLineKey] = useState<string | null>(null)
