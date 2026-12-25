@@ -108,6 +108,10 @@ export function addLineToCart(
 ): DraftCartLine[] {
   const additionals = buildCartAdditionals(chosen)
   const base = draftLineKey(menu._id, seat, additionals)
+  const existing = cart.find((i) => draftLineKey(i.menuId, i.seat, i.additionals) === base)
+  if (existing) {
+    return cart.map((i) => (i.key === existing.key ? { ...i, quantity: i.quantity + 1 } : i))
+  }
   return [
     ...cart,
     {
@@ -126,15 +130,50 @@ export function addLineToCart(
 }
 
 /**
- * Ganti tambahan pada satu baris keranjang. Baris tetap satu dan tidak digabung
- * dengan baris lain yang kebetulan punya tambahan sama.
+ * Ganti tambahan pada satu baris keranjang.
+ * - Baris berisi 1 item: tambahannya diganti; bila hasilnya sama dengan baris
+ *   lain, keduanya digabung (quantity dijumlah).
+ * - Baris hasil gabungan (quantity > 1): hanya 1 item yang dipisahkan dan diubah,
+ *   sisanya tetap di baris asal dengan tambahan lama.
+ * - Tambahan yang tidak berubah tidak memicu apa-apa (baris tetap tergabung).
  */
 export function applyAdditionalEditToCart(
   cart: DraftCartLine[],
   key: string,
   chosen: CartTopping[]
 ): DraftCartLine[] {
-  if (!cart.some((i) => i.key === key)) return cart
+  const line = cart.find((i) => i.key === key)
+  if (!line) return cart
   const additionals = buildCartAdditionals(chosen)
-  return cart.map((i) => (i.key === key ? { ...i, additionals } : i))
+  const newBase = draftLineKey(line.menuId, line.seat, additionals)
+  if (newBase === draftLineKey(line.menuId, line.seat, line.additionals)) return cart
+  const duplicate = cart.find(
+    (i) => i.key !== key && draftLineKey(i.menuId, i.seat, i.additionals) === newBase
+  )
+
+  if (line.quantity <= 1) {
+    if (duplicate) {
+      return cart
+        .filter((i) => i.key !== key)
+        .map((i) =>
+          i.key === duplicate.key ? { ...i, quantity: i.quantity + line.quantity } : i
+        )
+    }
+    return cart.map((i) => (i.key === key ? { ...i, additionals } : i))
+  }
+
+  const splitOff = { ...line, key: uniqueLineKey(cart, newBase), quantity: 1, additionals }
+  if (duplicate) {
+    return cart.map((i) =>
+      i.key === key
+        ? { ...i, quantity: i.quantity - 1 }
+        : i.key === duplicate.key
+          ? { ...i, quantity: i.quantity + 1 }
+          : i
+    )
+  }
+  return [
+    ...cart.map((i) => (i.key === key ? { ...i, quantity: i.quantity - 1 } : i)),
+    splitOff,
+  ]
 }

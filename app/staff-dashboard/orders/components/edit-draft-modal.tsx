@@ -436,7 +436,18 @@ export function EditDraftModal({ order, menus, categories, toppings = [], onClos
           menuName={toppingMenu.name}
           toppings={pickerToppingsFor(toppingMenu)}
           initial={pickerInitialFor(toppingMenu)}
-          confirmLabel={editingLineKey ? "Simpan" : "Tambahkan"}
+          confirmLabel={
+            editingLineKey
+              ? (cart.find((i) => i.key === editingLineKey)?.quantity ?? 1) > 1
+                ? `Simpan 1 dari ${cart.find((i) => i.key === editingLineKey)?.quantity}`
+                : "Simpan"
+              : "Tambahkan"
+          }
+          note={
+            editingLineKey && (cart.find((i) => i.key === editingLineKey)?.quantity ?? 1) > 1
+              ? `Hanya 1 dari ${cart.find((i) => i.key === editingLineKey)?.quantity} item yang diubah; sisanya tetap dengan tambahan lama.`
+              : undefined
+          }
           onClose={() => {
             setToppingMenu(null)
             setEditingLineKey(null)

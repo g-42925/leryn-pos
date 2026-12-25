@@ -1,0 +1,31 @@
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+   ▲ Next.js 16.0.7 (Turbopack)
+   - Local:         http://localhost:3060
+   - Network:       http://192.168.1.103:3060
+   - Environments: .env
+   - Experiments (use with caution):
+     · serverActions
+
+ ✓ Starting...
+Attention: Next.js now collects completely anonymous telemetry regarding usage.
+This information is used to shape Next.js' roadmap and prioritize features.
+You can learn more, including how to opt-out if you'd not like to participate in this anonymous program, by visiting the following URL:
+https://nextjs.org/telemetry
+
+
+   We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+   The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+
+   	- include was updated to add '.next-a11ydev/types/**/*.ts'
+   	- include was updated to add '.next-a11ydev/dev/types/**/*.ts'
+
+ ✓ Ready in 5.3s
+ ○ Compiling /ui-check-draft ...
+ GET /ui-check-draft 200 in 17.4s (compile: 16.8s, render: 606ms)
+ GET /ui-check-draft 200 in 200ms (compile: 14ms, render: 186ms)
+ GET /ui-check-draft 200 in 516ms (compile: 46ms, render: 470ms)
+ GET /ui-check-draft 200 in 115ms (compile: 6ms, render: 109ms)
+ GET /ui-check-draft 200 in 378ms (compile: 30ms, render: 348ms)
+ GET /ui-check-draft 200 in 150ms (compile: 12ms, render: 138ms)
+[baseline-browser-mapping] The data in this module is over two months old.  To ensure accurate Baseline data, please update: `npm i baseline-browser-mapping@latest -D`
+[?25h

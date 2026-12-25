@@ -20,11 +20,12 @@ interface ToppingPickerProps {
   toppings: Topping[]
   initial?: Topping[]
   confirmLabel?: string
+  note?: string
   onConfirm: (selected: Topping[]) => void
   onClose: () => void
 }
 
-export function ToppingPicker({ menuName, toppings, initial = [], confirmLabel = "Tambahkan", onConfirm, onClose }: ToppingPickerProps) {
+export function ToppingPicker({ menuName, toppings, initial = [], confirmLabel = "Tambahkan", note, onConfirm, onClose }: ToppingPickerProps) {
   const [selected, setSelected] = useState<Record<string, number>>(() => {
     const start: Record<string, number> = {}
     for (const add of initial) {
@@ -68,6 +69,7 @@ export function ToppingPicker({ menuName, toppings, initial = [], confirmLabel =
           <div>
             <h3 className="font-bold text-gray-800">Tambahan untuk {menuName}</h3>
             <p className="mt-0.5 text-xs text-gray-600">Pilih topping (opsional)</p>
+            {note && <p className="mt-1 text-xs font-medium text-teal-700">{note}</p>}
           </div>
           <button
             onClick={onClose}

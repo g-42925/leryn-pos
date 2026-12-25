@@ -120,17 +120,33 @@ test("draft cart: ubah tambahan mengganti baris yang sama, bukan menggandakan it
   assert.equal(edited[0].additionals.find((a: any) => a.name === "Susu").price, 5_000)
 })
 
-test("draft cart: ubah tambahan menjadi sama dengan baris lain tetap dua baris terpisah", () => {
+test("draft cart: ubah tambahan menjadi sama dengan baris lain menggabung quantity", () => {
   let cart = addLineToCart([], draftMenu, 1, [susu5])
   cart = addLineToCart(cart, draftMenu, 1, [gula1])
   assert.equal(cart.length, 2)
+  const merged = applyAdditionalEditToCart(cart, cart[0].key, [gula1])
+  assert.equal(merged.length, 1)
+  assert.equal(merged[0].quantity, 2)
+  assert.deepEqual(merged[0].additionals.map((a: any) => a.name), ["Gula"])
+})
+
+test("draft cart: ubah tambahan pada baris gabungan hanya memisahkan 1 item", () => {
+  let cart = addLineToCart([], draftMenu, 1, [susu5])
+  cart = addLineToCart(cart, draftMenu, 1, [susu5])
+  cart = addLineToCart(cart, draftMenu, 1, [susu5])
+  assert.equal(cart.length, 1)
+  assert.equal(cart[0].quantity, 3)
   const edited = applyAdditionalEditToCart(cart, cart[0].key, [gula1])
   assert.equal(edited.length, 2)
-  assert.equal(edited[0].key, cart[0].key)
-  assert.equal(edited[0].quantity, 1)
+  assert.equal(edited[0].quantity, 2)
+  assert.deepEqual(edited[0].additionals.map((a: any) => a.name), ["Susu"])
   assert.equal(edited[1].quantity, 1)
-  assert.deepEqual(edited[0].additionals.map((a: any) => a.name), ["Gula"])
   assert.deepEqual(edited[1].additionals.map((a: any) => a.name), ["Gula"])
+  assert.notEqual(edited[0].key, edited[1].key)
+  // Mengubah ke tambahan yang sama tidak memisahkan apa pun.
+  const unchanged = applyAdditionalEditToCart(edited, edited[0].key, [susu5])
+  assert.equal(unchanged.length, 2)
+  assert.equal(unchanged[0].quantity, 2)
 })
 
 test("draft cart: baris kembar dari pesanan tetap bisa diedit satu per satu", () => {
@@ -149,16 +165,14 @@ test("draft cart: baris kembar dari pesanan tetap bisa diedit satu per satu", ()
   assert.equal(edited[1].notes, "extra ice")
 })
 
-test("draft cart: tambah menu dengan tambahan sama tetap menjadi baris terpisah", () => {
+test("draft cart: tambah menu dengan tambahan sama menambah quantity, berbeda menjadi baris baru", () => {
   let cart = addLineToCart([], draftMenu, 1, [susu5])
   cart = addLineToCart(cart, draftMenu, 1, [susu5])
-  assert.equal(cart.length, 2)
-  assert.equal(cart[0].quantity, 1)
-  assert.equal(cart[1].quantity, 1)
-  assert.notEqual(cart[0].key, cart[1].key)
+  assert.equal(cart.length, 1)
+  assert.equal(cart[0].quantity, 2)
   cart = addLineToCart(cart, draftMenu, 1, [gula1])
-  assert.equal(cart.length, 3)
-  assert.equal(new Set(cart.map((i) => i.key)).size, 3)
+  assert.equal(cart.length, 2)
+  assert.equal(cart[1].quantity, 1)
   assert.equal(draftLineKey("m1", 1, [susu5]), draftLineKey("m1", 1, [susu5]))
 })
 

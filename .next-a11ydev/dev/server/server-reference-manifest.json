@@ -1,0 +1,21 @@
+{
+  "node": {
+    "602daef40c35daf988f7075b2175843217e3ade114": {
+      "workers": {
+        "app/ui-check-draft/page": {
+          "moduleId": "[project]/.next-internal/server/app/ui-check-draft/page/actions.js { ACTIONS_MODULE0 => \"[project]/app/actions/staff-orders.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false,
+          "exportedName": "updateDraftOrderAction",
+          "filename": "app/actions/staff-orders.ts"
+        }
+      },
+      "layer": {
+        "app/ui-check-draft/page": "action-browser"
+      },
+      "filename": "app/actions/staff-orders.ts",
+      "exportedName": "updateDraftOrderAction"
+    }
+  },
+  "edge": {},
+  "encryptionKey": "AhTwmK0CwYTsJ5kV/hKKcNGaWdXpWk/gfzjkBaVOwF4="
+}
