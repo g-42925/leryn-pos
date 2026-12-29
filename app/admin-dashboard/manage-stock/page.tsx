@@ -1,9 +1,9 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
-import { Warehouse, Loader2, Send, Trash2 } from "lucide-react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { Warehouse, Loader2, Send, Trash2, RefreshCw } from "lucide-react"
 import useGlobalState from "@/store/global"
-import { centralWasteAction, distributeStockAction, getManageStockOverviewAction } from "@/app/actions/manage-stock"
+import { centralWasteAction, distributeStockAction, getCentralStockBatchesAction, getManageStockOverviewAction, getStockTransferHistoryAction } from "@/app/actions/manage-stock"
 
 interface PurchaseItemRow {
   _id: string
@@ -31,20 +31,62 @@ interface BranchStockRow {
   costPerUsageUnit: number
 }
 
+interface CentralBatchRow {
+  _id: string
+  batchNumber: string
+  itemName: string
+  originType: "purchase_receipt" | "legacy"
+  poNumber: string
+  supplier: string
+  stockUnit: string
+  usageUnit: string
+  conversionValue: number
+  receivedStockQty: number
+  currentUsageQty: number
+  receivedAt: string
+  expirationDate: string | null
+  status: "active" | "depleted"
+  transferAllocations: Array<{
+    transferId: string
+    branchName: string
+    status: "sent" | "received"
+    sentUsageQty: number
+    receivedUsageQty: number | null
+  }>
+}
+
+interface TransferRow {
+  _id: string
+  itemName: string
+  branchId: { _id: string; name: string } | null
+  sentQuantity: number
+  receivedQuantity: number | null
+  stockUnit: string
+  status: "sent" | "received"
+  sentAt: string
+}
+
 export default function ManageStockPage() {
   const { accountId } = useGlobalState()
   const [items, setItems] = useState<PurchaseItemRow[]>([])
   const [branches, setBranches] = useState<BranchRow[]>([])
   const [branchStocks, setBranchStocks] = useState<BranchStockRow[]>([])
+  const [transfers, setTransfers] = useState<TransferRow[]>([])
+  const [centralBatches, setCentralBatches] = useState<CentralBatchRow[]>([])
+  const [centralBatchTotal, setCentralBatchTotal] = useState(0)
+  const [centralBatchPage, setCentralBatchPage] = useState(1)
+  const [centralBatchItemFilter, setCentralBatchItemFilter] = useState("")
+  const [loadingCentralBatches, setLoadingCentralBatches] = useState(false)
   const [stockBranchFilter, setStockBranchFilter] = useState("")
   const [loading, setLoading] = useState(true)
+  const [refreshingTransfers, setRefreshingTransfers] = useState(false)
+  const transferRefreshInFlight = useRef(false)
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
 
   const [distItemId, setDistItemId] = useState("")
   const [distBranchId, setDistBranchId] = useState("")
   const [distQty, setDistQty] = useState("")
-  const [distExpiry, setDistExpiry] = useState("")
 
   const [wasteItemId, setWasteItemId] = useState("")
   const [wasteQty, setWasteQty] = useState("")
@@ -60,13 +102,62 @@ export default function ManageStockPage() {
       setItems(res.data.items)
       setBranches(res.data.branches)
       setBranchStocks(res.data.branchStocks)
+      setTransfers(res.data.transfers || [])
     } catch (e) {
       console.error(e)
       setError("Gagal memuat data stok")
     } finally { setLoading(false) }
   }, [accountId])
 
+  const loadCentralBatches = useCallback(async () => {
+    if (!accountId) return
+    setLoadingCentralBatches(true)
+    try {
+      const res = await getCentralStockBatchesAction(accountId, centralBatchPage, centralBatchItemFilter)
+      if (!res.success) {
+        setError(res.message || "Gagal memuat riwayat batch pusat.")
+        return
+      }
+      setCentralBatches(res.data || [])
+      setCentralBatchTotal(res.total || 0)
+    } catch (e) {
+      console.error(e)
+      setError("Gagal memuat riwayat batch pusat.")
+    } finally {
+      setLoadingCentralBatches(false)
+    }
+  }, [accountId, centralBatchPage, centralBatchItemFilter])
+
+  const refreshTransferHistory = useCallback(async () => {
+    if (!accountId || transferRefreshInFlight.current) return
+    transferRefreshInFlight.current = true
+    setRefreshingTransfers(true)
+    try {
+      const res = await getStockTransferHistoryAction(accountId)
+      if (!res.success) {
+        setError(res.message || "Gagal memuat riwayat transfer.")
+        return
+      }
+      setTransfers(res.data || [])
+    } catch (e) {
+      console.error(e)
+      setError("Gagal memuat riwayat transfer.")
+    } finally {
+      transferRefreshInFlight.current = false
+      setRefreshingTransfers(false)
+    }
+  }, [accountId])
+
   useEffect(() => { load() }, [load])
+  useEffect(() => { void loadCentralBatches() }, [loadCentralBatches])
+
+  useEffect(() => {
+    if (!accountId) return
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refreshTransferHistory()
+    }, 30_000)
+    return () => window.clearInterval(intervalId)
+  }, [accountId, refreshTransferHistory])
 
   const submitDistribute = async () => {
     if (!accountId) return
@@ -77,11 +168,11 @@ export default function ManageStockPage() {
         purchaseItemId: distItemId,
         branchId: distBranchId,
         quantity: Number(distQty),
-        expirationDate: distExpiry || undefined,
       })
       if (!res.success) { setError(res.message || "Terjadi kesalahan"); return }
-      setDistItemId(""); setDistBranchId(""); setDistQty(""); setDistExpiry("")
+      setDistItemId(""); setDistBranchId(""); setDistQty("")
       await load()
+      await loadCentralBatches()
     } finally { setSaving(false) }
   }
 
@@ -99,6 +190,7 @@ export default function ManageStockPage() {
       if (!res.success) { setError(res.message || "Terjadi kesalahan"); return }
       setWasteItemId(""); setWasteQty(""); setWasteNotes("")
       await load()
+      await loadCentralBatches()
     } finally { setSaving(false) }
   }
 
@@ -115,7 +207,7 @@ export default function ManageStockPage() {
       <div className="max-w-6xl mx-auto space-y-8">
       <div>
         <h1 className="text-3xl font-extrabold tracking-tight flex items-center gap-2"><Warehouse className="w-7 h-7" /> Manage Stock</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400 mt-2">Distribusikan stok pusat ke cabang dan buang stok pusat. Hanya superadmin.</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mt-2">Pengiriman mengurangi stok pusat; stok cabang bertambah setelah cabang mengonfirmasi penerimaan. Hanya superadmin.</p>
       </div>
 
       {error && (
@@ -136,9 +228,7 @@ export default function ManageStockPage() {
             {branches.map((b) => <option key={b._id} value={b._id}>{b.name}</option>)}
           </select>
           <input value={distQty} onChange={(e) => setDistQty(e.target.value)} type="number" min="0" step={distItem?.isContinuousWeight ? "0.001" : "1"} placeholder={`Jumlah (${distItem?.stockUnit || "satuan stok"})`} className={fieldClass} />
-          {distItem?.hasExpiry && (
-            <input value={distExpiry} onChange={(e) => setDistExpiry(e.target.value)} type="date" className={fieldClass} />
-          )}
+          {distItem?.hasExpiry && <p className="text-xs text-slate-500 dark:text-slate-400">Batch dengan tanggal kadaluarsa terdekat akan dikirim lebih dahulu (FEFO).</p>}
           <button onClick={submitDistribute} disabled={saving || !distItemId || !distBranchId || !distQty} className="rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 text-sm font-semibold disabled:opacity-50 transition-colors flex items-center gap-2">
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : "Kirim ke Cabang"}
           </button>
@@ -162,6 +252,53 @@ export default function ManageStockPage() {
           <button onClick={submitWaste} disabled={saving || !wasteItemId || !wasteQty} className="rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 text-sm font-semibold disabled:opacity-50 transition-colors flex items-center gap-2">
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : "Catat Waste Pusat"}
           </button>
+        </div>
+      </div>
+
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between gap-3">
+          <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">Riwayat Transfer</span>
+          <button
+            type="button"
+            onClick={() => void refreshTransferHistory()}
+            disabled={refreshingTransfers}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-900 disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshingTransfers ? "animate-spin" : ""}`} />
+            Refresh
+          </button>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 dark:bg-slate-800/60 text-left text-slate-600 dark:text-slate-300">
+              <tr>
+                <th className="px-4 py-3 font-semibold">Tanggal Kirim</th>
+                <th className="px-4 py-3 font-semibold">Item</th>
+                <th className="px-4 py-3 font-semibold">Cabang</th>
+                <th className="px-4 py-3 font-semibold">Dikirim</th>
+                <th className="px-4 py-3 font-semibold">Diterima aktual</th>
+                <th className="px-4 py-3 font-semibold">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {transfers.length === 0 ? (
+                <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-500 dark:text-slate-400">Belum ada transfer stok.</td></tr>
+              ) : transfers.map((transfer) => (
+                <tr key={transfer._id} className="border-t border-slate-200 dark:border-slate-800">
+                  <td className="px-4 py-3">{new Date(transfer.sentAt).toLocaleString("id-ID")}</td>
+                  <td className="px-4 py-3 font-medium">{transfer.itemName}</td>
+                  <td className="px-4 py-3">{transfer.branchId?.name || "—"}</td>
+                  <td className="px-4 py-3">{transfer.sentQuantity.toLocaleString("id-ID", { maximumFractionDigits: 3 })} {transfer.stockUnit}</td>
+                  <td className="px-4 py-3">{transfer.receivedQuantity === null ? "—" : `${transfer.receivedQuantity.toLocaleString("id-ID", { maximumFractionDigits: 3 })} ${transfer.stockUnit}`}</td>
+                  <td className="px-4 py-3">
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${transfer.status === "received" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300" : "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"}`}>
+                      {transfer.status === "received" ? "Diterima" : "Menunggu"}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
 
@@ -190,6 +327,110 @@ export default function ManageStockPage() {
             ))}
           </tbody>
         </table>
+        </div>
+      </div>
+
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">Batch Penerimaan Pusat</span>
+          <div className="flex items-center gap-2">
+            <select
+              value={centralBatchItemFilter}
+              onChange={(e) => { setCentralBatchItemFilter(e.target.value); setCentralBatchPage(1) }}
+              aria-label="Filter item batch pusat"
+              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs"
+            >
+              <option value="">Semua item</option>
+              {items.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
+            </select>
+            <button
+              type="button"
+              onClick={() => void loadCentralBatches()}
+              disabled={loadingCentralBatches}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingCentralBatches ? "animate-spin" : ""}`} />
+              Refresh
+            </button>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 dark:bg-slate-800/60 text-left text-slate-600 dark:text-slate-300">
+              <tr>
+                <th className="px-4 py-3 font-semibold">Batch</th>
+                <th className="px-4 py-3 font-semibold">Item / PO</th>
+                <th className="px-4 py-3 font-semibold">Diterima</th>
+                <th className="px-4 py-3 font-semibold">Sisa batch</th>
+                <th className="px-4 py-3 font-semibold">Tanggal terima</th>
+                <th className="px-4 py-3 font-semibold">Kadaluarsa</th>
+                <th className="px-4 py-3 font-semibold">Status</th>
+                <th className="px-4 py-3 font-semibold">Distribusi cabang</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loadingCentralBatches ? (
+                <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-500"><Loader2 className="w-4 h-4 inline animate-spin" /> Memuat…</td></tr>
+              ) : centralBatches.length === 0 ? (
+                <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-500 dark:text-slate-400">Belum ada batch penerimaan.</td></tr>
+              ) : centralBatches.map((batch) => (
+                <tr key={batch._id} className="border-t border-slate-200 dark:border-slate-800">
+                  <td className="px-4 py-3 font-mono text-xs">{batch.batchNumber}</td>
+                  <td className="px-4 py-3">
+                    <div className="font-medium">{batch.itemName}</div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      {batch.originType === "legacy" ? "Stok lama (tanggal/PO tidak diketahui)" : `${batch.poNumber || "PO"} · ${batch.supplier || "Supplier tidak tercatat"}`}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3">{batch.receivedStockQty.toLocaleString("id-ID", { maximumFractionDigits: 3 })} {batch.stockUnit}</td>
+                  <td className="px-4 py-3">
+                    {(batch.currentUsageQty / batch.conversionValue).toLocaleString("id-ID", { maximumFractionDigits: 3 })} {batch.stockUnit}
+                    <div className="text-xs text-slate-500 dark:text-slate-400">{batch.currentUsageQty.toLocaleString("id-ID", { maximumFractionDigits: 3 })} {batch.usageUnit}</div>
+                  </td>
+                  <td className="px-4 py-3">{batch.originType === "legacy" ? "Tidak diketahui" : new Date(batch.receivedAt).toLocaleDateString("id-ID")}</td>
+                  <td className="px-4 py-3">{batch.expirationDate ? new Date(batch.expirationDate).toLocaleDateString("id-ID") : "Tidak diketahui / tidak berlaku"}</td>
+                  <td className="px-4 py-3">{batch.status === "depleted" ? "Habis" : "Tersedia"}</td>
+                  <td className="px-4 py-3">
+                    {batch.transferAllocations.length === 0 ? "Belum dikirim" : (
+                      <ul className="space-y-1">
+                        {batch.transferAllocations.map((allocation) => (
+                          <li key={allocation.transferId}>
+                            {allocation.branchName}: {allocation.sentUsageQty.toLocaleString("id-ID", { maximumFractionDigits: 3 })} {batch.usageUnit}
+                            {" → "}
+                            {allocation.receivedUsageQty === null
+                              ? "menunggu konfirmasi"
+                              : `${allocation.receivedUsageQty.toLocaleString("id-ID", { maximumFractionDigits: 3 })} ${batch.usageUnit} diterima`}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-800 px-4 py-3 text-xs text-slate-500">
+          <span>{centralBatchTotal.toLocaleString("id-ID")} batch</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCentralBatchPage((page) => Math.max(1, page - 1))}
+              disabled={centralBatchPage <= 1 || loadingCentralBatches}
+              className="rounded-lg border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 disabled:opacity-40"
+            >
+              Sebelumnya
+            </button>
+            <span>Halaman {centralBatchPage} / {Math.max(1, Math.ceil(centralBatchTotal / 50))}</span>
+            <button
+              type="button"
+              onClick={() => setCentralBatchPage((page) => page + 1)}
+              disabled={centralBatchPage * 50 >= centralBatchTotal || loadingCentralBatches}
+              className="rounded-lg border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 disabled:opacity-40"
+            >
+              Berikutnya
+            </button>
+          </div>
         </div>
       </div>
 

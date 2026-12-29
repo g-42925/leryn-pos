@@ -11,6 +11,9 @@ import { guardBranch, guardSuperadmin, UNAUTHORIZED } from "@/lib/action-guard"
 import { resolveAdminScope } from "@/lib/auth"
 import { applyStockMovement, restoreStockAtomic } from "@/lib/inventory"
 import { logAudit } from "@/lib/audit"
+import { planCentralBatchUndo } from "@/lib/central-batch-allocation"
+import { ensureCentralBatchCoverage, restoreCentralBatchAllocations } from "@/lib/central-stock-batches"
+import { generatePoNumber } from "@/lib/po-number"
 
 export async function listPurchaseOrdersAction(accountId: string, branchId: string) {
   try {
@@ -60,7 +63,7 @@ export async function createPurchaseOrderAction(
     })
 
     const totalAmount = items.reduce((sum, item) => sum + item.quantity * item.unitCost, 0)
-    const poNumber = `PO-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${Math.floor(Math.random() * 9000 + 1000)}`
+    const poNumber = await generatePoNumber(PurchaseOrder, scope.accountId, new Date(), "createdAt")
 
     const po = await PurchaseOrder.create({
       accountId,
@@ -267,7 +270,10 @@ export async function undoWasteLogAction(accountId: string, wasteLogId: string, 
         _id: log._id,
         accountId: session.accountId,
         $expr: {
-          $lte: [{ $add: [{ $ifNull: ["$undoneQty", 0] }, quantity] }, "$quantity"],
+          $and: [
+            { $eq: [{ $ifNull: ["$undoneQty", 0] }, Number(log.undoneQty || 0)] },
+            { $lte: [{ $add: [{ $ifNull: ["$undoneQty", 0] }, quantity] }, "$quantity"] },
+          ],
         },
       },
       { $inc: { undoneQty: quantity } },
@@ -281,9 +287,51 @@ export async function undoWasteLogAction(accountId: string, wasteLogId: string, 
       if (log.location === "central") {
         const item = await PurchaseItem.findOne({ _id: log.purchaseItemId, accountId: session.accountId })
         if (!item) throw new Error("Item purchase tidak ditemukan.")
-        item.centralUsageQty = (item.centralUsageQty || 0) + quantity
-        item.centralStockQty = item.centralUsageQty / (item.conversionValue || 1)
-        await item.save()
+        const batchAllocations = Array.isArray(log.batchAllocations) ? log.batchAllocations : []
+        const batchUndo = batchAllocations.length
+          ? planCentralBatchUndo(
+              batchAllocations.map((allocation: { centralStockBatchId: unknown; batchNumber: string; usageQuantity: number }) => ({
+                centralStockBatchId: String(allocation.centralStockBatchId),
+                batchNumber: allocation.batchNumber,
+                usageQuantity: Number(allocation.usageQuantity),
+              })),
+              Number(log.undoneQty || 0),
+              quantity
+            )
+          : []
+        if (!batchUndo) throw new Error("Alokasi batch waste tidak cukup untuk jumlah undo ini.")
+
+        const updatedItem = await PurchaseItem.findOneAndUpdate(
+          { _id: item._id, accountId: session.accountId },
+          [
+            {
+              $set: {
+                centralUsageQty: { $add: [{ $ifNull: ["$centralUsageQty", 0] }, quantity] },
+                centralStockQty: {
+                  $divide: [{ $add: [{ $ifNull: ["$centralUsageQty", 0] }, quantity] }, item.conversionValue || 1],
+                },
+              },
+            },
+          ],
+          { new: true, updatePipeline: true }
+        )
+        if (!updatedItem) throw new Error("Stok pusat gagal diperbarui.")
+        try {
+          if (batchUndo.length) {
+            await restoreCentralBatchAllocations(session.accountId, batchUndo)
+          } else {
+            await ensureCentralBatchCoverage(session.accountId, updatedItem)
+          }
+        } catch (batchError) {
+          const rolledBack = await PurchaseItem.updateOne(
+            { _id: item._id, accountId: session.accountId, centralUsageQty: { $gte: quantity } },
+            { $inc: { centralUsageQty: -quantity, centralStockQty: -quantity / (item.conversionValue || 1) } }
+          )
+          if (rolledBack.matchedCount !== 1) {
+            throw new Error(`Batch waste gagal dipulihkan dan stok pusat perlu direkonsiliasi: ${(batchError as Error).message}`)
+          }
+          throw batchError
+        }
       } else {
         const item = await inventoryItem.findOne({ _id: log.inventoryItemId, accountId: session.accountId })
         if (!item) throw new Error("Item inventori tidak ditemukan.")

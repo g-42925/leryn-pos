@@ -22,6 +22,31 @@ const InventoryBatchSchema = new Schema(
       required: true,
       trim: true,
     },
+    sourceCentralBatchId: {
+      type: Schema.Types.ObjectId,
+      ref: 'CentralStockBatch',
+      default: null,
+    },
+    sourceBatchNumber: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    sourcePurchaseId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Purchase',
+      default: null,
+    },
+    sourcePurchaseOrderId: {
+      type: Schema.Types.ObjectId,
+      ref: 'CentralPurchaseOrder',
+      default: null,
+    },
+    sourcePoNumber: {
+      type: String,
+      default: "",
+      trim: true,
+    },
     expirationDate: {
       type: Date,
       default: null,
@@ -48,6 +73,7 @@ const InventoryBatchSchema = new Schema(
 );
 
 InventoryBatchSchema.index({ inventoryItemId: 1, accountId: 1, status: 1, expirationDate: 1 });
+InventoryBatchSchema.index({ accountId: 1, sourceCentralBatchId: 1 });
 
 const inventoryBatch = models.InventoryBatch || model("InventoryBatch", InventoryBatchSchema);
 

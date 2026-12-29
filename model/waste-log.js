@@ -1,5 +1,14 @@
 import { Schema, model, models } from "mongoose";
 
+const CentralWasteBatchAllocationSchema = new Schema(
+  {
+    centralStockBatchId: { type: Schema.Types.ObjectId, ref: "CentralStockBatch", required: true },
+    batchNumber: { type: String, required: true },
+    usageQuantity: { type: Number, required: true, min: 0 },
+  },
+  { _id: false }
+);
+
 const WasteLogSchema = new Schema(
   {
     accountId: { type: String, required: true, trim: true },
@@ -12,6 +21,7 @@ const WasteLogSchema = new Schema(
     quantity: { type: Number, required: true, min: 0.0001 },
     // Jumlah (dalam usageUnit) yang sudah dibatalkan/dikembalikan ke stok.
     undoneQty: { type: Number, default: 0, min: 0 },
+    batchAllocations: { type: [CentralWasteBatchAllocationSchema], default: [] },
     unit: { type: String, default: "" },
     reason: {
       type: String,

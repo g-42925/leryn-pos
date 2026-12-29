@@ -34,6 +34,6 @@ const PurchaseOrderSchema = new Schema(
 );
 
 PurchaseOrderSchema.index({ accountId: 1, branchId: 1, createdAt: -1 });
-PurchaseOrderSchema.index({ accountId: 1, poNumber: 1 });
+PurchaseOrderSchema.index({ accountId: 1, poNumber: 1 }, { unique: true, sparse: true });
 
 export default models.PurchaseOrder || model("PurchaseOrder", PurchaseOrderSchema);

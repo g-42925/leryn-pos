@@ -6,8 +6,6 @@ import AdminMenuGrid from "./AdminMenuGrid"
 import DashboardHeader from "./DashboardHeader"
 import { getAccountSession, getAdminSession } from "@/lib/auth"
 import { SESSION_COOKIE } from "@/lib/session"
-import { connectToDatabase } from "@/lib/mongodb"
-import { inventoryItem } from "@/model/inventory-item"
 import { getMenusAction } from "@/app/actions/manage-menu"
 import { getPreparedIngredientsAction } from "@/app/actions/prepared-ingredients"
 
@@ -17,21 +15,6 @@ export default async function AdminDashboard() {
 
   if (!account) redirect("/login")
   if (!admin || admin.accountId !== account.accountId) redirect("/admin-login")
-
-  await connectToDatabase()
-  const lowStockFilter: Record<string, unknown> = {
-    accountId: account.accountId,
-    reorderPoint: { $gt: 0 },
-    $expr: { $lte: ["$usageQty", "$reorderPoint"] },
-  }
-  if (admin.branchId && admin.role !== "superadmin") lowStockFilter.branchId = admin.branchId
-
-  const lowStock = await inventoryItem
-    .find(lowStockFilter)
-    .select("name usageQty usageUnit reorderPoint")
-    .sort({ usageQty: 1 })
-    .limit(5)
-    .lean()
 
   type DashboardMenu = {
     _id: string

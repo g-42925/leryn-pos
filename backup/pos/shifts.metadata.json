@@ -1,0 +1,1 @@
+{"indexes":[{"v":{"$numberInt":"2"},"key":{"_id":{"$numberInt":"1"}},"name":"_id_"},{"v":{"$numberInt":"2"},"key":{"accountId":{"$numberInt":"1"},"branchId":{"$numberInt":"1"},"staffId":{"$numberInt":"1"},"status":{"$numberInt":"1"}},"name":"accountId_1_branchId_1_staffId_1_status_1"}],"uuid":"1feb781d8fe74ce38e861b370aeb5070","collectionName":"shifts","type":"collection"}

@@ -1,13 +1,317 @@
 "use server"
 
+import { Types } from "mongoose"
 import { connectToDatabase } from "@/lib/mongodb"
 import { inventoryItem } from "@/model/inventory-item"
 import { inventoryBatch } from "@/model/inventory-batch"
 import { inventoryTransaction } from "@/model/inventory-transaction"
 import { guardAdmin, guardRead, UNAUTHORIZED } from "@/lib/action-guard"
 import PurchaseItem from "@/model/purchase-item"
+import StockTransfer from "@/model/stock-transfer"
+import { branch } from "@/model/branch"
 import WasteLog from "@/model/waste-log"
-import { resolveAdminScope } from "@/lib/auth"
+import { hasPermission, resolveAdminScope } from "@/lib/auth"
+import { logAudit } from "@/lib/audit"
+import { validateStockTransferReceipt } from "@/lib/stock-transfer"
+import { planCentralBatchAllocation } from "@/lib/central-batch-allocation"
+
+async function resolveInventoryManagerBranch(accountId: string, requestedBranchId?: string) {
+  const session = await resolveAdminScope(accountId)
+  if (!session || !hasPermission(session, "mengelola inventory")) return null
+
+  const branchId = session.role === "superadmin" ? requestedBranchId : session.branchId
+  if (!branchId || (session.role !== "superadmin" && requestedBranchId && requestedBranchId !== branchId)) {
+    return null
+  }
+
+  return { accountId: session.accountId, branchId, actorId: session.sub || "" }
+}
+
+export async function getStockTransfersForBranchAction(accountId: string, requestedBranchId?: string) {
+  try {
+    const scope = await resolveInventoryManagerBranch(accountId, requestedBranchId)
+    if (!scope) return { success: false, message: UNAUTHORIZED.message, data: [] }
+
+    await connectToDatabase()
+    const targetBranch = await branch.findOne({ _id: scope.branchId, accountId: scope.accountId }).lean()
+    if (!targetBranch) return { success: false, message: "Cabang tidak ditemukan.", data: [] }
+
+    const [pendingTransfers, receivedTransfers] = await Promise.all([
+      StockTransfer.find({
+        accountId: scope.accountId,
+        branchId: scope.branchId,
+        status: "sent",
+      }).sort({ sentAt: -1 }).lean(),
+      StockTransfer.find({
+        accountId: scope.accountId,
+        branchId: scope.branchId,
+        status: "received",
+      }).sort({ receivedAt: -1 }).limit(20).lean(),
+    ])
+    const transfers = [...pendingTransfers, ...receivedTransfers]
+      .sort((a, b) => new Date(b.sentAt).getTime() - new Date(a.sentAt).getTime())
+
+    return { success: true, data: JSON.parse(JSON.stringify(transfers)) }
+  } catch (error: unknown) {
+    return { success: false, message: (error as Error).message, data: [] }
+  }
+}
+
+export async function receiveStockTransferAction(
+  accountId: string,
+  requestedBranchId: string,
+  transferId: string,
+  receivedQuantity: number,
+  receiptNotes = ""
+) {
+  try {
+    const scope = await resolveInventoryManagerBranch(accountId, requestedBranchId)
+    if (!scope) return UNAUTHORIZED
+
+    const quantity = Number(receivedQuantity)
+    const notes = String(receiptNotes || "").trim()
+    await connectToDatabase()
+    const targetBranch = await branch.findOne({ _id: scope.branchId, accountId: scope.accountId }).lean()
+    if (!targetBranch) return { success: false, message: "Cabang tidak ditemukan." }
+
+    const transfer = await StockTransfer.findOne({
+      _id: transferId,
+      accountId: scope.accountId,
+      branchId: scope.branchId,
+      status: "sent",
+    })
+    if (!transfer) {
+      return { success: false, message: "Transfer tidak ditemukan atau sudah dikonfirmasi." }
+    }
+    const quantityError = validateStockTransferReceipt(
+      transfer.sentQuantity,
+      quantity,
+      transfer.isContinuousWeight,
+      notes
+    )
+    if (quantityError) return { success: false, message: quantityError }
+
+    const shippedAllocations = Array.isArray(transfer.batchAllocations) ? transfer.batchAllocations : []
+    const receivedUsageQty = quantity * transfer.conversionValue
+    const plannedReceipt = shippedAllocations.length
+      ? planCentralBatchAllocation(
+          shippedAllocations.map((allocation: {
+            centralStockBatchId: unknown
+            batchNumber: string
+            usageQuantity: number
+            expirationDate?: Date | null
+            receivedAt?: Date | null
+          }) => ({
+            _id: String(allocation.centralStockBatchId),
+            batchNumber: allocation.batchNumber,
+            currentUsageQty: Number(allocation.usageQuantity),
+            expirationDate: allocation.expirationDate || null,
+            receivedAt: allocation.receivedAt || null,
+          })),
+          receivedUsageQty,
+          transfer.conversionValue
+        )
+      : []
+    if (shippedAllocations.length && !plannedReceipt) {
+      return { success: false, message: "Alokasi batch transfer tidak cukup untuk jumlah yang diterima." }
+    }
+    const batchReceiptAllocations = plannedReceipt
+      ? plannedReceipt.map((allocation) => {
+          const source = shippedAllocations.find((entry: {
+            centralStockBatchId: unknown
+            purchaseId?: unknown
+            purchaseOrderId?: unknown
+            poNumber?: string
+            receivedAt?: Date | null
+          }) =>
+            String(entry.centralStockBatchId) === allocation.centralStockBatchId)
+          return {
+            ...allocation,
+            purchaseId: source?.purchaseId || null,
+            purchaseOrderId: source?.purchaseOrderId || null,
+            poNumber: source?.poNumber || "",
+            receivedAt: source?.receivedAt || null,
+          }
+        })
+      : []
+
+    const claimedTransfer = await StockTransfer.findOneAndUpdate(
+      {
+        _id: transfer._id,
+        accountId: scope.accountId,
+        branchId: scope.branchId,
+        status: "sent",
+      },
+      {
+        $set: {
+          status: "received",
+          receivedQuantity: quantity,
+          receiptNotes: notes,
+          receivedBy: scope.actorId,
+          receivedAt: new Date(),
+          batchReceiptAllocations,
+        },
+      },
+      { new: true }
+    )
+    if (!claimedTransfer) {
+      return { success: false, message: "Transfer sudah dikonfirmasi oleh pengguna lain." }
+    }
+
+    let branchItemId: Types.ObjectId | null = null
+    const batchIds: Types.ObjectId[] = []
+    let stockApplied = false
+    try {
+      if (quantity > 0) {
+        const usageAmount = quantity * transfer.conversionValue
+        const branchItem = await inventoryItem.findOneAndUpdate(
+          {
+            accountId: scope.accountId,
+            branchId: scope.branchId,
+            purchaseItemId: transfer.purchaseItemId,
+          },
+          {
+            $setOnInsert: {
+              accountId: scope.accountId,
+              branchId: scope.branchId,
+              purchaseItemId: transfer.purchaseItemId,
+              name: transfer.itemName,
+              stockUnit: transfer.stockUnit,
+              usageUnit: transfer.usageUnit,
+              conversionValue: transfer.conversionValue,
+              hasExpiry: transfer.hasExpiry,
+              isContinuousWeight: transfer.isContinuousWeight,
+              stockQty: 0,
+              usageQty: 0,
+            },
+            $set: { costPerUsageUnit: transfer.costPerUsageUnit },
+          },
+          { new: true, upsert: true, setDefaultsOnInsert: true }
+        )
+        if (!branchItem) throw new Error("Item inventory cabang gagal disiapkan.")
+        branchItemId = branchItem._id
+
+        if (transfer.hasExpiry && shippedAllocations.length) {
+          for (const [index, allocation] of batchReceiptAllocations.entries()) {
+            const batch = await inventoryBatch.create({
+              inventoryItemId: branchItem._id,
+              accountId: scope.accountId,
+              branchId: scope.branchId,
+              batchNumber: `DIST-${transfer._id}-${index + 1}`,
+              sourceCentralBatchId: allocation.centralStockBatchId,
+              sourceBatchNumber: allocation.batchNumber,
+              sourcePurchaseId: allocation.purchaseId,
+              sourcePurchaseOrderId: allocation.purchaseOrderId,
+              sourcePoNumber: allocation.poNumber,
+              expirationDate: allocation.expirationDate,
+              initialUsageQty: allocation.usageQuantity,
+              currentUsageQty: allocation.usageQuantity,
+              status: "active",
+            })
+            batchIds.push(batch._id)
+          }
+        } else if (transfer.hasExpiry) {
+          const batch = await inventoryBatch.create({
+            inventoryItemId: branchItem._id,
+            accountId: scope.accountId,
+            branchId: scope.branchId,
+            batchNumber: `DIST-${transfer._id}`,
+            expirationDate: transfer.expirationDate,
+            initialUsageQty: usageAmount,
+            currentUsageQty: usageAmount,
+            status: "active",
+          })
+          batchIds.push(batch._id)
+        }
+
+        const updated = await inventoryItem.updateOne(
+          { _id: branchItem._id, accountId: scope.accountId, branchId: scope.branchId },
+          {
+            $inc: { usageQty: usageAmount, stockQty: quantity },
+            $set: { costPerUsageUnit: transfer.costPerUsageUnit },
+          }
+        )
+        if (updated.matchedCount !== 1) throw new Error("Stok item cabang gagal diperbarui.")
+        stockApplied = true
+
+        await inventoryTransaction.create({
+          inventoryItemId: branchItem._id,
+          inventoryBatchId: batchIds[0] || null,
+          accountId: scope.accountId,
+          branchId: scope.branchId,
+          type: "in",
+          amount: quantity,
+          source: "DISTRIBUSI PUSAT",
+          isEditable: false,
+        })
+      }
+    } catch (error) {
+      const rollbackErrors: string[] = []
+      if (stockApplied && branchItemId) {
+        try {
+          const rolledBack = await inventoryItem.updateOne(
+            { _id: branchItemId, accountId: scope.accountId, branchId: scope.branchId },
+            { $inc: { usageQty: -(quantity * transfer.conversionValue), stockQty: -quantity } }
+          )
+          if (rolledBack.matchedCount !== 1) throw new Error("stok inventory cabang tidak dapat dipulihkan")
+        } catch (rollbackError) {
+          rollbackErrors.push((rollbackError as Error).message)
+        }
+      }
+      for (const batchId of batchIds) {
+        try {
+          await inventoryBatch.deleteOne({ _id: batchId, accountId: scope.accountId })
+        } catch (rollbackError) {
+          rollbackErrors.push((rollbackError as Error).message)
+        }
+      }
+      try {
+        const reverted = await StockTransfer.updateOne(
+          { _id: transfer._id, status: "received", receivedBy: scope.actorId },
+          {
+            $set: {
+              status: "sent",
+              receivedQuantity: null,
+              receiptNotes: "",
+              receivedBy: "",
+              receivedAt: null,
+              batchReceiptAllocations: [],
+            },
+          }
+        )
+        if (reverted.matchedCount !== 1) rollbackErrors.push("status transfer tidak dapat dipulihkan")
+      } catch (rollbackError) {
+        rollbackErrors.push((rollbackError as Error).message)
+      }
+      if (rollbackErrors.length) {
+        throw new Error(`Penerimaan gagal dan rekonsiliasi manual diperlukan: ${rollbackErrors.join("; ")}`)
+      }
+      throw error
+    }
+
+    await logAudit({
+      accountId: scope.accountId,
+      branchId: scope.branchId,
+      actorType: "admin",
+      actorId: scope.actorId,
+      action: "stock.transfer_received",
+      entity: "stock_transfer",
+      entityId: String(transfer._id),
+      details: {
+        itemName: transfer.itemName,
+        sentQuantity: transfer.sentQuantity,
+        receivedQuantity: quantity,
+        unit: transfer.stockUnit,
+        notes,
+        batchNumbers: batchReceiptAllocations.map((allocation) => allocation.batchNumber),
+      },
+    })
+
+    return { success: true }
+  } catch (error: unknown) {
+    return { success: false, message: (error as Error).message }
+  }
+}
 
 export async function getInventoryItemsAction(accountId: string) {
   const scope = await guardRead(accountId)
@@ -193,7 +497,7 @@ export async function getInventoryBatchesAction(itemId: string, accountId: strin
     accountId = scope
 
     await connectToDatabase()
-    const batches = await inventoryBatch.find({ inventoryItemId: itemId, accountId, status: 'active' }).sort({ createdAt: -1 }).lean()
+    const batches = await inventoryBatch.find({ inventoryItemId: itemId, accountId }).sort({ createdAt: -1 }).lean()
 
     return { success: true, data: JSON.parse(JSON.stringify(batches)) }
   } catch (error: any) {

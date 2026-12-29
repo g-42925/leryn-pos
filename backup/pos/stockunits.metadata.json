@@ -1,0 +1,1 @@
+{"indexes":[{"v":{"$numberInt":"2"},"key":{"_id":{"$numberInt":"1"}},"name":"_id_"},{"v":{"$numberInt":"2"},"key":{"accountId":{"$numberInt":"1"},"stockUnit":{"$numberInt":"1"},"usageUnit":{"$numberInt":"1"}},"name":"accountId_1_stockUnit_1_usageUnit_1","unique":true}],"uuid":"38745fcf979a459db79a70406ea6487f","collectionName":"stockunits","type":"collection"}

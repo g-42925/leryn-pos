@@ -1,10 +1,20 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import { Truck, Loader2, Plus, ClipboardList, ArrowLeft, X, Pencil } from "lucide-react"
+import { Truck, Loader2, Plus, ClipboardList, ArrowLeft, X, Pencil, PackageCheck } from "lucide-react"
 import useGlobalState from "@/store/global"
-import { createPurchaseItemAction, createStockUnitAction, getPurchaseItemsAction, getStockUnitsAction, listPurchasesAction, recordPurchaseAction, updatePurchaseItemAction, updatePurchaseRecordAction } from "@/app/actions/purchase"
+import {
+  createPurchaseItemAction,
+  createStockUnitAction,
+  getPurchaseItemsAction,
+  getStockUnitsAction,
+  listPurchasesAction,
+  receivePurchasePartialAction,
+  recordPurchaseOrderAction,
+  updatePurchaseItemAction,
+  updatePurchaseRecordAction,
+} from "@/app/actions/purchase"
 
 interface UnitOption {
   key: string
@@ -145,20 +155,38 @@ interface PurchaseItemRow {
 
 interface PurchaseRow {
   _id: string
+  poNumber: string
   itemName: string
   purchaseDate: string
   supplier: string
   quantity: number
+  receivedQuantity: number
   stockUnit: string
   usageQty: number
   unitPrice: number
   costPerUsageUnit: number
   totalCost: number
+  hasExpiry: boolean
   previousAverageCost: number
   newAverageCost: number
   expirationDate?: string | null
   notes?: string
   isLatest?: boolean
+  isGroupedOrder?: boolean
+  receipts?: Array<{
+    quantity: number
+    receivedAt: string
+    expirationDate?: string | null
+    notes?: string
+  }>
+}
+
+interface PurchaseDraftLine {
+  key: string
+  purchaseItemId: string
+  quantity: string
+  unitPrice: string
+  expirationDate: string
 }
 
 const fieldClass = "w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-slate-900 dark:text-slate-50 placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
@@ -171,6 +199,7 @@ export default function PurchasePage() {
   const [purchases, setPurchases] = useState<PurchaseRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
+  const [successMessage, setSuccessMessage] = useState("")
 
   const [showNewItem, setShowNewItem] = useState(false)
   const [newName, setNewName] = useState("")
@@ -186,12 +215,13 @@ export default function PurchasePage() {
   const [editError, setEditError] = useState("")
 
   const [recItemId, setRecItemId] = useState("")
-  const [recQuantity, setRecQuantity] = useState("")
-  const [recUnitPrice, setRecUnitPrice] = useState("")
+  const [recLines, setRecLines] = useState<PurchaseDraftLine[]>([
+    { key: "line-1", purchaseItemId: "", quantity: "", unitPrice: "", expirationDate: "" },
+  ])
   const [recSupplier, setRecSupplier] = useState("")
   const [recDate, setRecDate] = useState(() => new Date().toISOString().slice(0, 10))
-  const [recExpiry, setRecExpiry] = useState("")
   const [recNotes, setRecNotes] = useState("")
+  const nextLineKey = useRef(1)
   const [saving, setSaving] = useState(false)
 
   const [editingPurchase, setEditingPurchase] = useState<PurchaseRow | null>(null)
@@ -202,6 +232,13 @@ export default function PurchasePage() {
   const [epExpiry, setEpExpiry] = useState("")
   const [epNotes, setEpNotes] = useState("")
   const [epError, setEpError] = useState("")
+
+  const [receivingPurchase, setReceivingPurchase] = useState<PurchaseRow | null>(null)
+  const [rpQuantity, setRpQuantity] = useState("")
+  const [rpDate, setRpDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [rpExpiry, setRpExpiry] = useState("")
+  const [rpNotes, setRpNotes] = useState("")
+  const [rpError, setRpError] = useState("")
 
   const load = useCallback(async () => {
     if (!accountId) return
@@ -295,23 +332,56 @@ export default function PurchasePage() {
   }
 
   const submitPurchase = async () => {
-    if (!accountId || !recItemId) return
+    if (!accountId) return
     setError("")
+    setSuccessMessage("")
     setSaving(true)
     try {
-      const res = await recordPurchaseAction(accountId, {
-        purchaseItemId: recItemId,
-        quantity: Number(recQuantity),
-        unitPrice: Number(recUnitPrice),
+      const res = await recordPurchaseOrderAction(accountId, {
+        items: recLines.map((line) => ({
+          purchaseItemId: line.purchaseItemId,
+          quantity: Number(line.quantity),
+          unitPrice: Number(line.unitPrice),
+          expirationDate: line.expirationDate || undefined,
+        })),
         supplier: recSupplier,
         purchaseDate: recDate,
-        expirationDate: recExpiry || undefined,
         notes: recNotes,
       })
       if (!res.success) { setError(res.message || "Terjadi kesalahan"); return }
-      setRecQuantity(""); setRecUnitPrice(""); setRecNotes(""); setRecExpiry("")
+      setSuccessMessage(`PO ${res.data.order.poNumber} berhasil dibuat dengan ${recLines.length} item.`)
+      setRecLines([{ key: `line-${++nextLineKey.current}`, purchaseItemId: "", quantity: "", unitPrice: "", expirationDate: "" }])
+      setRecNotes("")
       await load()
       await loadPurchases(recItemId)
+    } finally { setSaving(false) }
+  }
+
+  const openReceiveModal = (purchase: PurchaseRow) => {
+    const remaining = Math.max(0, purchase.quantity - (purchase.receivedQuantity || 0))
+    setReceivingPurchase(purchase)
+    setRpQuantity(String(remaining))
+    setRpDate(new Date().toISOString().slice(0, 10))
+    setRpExpiry("")
+    setRpNotes("")
+    setRpError("")
+  }
+
+  const submitPartialReceive = async () => {
+    if (!accountId || !receivingPurchase) return
+    setRpError("")
+    setSaving(true)
+    try {
+      const res = await receivePurchasePartialAction(accountId, receivingPurchase._id, {
+        quantity: Number(rpQuantity),
+        receivedAt: rpDate,
+        expirationDate: rpExpiry || undefined,
+        notes: rpNotes,
+      })
+      if (!res.success) { setRpError(res.message || "Gagal menerima barang."); return }
+      setReceivingPurchase(null)
+      await load()
+      if (recItemId) await loadPurchases(recItemId)
     } finally { setSaving(false) }
   }
 
@@ -346,7 +416,9 @@ export default function PurchasePage() {
     } finally { setSaving(false) }
   }
 
-  const recItem = items.find((i) => i._id === recItemId)
+  const updateDraftLine = (key: string, patch: Partial<PurchaseDraftLine>) => {
+    setRecLines((current) => current.map((line) => line.key === key ? { ...line, ...patch } : line))
+  }
 
   if (loading && items.length === 0 && !error) {
     return (
@@ -366,8 +438,8 @@ export default function PurchasePage() {
                 <ArrowLeft size={16} className="mr-1" /> Kembali ke Dashboard
               </Link>
             </div>
-            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Purchase</h1>
-            <p className="text-slate-600 dark:text-slate-400 mt-2">Kelola item purchase dan catat pembelian pusat (HPP harga rata-rata).</p>
+            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Purchase Order</h1>
+            <p className="text-slate-600 dark:text-slate-400 mt-2">Kelola item purchase dan purchase order pusat (HPP diperbarui saat barang diterima).</p>
           </div>
           <div className="flex items-center gap-4 shrink-0">
             <button
@@ -386,6 +458,11 @@ export default function PurchasePage() {
         {error && (
           <div className="p-4 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded-xl text-sm font-medium border border-red-200 dark:border-red-800">
             {error}
+          </div>
+        )}
+        {successMessage && (
+          <div className="p-4 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300 rounded-xl text-sm font-medium border border-emerald-200 dark:border-emerald-800">
+            {successMessage}
           </div>
         )}
 
@@ -528,51 +605,14 @@ export default function PurchasePage() {
         </section>
 
         <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5">
-          <h2 className="text-xl font-bold flex items-center gap-2"><ClipboardList className="w-5 h-5" /> Catat Pembelian</h2>
+          <h2 className="text-xl font-bold flex items-center gap-2"><ClipboardList className="w-5 h-5" /> Buat Purchase Order Pusat</h2>
           <form
             onSubmit={(e) => { e.preventDefault(); submitPurchase() }}
             className="space-y-5"
           >
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              <div className="space-y-2 md:col-span-3">
-                <label className={labelClass}>Item purchase</label>
-                <select
-                  value={recItemId}
-                  onChange={(e) => { setRecItemId(e.target.value); loadPurchases(e.target.value) }}
-                  className={fieldClass}
-                >
-                  <option value="" disabled className="dark:bg-slate-900">Pilih item purchase</option>
-                  {items.map((i) => (
-                    <option key={i._id} value={i._id} className="dark:bg-slate-900">{i.name}</option>
-                  ))}
-                </select>
-              </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div className="space-y-2">
-                <label className={labelClass}>Jumlah ({recItem?.stockUnit || "satuan"})</label>
-                <input
-                  value={recQuantity}
-                  onChange={(e) => setRecQuantity(e.target.value)}
-                  type="number"
-                  min="0"
-                  step={recItem?.isContinuousWeight ? "0.001" : "1"}
-                  placeholder="0"
-                  className={fieldClass}
-                />
-              </div>
-              <div className="space-y-2">
-                <label className={labelClass}>Harga per {recItem?.stockUnit || "satuan"}</label>
-                <input
-                  value={recUnitPrice}
-                  onChange={(e) => setRecUnitPrice(e.target.value)}
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="0"
-                  className={fieldClass}
-                />
-              </div>
-              <div className="space-y-2">
-                <label className={labelClass}>Tanggal pembelian</label>
+                <label className={labelClass}>Tanggal PO</label>
                 <input
                   value={recDate}
                   onChange={(e) => setRecDate(e.target.value)}
@@ -589,25 +629,7 @@ export default function PurchasePage() {
                   className={fieldClass}
                 />
               </div>
-              {recItem?.hasExpiry ? (
-                <div className="space-y-2">
-                  <label className={labelClass}>Tanggal kadaluarsa</label>
-                  <input
-                    value={recExpiry}
-                    onChange={(e) => setRecExpiry(e.target.value)}
-                    type="date"
-                    className={fieldClass}
-                  />
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <label className={labelClass}>Tanggal kadaluarsa</label>
-                  <div className="w-full px-4 py-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-slate-400 text-sm">
-                    Item ini tidak memakai kadaluarsa
-                  </div>
-                </div>
-              )}
-              <div className="space-y-2 md:col-span-2">
+              <div className="space-y-2">
                 <label className={labelClass}>Catatan (opsional)</label>
                 <input
                   value={recNotes}
@@ -617,52 +639,172 @@ export default function PurchasePage() {
                 />
               </div>
             </div>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="font-bold">Item dalam PO</h3>
+                <button
+                  type="button"
+                  onClick={() => setRecLines((current) => [
+                    ...current,
+                    { key: `line-${++nextLineKey.current}`, purchaseItemId: "", quantity: "", unitPrice: "", expirationDate: "" },
+                  ])}
+                  disabled={saving || recLines.length >= 50}
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+                >
+                  <Plus className="w-4 h-4" /> Tambah Item
+                </button>
+              </div>
+              {recLines.map((line, index) => {
+                const lineItem = items.find((item) => item._id === line.purchaseItemId)
+                return (
+                  <div key={line.key} className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-semibold">Item {index + 1}</span>
+                      {recLines.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setRecLines((current) => current.filter((entry) => entry.key !== line.key))}
+                          disabled={saving}
+                          className="inline-flex items-center gap-1 text-sm font-medium text-rose-600 hover:text-rose-700 disabled:opacity-50"
+                        >
+                          <X className="w-4 h-4" /> Hapus
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-2 md:col-span-2">
+                        <label className={labelClass}>Item purchase</label>
+                        <select
+                          value={line.purchaseItemId}
+                          onChange={(e) => updateDraftLine(line.key, {
+                            purchaseItemId: e.target.value,
+                            expirationDate: "",
+                          })}
+                          className={fieldClass}
+                        >
+                          <option value="">Pilih item purchase</option>
+                          {items.filter((item) =>
+                            item._id === line.purchaseItemId ||
+                            !recLines.some((other) => other.key !== line.key && other.purchaseItemId === item._id)
+                          ).map((item) => (
+                            <option key={item._id} value={item._id}>{item.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-2">
+                        <label className={labelClass}>Jumlah ({lineItem?.stockUnit || "satuan"})</label>
+                        <input
+                          value={line.quantity}
+                          onChange={(e) => updateDraftLine(line.key, { quantity: e.target.value })}
+                          type="number"
+                          min="0"
+                          step={lineItem?.isContinuousWeight ? "0.001" : "1"}
+                          placeholder="0"
+                          className={fieldClass}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <label className={labelClass}>Harga per {lineItem?.stockUnit || "satuan"}</label>
+                        <input
+                          value={line.unitPrice}
+                          onChange={(e) => updateDraftLine(line.key, { unitPrice: e.target.value })}
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="0"
+                          className={fieldClass}
+                        />
+                      </div>
+                      {lineItem?.hasExpiry && (
+                        <div className="space-y-2">
+                          <label className={labelClass}>Tanggal kadaluarsa</label>
+                          <input
+                            value={line.expirationDate}
+                            onChange={(e) => updateDraftLine(line.key, { expirationDate: e.target.value })}
+                            type="date"
+                            className={fieldClass}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
             <div className="flex justify-end">
               <button
                 type="submit"
-                disabled={saving || !recItemId || !recQuantity || !recUnitPrice}
+                disabled={saving || recLines.some((line) => !line.purchaseItemId || !line.quantity || line.unitPrice === "")}
                 className="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold disabled:opacity-50 transition-colors flex items-center gap-2 shadow-md"
               >
-                {saving && <Loader2 className="w-4 h-4 animate-spin" />} Catat Pembelian
+                {saving && <Loader2 className="w-4 h-4 animate-spin" />} Buat PO
               </button>
             </div>
           </form>
 
+          <div className="space-y-3">
+            <div className="max-w-sm space-y-2">
+              <label className={labelClass}>Riwayat PO per item</label>
+              <select
+                value={recItemId}
+                onChange={(e) => { setRecItemId(e.target.value); loadPurchases(e.target.value) }}
+                className={fieldClass}
+              >
+                <option value="">Pilih item untuk melihat riwayat</option>
+                {items.map((item) => (
+                  <option key={item._id} value={item._id}>{item.name}</option>
+                ))}
+              </select>
+            </div>
           {purchases.length > 0 && (
             <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
               <table className="w-full text-sm sm:min-w-[620px]">
                 <thead className="bg-slate-100 dark:bg-slate-800/60 text-left text-slate-900 [&_th]:whitespace-nowrap">
                   <tr>
+                    <th className="px-4 py-3 font-semibold">PO Number</th>
                     <th className="px-4 py-3 font-semibold">Tanggal</th>
                     <th className="px-4 py-3 font-semibold">Qty</th>
+                    <th className="px-4 py-3 font-semibold">Diterima</th>
                     <th className="px-4 py-3 font-semibold">Harga/satuan</th>
                     <th className="px-4 py-3 font-semibold">Total</th>
-                    <th className="px-4 py-3 font-semibold hidden sm:table-cell">HPP lama → baru</th>
                     <th className="px-4 py-3 font-semibold text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
                   {purchases.map((p) => (
                     <tr key={p._id} className="border-t border-slate-200 dark:border-slate-800">
+                      <td className="px-4 py-3 font-bold">{p.poNumber}</td>
                       <td className="px-4 py-3">{new Date(p.purchaseDate).toLocaleDateString("id-ID")}</td>
                       <td className="px-4 py-3">{p.quantity} {p.stockUnit}</td>
+                      <td className="px-4 py-3">{(p.receivedQuantity || 0).toLocaleString("id-ID")} {p.stockUnit}</td>
                       <td className="px-4 py-3">{p.unitPrice.toLocaleString("id-ID")}</td>
                       <td className="px-4 py-3">{p.totalCost.toLocaleString("id-ID")}</td>
-                      <td className="px-4 py-3 hidden sm:table-cell">{p.previousAverageCost.toLocaleString("id-ID", { maximumFractionDigits: 2 })} → {p.newAverageCost.toLocaleString("id-ID", { maximumFractionDigits: 2 })}</td>
-                      <td className="px-4 py-3 text-right">
-                        {p.isLatest ? (
-                          <button
-                            type="button"
-                            onClick={() => startEditPurchase(p)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                          >
-                            <Pencil className="w-3.5 h-3.5" /> Edit
-                          </button>
-                        ) : (
-                          <span className="text-xs text-slate-400 dark:text-slate-500" title="Hanya catatan pembelian terakhir yang dapat diedit">
-                            Terkunci
-                          </span>
-                        )}
+                      <td className="px-4 py-3">
+                        <div className="flex justify-end gap-2">
+                          {p.receivedQuantity < p.quantity ? (
+                            <button
+                              type="button"
+                              onClick={() => openReceiveModal(p)}
+                              disabled={saving}
+                              className="inline-flex items-center justify-center rounded-lg bg-emerald-600 p-2 text-white hover:bg-emerald-700 disabled:opacity-50"
+                              title="Terima partial"
+                              aria-label={`Terima partial untuk PO ${p.poNumber}`}
+                            >
+                              <PackageCheck className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          ) : (
+                            <span className="self-center text-xs font-semibold text-emerald-700 dark:text-emerald-400">Lengkap</span>
+                          )}
+                          {p.receivedQuantity === 0 && p.isLatest && !p.isGroupedOrder && (
+                            <button
+                              type="button"
+                              onClick={() => startEditPurchase(p)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -670,7 +812,96 @@ export default function PurchasePage() {
               </table>
             </div>
           )}
+          </div>
         </section>
+
+        {receivingPurchase && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-xl space-y-5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xl font-bold">Terima Penerimaan Partial</h2>
+                <button
+                  type="button"
+                  onClick={() => setReceivingPurchase(null)}
+                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+                  aria-label="Tutup"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <p className="text-sm text-slate-600 dark:text-slate-400">
+                {receivingPurchase.poNumber} · {receivingPurchase.itemName}
+                <br />
+                Sisa PO: {(receivingPurchase.quantity - (receivingPurchase.receivedQuantity || 0)).toLocaleString("id-ID")} {receivingPurchase.stockUnit}
+              </p>
+              {rpError && (
+                <div className="p-3 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded-xl text-sm font-medium border border-red-200 dark:border-red-800">
+                  {rpError}
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className={labelClass}>Jumlah diterima ({receivingPurchase.stockUnit})</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={rpQuantity}
+                    onChange={(e) => setRpQuantity(e.target.value)}
+                    className={fieldClass}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className={labelClass}>Tanggal penerimaan</label>
+                  <input
+                    type="date"
+                    value={rpDate}
+                    onChange={(e) => setRpDate(e.target.value)}
+                    className={fieldClass}
+                  />
+                </div>
+                {receivingPurchase.hasExpiry && (
+                  <div className="space-y-2">
+                    <label className={labelClass}>Tanggal kadaluarsa</label>
+                    <input
+                      type="date"
+                      value={rpExpiry}
+                      onChange={(e) => setRpExpiry(e.target.value)}
+                      required
+                      className={fieldClass}
+                    />
+                  </div>
+                )}
+                <div className="space-y-2 sm:col-span-2">
+                  <label className={labelClass}>Catatan penerimaan</label>
+                  <input
+                    value={rpNotes}
+                    onChange={(e) => setRpNotes(e.target.value)}
+                    placeholder="Contoh: diterima dari ekspedisi"
+                    className={fieldClass}
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setReceivingPurchase(null)}
+                  className="px-5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 font-medium"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={submitPartialReceive}
+                  disabled={saving || !rpQuantity || Number(rpQuantity) <= 0 || (receivingPurchase.hasExpiry && !rpExpiry)}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-50 flex items-center gap-2"
+                >
+                  {saving && <Loader2 className="w-4 h-4 animate-spin" />} Terima Barang
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {editingPurchase && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -687,7 +918,7 @@ export default function PurchasePage() {
                 </button>
               </div>
               <p className="text-sm text-slate-600 dark:text-slate-400">
-                {editingPurchase.itemName} — perubahan akan menghitung ulang stok pusat dan HPP rata-rata.
+                {editingPurchase.itemName} — ubah detail PO sebelum barang diterima.
               </p>
               {epError && (
                 <div className="p-3 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 rounded-xl text-sm font-medium border border-red-200 dark:border-red-800">
@@ -724,7 +955,7 @@ export default function PurchasePage() {
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <label className={labelClass}>Tanggal pembelian</label>
+                    <label className={labelClass}>Tanggal PO</label>
                     <input
                       type="date"
                       value={epDate}

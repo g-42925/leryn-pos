@@ -1,14 +1,15 @@
 "use client"
 
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useCallback } from "react"
 import Link from "next/link"
 import { PackageOpen, Plus, Loader2, RefreshCw, ArrowDownCircle, Calendar, List, Layers, CookingPot, Check } from "lucide-react"
 import useGlobalState from "@/store/global"
-import { getInventoryItemsAction, updateStockAction, getInventoryBatchesAction, setReorderPointAction, setAdditionalMenuAvailabilityAction } from "@/app/actions/manage-inventory"
+import { getInventoryItemsAction, updateStockAction, getInventoryBatchesAction, setReorderPointAction, setAdditionalMenuAvailabilityAction, getStockTransfersForBranchAction, receiveStockTransferAction } from "@/app/actions/manage-inventory"
 import { getBranchesAction } from "@/app/actions/manage-branch"
 import { getPreparedIngredientsAction } from "@/app/actions/prepared-ingredients"
 import { convertRawToPreparedStockAction } from "@/app/actions/prepared-stock"
 import { computePreparedYieldQty } from "@/lib/prepared-ingredient"
+import { validateStockTransferReceipt } from "@/lib/stock-transfer"
 
 interface PreparedOption {
   _id: string
@@ -19,6 +20,19 @@ interface PreparedOption {
   price: number
   yieldPercent?: number
   sourcePurchaseItemId?: string | null
+}
+
+interface StockTransferRow {
+  _id: string
+  itemName: string
+  stockUnit: string
+  sentQuantity: number
+  receivedQuantity: number | null
+  status: "sent" | "received"
+  sentAt: string
+  expirationDate: string | null
+  isContinuousWeight: boolean
+  receiptNotes: string
 }
 
 const UNIT_LABELS: Record<string, string> = {
@@ -225,8 +239,13 @@ export default function ManageInventoryPage() {
 
   const [filterBranchId, setFilterBranchId] = useState("")
   const [error, setError] = useState("")
+  const [activeView, setActiveView] = useState<"stock" | "receipts">("stock")
 
   const [preparedOptions, setPreparedOptions] = useState<PreparedOption[]>([])
+  const [transfers, setTransfers] = useState<StockTransferRow[]>([])
+  const [receiptQuantities, setReceiptQuantities] = useState<Record<string, string>>({})
+  const [receiptNotes, setReceiptNotes] = useState<Record<string, string>>({})
+  const [receivingTransferId, setReceivingTransferId] = useState("")
 
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null)
   const [itemBatches, setItemBatches] = useState<any[]>([])
@@ -248,6 +267,64 @@ export default function ManageInventoryPage() {
       setError(e.message)
     } finally {
       setLoading(false)
+    }
+  }
+
+  const transferBranchId = isSuperadmin ? filterBranchId : String(userBranch || "")
+  const loadTransfers = useCallback(async () => {
+    if (!accountId || !canManageInventory || !transferBranchId) {
+      setTransfers([])
+      return
+    }
+
+    try {
+      const result = await getStockTransfersForBranchAction(accountId, transferBranchId)
+      if (result.success) {
+        setTransfers(result.data || [])
+      } else {
+        setError(result.message || "Gagal memuat transfer stok.")
+      }
+    } catch (e: any) {
+      console.error(e)
+      setError(e.message || "Gagal memuat transfer stok.")
+    }
+  }, [accountId, canManageInventory, transferBranchId])
+  const pendingTransfers = transfers.filter((transfer) => transfer.status === "sent")
+  const pendingTransferCount = pendingTransfers.length
+
+  useEffect(() => {
+    if (hasHydrated) void loadTransfers()
+  }, [hasHydrated, loadTransfers])
+
+  const handleReceiveTransfer = async (transfer: StockTransferRow) => {
+    if (!accountId || !transferBranchId) return
+    const quantity = Number(receiptQuantities[transfer._id] ?? transfer.sentQuantity)
+    const notes = receiptNotes[transfer._id] || ""
+    const validationError = validateStockTransferReceipt(
+      transfer.sentQuantity,
+      quantity,
+      transfer.isContinuousWeight,
+      notes
+    )
+    if (validationError) {
+      setError(validationError)
+      return
+    }
+
+    setError("")
+    setReceivingTransferId(transfer._id)
+    try {
+      const result = await receiveStockTransferAction(accountId, transferBranchId, transfer._id, quantity, notes)
+      if (!result.success) {
+        setError(result.message || "Gagal mengonfirmasi penerimaan.")
+        return
+      }
+      await Promise.all([loadData(), loadTransfers()])
+    } catch (e: any) {
+      console.error(e)
+      setError(e.message || "Gagal mengonfirmasi penerimaan.")
+    } finally {
+      setReceivingTransferId("")
     }
   }
 
@@ -347,6 +424,45 @@ export default function ManageInventoryPage() {
 
         <section className="space-y-4">
           {error && <div className="text-red-500 text-sm font-medium">{error}</div>}
+
+          <div className="grid grid-cols-2 gap-3" role="group" aria-label="Tampilan raw stock">
+            <button
+              type="button"
+              aria-pressed={activeView === "stock"}
+              onClick={() => setActiveView("stock")}
+              className={`flex items-center justify-center gap-2 px-5 py-3 rounded-xl border font-semibold text-sm transition-colors ${
+                activeView === "stock"
+                  ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
+                  : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-indigo-300"
+              }`}
+            >
+              <PackageOpen size={18} /> Stok
+            </button>
+            <button
+              type="button"
+              aria-pressed={activeView === "receipts"}
+              onClick={() => setActiveView("receipts")}
+              className={`flex items-center justify-center gap-2 px-5 py-3 rounded-xl border font-semibold text-sm transition-colors ${
+                activeView === "receipts"
+                  ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
+                  : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-indigo-300"
+              }`}
+            >
+              <Check size={18} /> Penerimaan
+              {pendingTransferCount > 0 && (
+                <span className={`rounded-full px-2 py-0.5 text-xs ${
+                  activeView === "receipts"
+                    ? "bg-white/20 text-white"
+                    : "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
+                }`}>
+                  {pendingTransferCount}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {activeView === "stock" && (
+          <>
           <div className="flex flex-wrap items-center justify-between gap-4">
             <h2 className="text-xl font-bold">Daftar Item & Stock ({visibleItems.length})</h2>
             <div className="flex items-center gap-3">
@@ -369,6 +485,120 @@ export default function ManageInventoryPage() {
             </div>
           </div>
 
+          </>
+          )}
+
+          {activeView === "receipts" && (
+          <>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-bold">Penerimaan dari Pusat</h2>
+              <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Konfirmasi jumlah aktual agar stok cabang diperbarui.</p>
+            </div>
+            <div className="flex items-center gap-3">
+              {isSuperadmin && (
+                <select
+                  value={filterBranchId}
+                  onChange={(e) => setFilterBranchId(e.target.value)}
+                  aria-label="Filter cabang penerimaan"
+                  className="h-9 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                >
+                  <option value="">Pilih cabang</option>
+                  {branches.map((b) => (
+                    <option key={b._id} value={b._id}>{b.name}</option>
+                  ))}
+                </select>
+              )}
+              <button
+                onClick={() => void loadTransfers()}
+                className="text-indigo-600 hover:text-indigo-700 flex items-center gap-1 text-sm font-medium transition-colors"
+              >
+                <RefreshCw size={16} /> <span>Refresh</span>
+              </button>
+            </div>
+          </div>
+
+          {canManageInventory ? (
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+                <h3 className="font-bold">Daftar Pengiriman</h3>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Stok cabang bertambah sesuai jumlah aktual setelah penerimaan dikonfirmasi.</p>
+              </div>
+              {!transferBranchId ? (
+                <p className="p-5 text-sm text-slate-500 dark:text-slate-400">Pilih cabang untuk melihat transfer stok.</p>
+              ) : transfers.length === 0 ? (
+                <p className="p-5 text-sm text-slate-500 dark:text-slate-400">Belum ada riwayat pengiriman stok ke cabang ini.</p>
+              ) : (
+                <div className="divide-y divide-slate-200 dark:divide-slate-800">
+                  {transfers.map((transfer) => {
+                    const quantity = receiptQuantities[transfer._id] ?? String(transfer.sentQuantity)
+                    const notes = receiptNotes[transfer._id] || ""
+                    const isReceiving = receivingTransferId === transfer._id
+                    return (
+                      <div key={transfer._id} className="p-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold">{transfer.itemName}</span>
+                            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${transfer.status === "received" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300" : "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"}`}>
+                              {transfer.status === "received" ? "Diterima" : "Menunggu penerimaan"}
+                            </span>
+                          </div>
+                          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                            Dikirim {transfer.sentQuantity.toLocaleString("id-ID", { maximumFractionDigits: 3 })} {transfer.stockUnit}
+                            {transfer.status === "received" && typeof transfer.receivedQuantity === "number"
+                              ? ` · Diterima ${transfer.receivedQuantity.toLocaleString("id-ID", { maximumFractionDigits: 3 })} ${transfer.stockUnit}`
+                              : ""}
+                            {" · "}{new Date(transfer.sentAt).toLocaleString("id-ID")}
+                          </p>
+                          {transfer.status === "received" && transfer.receiptNotes && (
+                            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Catatan: {transfer.receiptNotes}</p>
+                          )}
+                        </div>
+                        {transfer.status === "sent" && (
+                          <div className="flex flex-col sm:flex-row gap-2 lg:min-w-[520px]">
+                            <input
+                              type="number"
+                              min="0"
+                              max={transfer.sentQuantity}
+                              step={transfer.isContinuousWeight ? "0.001" : "1"}
+                              value={quantity}
+                              onChange={(e) => setReceiptQuantities((current) => ({ ...current, [transfer._id]: e.target.value }))}
+                              aria-label={`Jumlah diterima untuk ${transfer.itemName}`}
+                              className="w-full sm:w-36 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm"
+                            />
+                            <input
+                              value={notes}
+                              onChange={(e) => setReceiptNotes((current) => ({ ...current, [transfer._id]: e.target.value }))}
+                              aria-label={`Catatan penerimaan ${transfer.itemName}`}
+                              placeholder="Catatan jika jumlah berbeda"
+                              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm"
+                            />
+                            <button
+                              onClick={() => handleReceiveTransfer(transfer)}
+                              disabled={isReceiving || !canManageInventory}
+                              className="rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 text-sm font-semibold disabled:opacity-50 flex items-center justify-center gap-2"
+                            >
+                              {isReceiving ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Check size={16} /> Konfirmasi</>}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center text-slate-500 dark:text-slate-400">
+              Anda tidak memiliki izin untuk mengelola penerimaan inventory.
+            </div>
+          )}
+
+          </>
+          )}
+
+          {activeView === "stock" && (
+          <>
           <div className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
             {!canManageInventory && (
               <div className="absolute inset-0 z-10 bg-white/60 dark:bg-slate-900/60 backdrop-blur-[1px] flex items-center justify-center">
@@ -503,7 +733,7 @@ export default function ManageInventoryPage() {
                                 <button
                                   onClick={() => handleViewBatches(item._id)}
                                   aria-expanded={expandedItemId === item._id}
-                                  aria-label={`Lihat batch aktif untuk ${item.name}`}
+                                  aria-label={`Lihat riwayat batch untuk ${item.name}`}
                                   className="p-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-md transition-colors border border-slate-200 dark:border-slate-700 shadow-sm"
                                 >
                                   <Layers size={18} />
@@ -517,7 +747,7 @@ export default function ManageInventoryPage() {
                             <td colSpan={isSuperadmin ? 8 : 7} className="px-6 py-4">
                               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
                                 <h4 className="text-sm font-bold mb-3 flex items-center gap-2">
-                                  <PackageOpen size={16} /> Batch Aktif
+                                  <PackageOpen size={16} /> Riwayat Batch
                                 </h4>
                                 {loadingBatches ? (
                                   <div className="flex items-center justify-center p-4">
@@ -525,7 +755,7 @@ export default function ManageInventoryPage() {
                                   </div>
                                 ) : itemBatches.length === 0 ? (
                                   <div className="text-sm text-slate-500 dark:text-slate-400 p-2 text-center border border-dashed border-slate-300 dark:border-slate-700 rounded-lg">
-                                    Tidak ada batch aktif untuk item ini.
+                                    Belum ada batch untuk item ini.
                                   </div>
                                 ) : (
                                   <div className="overflow-x-auto">
@@ -534,7 +764,10 @@ export default function ManageInventoryPage() {
                                         <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
                                           <th className="pb-2 font-medium">No. Batch</th>
                                           <th className="pb-2 font-medium">Masuk (Sisa)</th>
+                                          <th className="pb-2 font-medium">Sumber</th>
+                                          <th className="pb-2 font-medium">Diterima cabang</th>
                                           <th className="pb-2 font-medium">Tanggal Kedaluwarsa</th>
+                                          <th className="pb-2 font-medium">Status</th>
                                         </tr>
                                       </thead>
                                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800/50">
@@ -545,6 +778,11 @@ export default function ManageInventoryPage() {
                                               {batch.currentUsageQty} <span className="text-xs text-slate-500">{item.usageUnit}</span>
                                             </td>
                                             <td className="py-2">
+                                              <div>{batch.sourcePoNumber || "Penerimaan cabang"}</div>
+                                              {batch.sourceBatchNumber && <div className="text-xs text-slate-500">{batch.sourceBatchNumber}</div>}
+                                            </td>
+                                            <td className="py-2">{batch.createdAt ? new Date(batch.createdAt).toLocaleDateString("id-ID") : "—"}</td>
+                                            <td className="py-2">
                                               {batch.expirationDate ? (
                                                 <span className="flex items-center gap-1 text-amber-600 dark:text-amber-500">
                                                   <Calendar size={14} />
@@ -554,6 +792,7 @@ export default function ManageInventoryPage() {
                                                 <span className="text-slate-400">-</span>
                                               )}
                                             </td>
+                                            <td className="py-2">{batch.status === "depleted" ? "Habis" : "Aktif"}</td>
                                           </tr>
                                         ))}
                                       </tbody>
@@ -571,6 +810,9 @@ export default function ManageInventoryPage() {
               </div>
             )}
           </div>
+          </>
+          )}
+
         </section>
       </div>
     </main>
