@@ -13,6 +13,7 @@ import { PREDEFINED_CONVERSIONS } from "@/lib/unit-conversions"
 import { validatePurchaseQuantity } from "@/lib/purchase-cost"
 import { logAudit } from "@/lib/audit"
 import { generatePoNumber } from "@/lib/po-number"
+import { formatReceiptBatchNumber } from "@/lib/receipt-batch-number"
 import CentralStockBatch from "@/model/central-stock-batch"
 import { getPurchaseReceivedQuantity } from "@/lib/purchase-receiving"
 
@@ -703,14 +704,23 @@ export async function receivePurchasePartialAction(
       : Number(purchase.unitPrice)
     const session = await resolveAdminScope(accountId)
     const receiptId = new Types.ObjectId()
-    const receiptBatchNumber = `RCV-${String(purchase._id).slice(-6).toUpperCase()}-${receiptId.toString().toUpperCase()}`
+    const poNumber = centralOrder?.poNumber || purchase.poNumber || ""
+    const receiptSequence = await CentralStockBatch.countDocuments({
+      accountId: scope,
+      poNumber,
+      originType: "purchase_receipt",
+    }) + 1
+    const receiptBatchNumber = formatReceiptBatchNumber(
+      poNumber || `PUR-${String(purchase._id).slice(-6)}`,
+      receiptSequence
+    )
     const batch = await CentralStockBatch.create({
       accountId: scope,
       purchaseItemId: item._id,
       purchaseId: purchase._id,
       purchaseOrderId: purchase.purchaseOrderId || null,
       receiptId,
-      poNumber: centralOrder?.poNumber || purchase.poNumber,
+      poNumber,
       supplier: purchase.supplier || "",
       itemName: item.name,
       stockUnit: item.stockUnit,

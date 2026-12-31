@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Warehouse, Loader2, Send, Trash2, RefreshCw, X } from "lucide-react"
 import useGlobalState from "@/store/global"
+import { formatQuantity } from "@/lib/quantity-format"
 import { centralWasteAction, distributeStockAction, getCentralStockBatchesAction, getManageStockOverviewAction, getStockTransferHistoryAction } from "@/app/actions/manage-stock"
 
 interface PurchaseItemRow {
@@ -64,13 +65,6 @@ interface TransferRow {
   stockUnit: string
   status: "sent" | "received"
   sentAt: string
-}
-
-function formatDistributionQuantity(value: number): string {
-  return Number(value).toLocaleString("en-US", {
-    minimumFractionDigits: 3,
-    maximumFractionDigits: 3,
-  })
 }
 
 export default function ManageStockPage() {
@@ -541,12 +535,12 @@ export default function ManageStockPage() {
                       <tr key={allocation.transferId} className="border-t border-slate-200 dark:border-slate-800">
                         <td className="px-4 py-3 font-medium">{allocation.branchName}</td>
                         <td className="px-4 py-3">
-                          {formatDistributionQuantity(allocation.sentUsageQty)} {selectedCentralBatch.usageUnit}
+                          {formatQuantity(allocation.sentUsageQty, selectedCentralBatch)}
                         </td>
                         <td className="px-4 py-3">
                           {allocation.receivedUsageQty === null
                             ? "—"
-                            : `${formatDistributionQuantity(allocation.receivedUsageQty)} ${selectedCentralBatch.usageUnit}`}
+                            : formatQuantity(allocation.receivedUsageQty, selectedCentralBatch)}
                         </td>
                         <td className="px-4 py-3">
                           <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${allocation.status === "received" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300" : "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"}`}>
