@@ -168,7 +168,7 @@ export default async function AdminDashboard() {
           >
             <CheckCircle2 size={20} className="mt-0.5 shrink-0" aria-hidden="true" />
             <p className="font-semibold">
-              Semua HPP bahan siap pakai di atas HPP raw stock acuannya ({visiblePrepared.length} item diperiksa).
+              Tidak ada peringatan HPP bahan siap pakai (yield di atas 100% dikecualikan; {visiblePrepared.length} item diperiksa).
             </p>
           </div>
         )}

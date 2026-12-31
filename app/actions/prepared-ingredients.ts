@@ -6,6 +6,7 @@ import PurchaseItem from "@/model/purchase-item"
 import Recipe from "@/model/recipe"
 import { guardAdmin, guardRead, UNAUTHORIZED } from "@/lib/action-guard"
 import { getPreparedUnitDefaults } from "@/lib/prepared-ingredient"
+import { isPreparedIngredientBelowRawCost } from "@/lib/prepared-cost-warning"
 
 type PreparedIngredientInput = {
   name: string
@@ -83,7 +84,11 @@ export async function getPreparedIngredientsAction(accountId: string) {
       return {
         ...item,
         rawCostPerUsageUnit,
-        belowRawCost: rawCostPerUsageUnit > 0 && preparedCostPerUsageUnit < rawCostPerUsageUnit,
+        belowRawCost: isPreparedIngredientBelowRawCost(
+          preparedCostPerUsageUnit,
+          rawCostPerUsageUnit,
+          item.yieldPercent
+        ),
         sourcePurchaseItemId: item.sourcePurchaseItemId ? String(item.sourcePurchaseItemId._id ?? item.sourcePurchaseItemId) : null,
         sourcePurchaseItem: item.sourcePurchaseItemId && item.sourcePurchaseItemId.name
           ? {
