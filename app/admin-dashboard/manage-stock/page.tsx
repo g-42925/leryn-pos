@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Warehouse, Loader2, Send, Trash2, RefreshCw } from "lucide-react"
+import { Warehouse, Loader2, Send, Trash2, RefreshCw, X } from "lucide-react"
 import useGlobalState from "@/store/global"
 import { centralWasteAction, distributeStockAction, getCentralStockBatchesAction, getManageStockOverviewAction, getStockTransferHistoryAction } from "@/app/actions/manage-stock"
 
@@ -66,6 +66,13 @@ interface TransferRow {
   sentAt: string
 }
 
+function formatDistributionQuantity(value: number): string {
+  return Number(value).toLocaleString("en-US", {
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3,
+  })
+}
+
 export default function ManageStockPage() {
   const { accountId } = useGlobalState()
   const [items, setItems] = useState<PurchaseItemRow[]>([])
@@ -77,6 +84,7 @@ export default function ManageStockPage() {
   const [centralBatchPage, setCentralBatchPage] = useState(1)
   const [centralBatchItemFilter, setCentralBatchItemFilter] = useState("")
   const [loadingCentralBatches, setLoadingCentralBatches] = useState(false)
+  const [selectedCentralBatch, setSelectedCentralBatch] = useState<CentralBatchRow | null>(null)
   const [stockBranchFilter, setStockBranchFilter] = useState("")
   const [loading, setLoading] = useState(true)
   const [refreshingTransfers, setRefreshingTransfers] = useState(false)
@@ -150,6 +158,15 @@ export default function ManageStockPage() {
 
   useEffect(() => { load() }, [load])
   useEffect(() => { void loadCentralBatches() }, [loadCentralBatches])
+
+  useEffect(() => {
+    if (!selectedCentralBatch) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSelectedCentralBatch(null)
+    }
+    window.addEventListener("keydown", handleKeyDown)
+    return () => window.removeEventListener("keydown", handleKeyDown)
+  }, [selectedCentralBatch])
 
   useEffect(() => {
     if (!accountId) return
@@ -391,18 +408,17 @@ export default function ManageStockPage() {
                   <td className="px-4 py-3">{batch.expirationDate ? new Date(batch.expirationDate).toLocaleDateString("id-ID") : "Tidak diketahui / tidak berlaku"}</td>
                   <td className="px-4 py-3">{batch.status === "depleted" ? "Habis" : "Tersedia"}</td>
                   <td className="px-4 py-3">
-                    {batch.transferAllocations.length === 0 ? "Belum dikirim" : (
-                      <ul className="space-y-1">
-                        {batch.transferAllocations.map((allocation) => (
-                          <li key={allocation.transferId}>
-                            {allocation.branchName}: {allocation.sentUsageQty.toLocaleString("id-ID", { maximumFractionDigits: 3 })} {batch.usageUnit}
-                            {" → "}
-                            {allocation.receivedUsageQty === null
-                              ? "menunggu konfirmasi"
-                              : `${allocation.receivedUsageQty.toLocaleString("id-ID", { maximumFractionDigits: 3 })} ${batch.usageUnit} diterima`}
-                          </li>
-                        ))}
-                      </ul>
+                    {batch.transferAllocations.length === 0 ? (
+                      <span className="text-slate-500 dark:text-slate-400">Belum dikirim</span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCentralBatch(batch)}
+                        className="inline-flex items-center rounded-lg border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/10 px-3 py-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 transition-colors"
+                        aria-label={`Lihat distribusi ${batch.batchNumber} ke ${batch.transferAllocations.length} cabang`}
+                      >
+                        Lihat distribusi ({batch.transferAllocations.length})
+                      </button>
                     )}
                   </td>
                 </tr>
@@ -477,6 +493,84 @@ export default function ManageStockPage() {
         </div>
       </div>
       </div>
+      {selectedCentralBatch && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setSelectedCentralBatch(null)
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="central-batch-distribution-title"
+            className="w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+          >
+            <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-5 dark:border-slate-800">
+              <div>
+                <h2 id="central-batch-distribution-title" className="text-lg font-bold">Distribusi Batch ke Cabang</h2>
+                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                  {selectedCentralBatch.itemName} · Batch {selectedCentralBatch.batchNumber}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedCentralBatch(null)}
+                aria-label="Tutup detail distribusi"
+                className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+            <div className="max-h-[65vh] overflow-y-auto p-6">
+              <div className="mb-4 text-sm text-slate-500 dark:text-slate-400">
+                Dikirim ke {selectedCentralBatch.transferAllocations.length} cabang
+              </div>
+              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-slate-50 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+                    <tr>
+                      <th className="px-4 py-3 font-semibold">Cabang</th>
+                      <th className="px-4 py-3 font-semibold">Dikirim</th>
+                      <th className="px-4 py-3 font-semibold">Diterima</th>
+                      <th className="px-4 py-3 font-semibold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedCentralBatch.transferAllocations.map((allocation) => (
+                      <tr key={allocation.transferId} className="border-t border-slate-200 dark:border-slate-800">
+                        <td className="px-4 py-3 font-medium">{allocation.branchName}</td>
+                        <td className="px-4 py-3">
+                          {formatDistributionQuantity(allocation.sentUsageQty)} {selectedCentralBatch.usageUnit}
+                        </td>
+                        <td className="px-4 py-3">
+                          {allocation.receivedUsageQty === null
+                            ? "—"
+                            : `${formatDistributionQuantity(allocation.receivedUsageQty)} ${selectedCentralBatch.usageUnit}`}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${allocation.status === "received" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300" : "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300"}`}>
+                            {allocation.status === "received" ? "Diterima" : "Menunggu konfirmasi"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <footer className="flex justify-end border-t border-slate-200 px-6 py-4 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setSelectedCentralBatch(null)}
+                className="rounded-lg bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                Tutup
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
     </div>
   )
 }
