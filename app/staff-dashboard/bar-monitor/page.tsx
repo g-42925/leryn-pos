@@ -117,7 +117,7 @@ export default function BarMonitorPage() {
           <p className="text-slate-500 font-medium">Pantau proses pesanan minuman</p>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4 hidden">
           <label className="flex items-center gap-2 text-sm font-bold text-slate-600 bg-white px-4 py-2 rounded-xl shadow-sm cursor-pointer">
             <input
               type="checkbox"
