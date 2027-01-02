@@ -21,10 +21,16 @@ interface CashierClientProps {
 
 type QuickMethod = "cash" | "qris" | "card"
 
-const getKitchenState = (order: any): "ready" | "preparing" | "pending" | null => {
-  const items: any[] = Array.isArray(order.items) ? order.items.filter((i: any) => !i.paidQuantity || i.paidQuantity < i.quantity) : []
+const getKitchenState = (order: any): "ready" | "preparing" | "pending" | "served" | null => {
+  const items: any[] = Array.isArray(order.items) ? order.items : []
   if (items.length === 0) return null
-  if (items.every((i) => i.status === "ready" || i.status === "served")) return "ready"
+
+  const isFullyServed = (item: any) =>
+    item.status === "served" || (item.servedQuantity ?? 0) >= item.quantity
+  if (items.every(isFullyServed)) return "served"
+
+  const unservedItems = items.filter((item) => !isFullyServed(item))
+  if (unservedItems.every((item) => item.status === "ready")) return "ready"
   if (items.some((i) => i.status === "preparing" || i.status === "ready" || i.status === "served")) return "preparing"
   return "pending"
 }
@@ -341,6 +347,11 @@ export function CashierClient({ activeOrders, activeShift: initialShift }: Cashi
                         {kitchen === "ready" && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#0B6E4F] text-white text-[11px] font-semibold">
                             <Utensils size={11} /> Siap antar
+                          </span>
+                        )}
+                        {kitchen === "served" && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#E6F2EE] text-[#0B6E4F] text-[11px] font-semibold">
+                            <Utensils size={11} /> Sudah diantar
                           </span>
                         )}
                         {kitchen === "preparing" && (
