@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react"
 import { GlassWater, RefreshCw, Loader2, AlertCircle } from "lucide-react"
-import { getBarOrdersAction } from "@/app/actions/kds"
+import { getBarOrdersAction, serveReadyOrderItemAction } from "@/app/actions/kds"
 import { KdsBoard } from "../kds/components/kds-board"
 
 export default function BarMonitorPage() {
@@ -95,9 +95,15 @@ export default function BarMonitorPage() {
 
   // Hitung statistik singkat
   const allItems = combinedOrders.flatMap(o => o.items.filter((i: any) => ["pending", "preparing", "ready"].includes(i.status)))
-  const totalPending = allItems.filter(i => i.status === "pending").length
-  const totalPreparing = allItems.filter(i => i.status === "preparing").length
-  const totalReady = allItems.filter(i => i.status === "ready").length
+  const totalPending = allItems.filter(i => i.status === "pending").reduce((sum, item) => sum + item.quantity, 0)
+  const totalPreparing = allItems.filter(i => i.status === "preparing").reduce((sum, item) => sum + item.quantity, 0)
+  const totalReady = allItems.filter(i => i.status === "ready").reduce((sum, item) => sum + Math.max(0, item.quantity - (item.servedQuantity ?? 0)), 0)
+
+  const handleServeItem = async (orderId: string, itemId: string) => {
+    const result = await serveReadyOrderItemAction(orderId, itemId)
+    if (result.success) await loadData(true)
+    return result
+  }
 
   return (
     <div className="min-h-screen bg-slate-100 p-6 sm:p-8">
@@ -160,7 +166,7 @@ export default function BarMonitorPage() {
           <p className="font-bold">Memuat antrean bar...</p>
         </div>
       ) : (
-        <KdsBoard orders={combinedOrders} onUpdateItem={() => { }} readOnly={true} station="bar" />
+        <KdsBoard orders={combinedOrders} onUpdateItem={() => { }} onServeItem={handleServeItem} readOnly={true} station="bar" />
       )}
     </div>
   )

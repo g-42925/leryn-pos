@@ -45,7 +45,7 @@ async function getOrdersByStation(station: "kitchen" | "bar", shiftId?: string) 
     const query: any = {
       accountId,
       branchId,
-      status: { $in: ["active", "partially_paid"] },
+      status: { $in: ["active", "partially_paid", "completed"] },
       "items.status": { $in: ["pending", "preparing", "ready"] },
     }
 
@@ -159,5 +159,77 @@ export async function updateOrderItemStatusAction(orderId: string, itemId: strin
     return { success: true }
   } catch (error: any) {
     return { success: false, message: error.message }
+  }
+}
+
+/** Waitress mengambil satu porsi dari item yang sudah siap disajikan. */
+export async function serveReadyOrderItemAction(orderId: string, itemId: string) {
+  try {
+    const session = await getStaffSession()
+    if (!session) return { success: false, message: "Sesi tidak valid." }
+    if (session.module !== "waitress") {
+      return { success: false, message: "Hanya waitress yang dapat mengambil pesanan." }
+    }
+
+    await connectToDatabase()
+    const { branchId, accountId } = session
+    const eligibleOrderStatuses = ["active", "partially_paid", "completed"]
+    const order = await Order.findOne({
+      _id: orderId,
+      accountId,
+      branchId,
+      status: { $in: eligibleOrderStatuses },
+    }).lean()
+    if (!order) return { success: false, message: "Order tidak ditemukan." }
+
+    const item = order.items.find((entry: any) => entry._id.toString() === itemId)
+    if (!item || item.status !== "ready") {
+      return { success: false, message: "Item tidak tersedia untuk diambil." }
+    }
+
+    const servedQuantity = item.servedQuantity ?? 0
+    if (servedQuantity >= item.quantity) {
+      return { success: false, message: "Semua porsi item ini sudah diambil." }
+    }
+
+    // Kondisi pada array mencegah dua perangkat mengambil porsi terakhir bersamaan.
+    const itemSelector: any = { _id: itemId, status: "ready" }
+    if (servedQuantity === 0) {
+      itemSelector.$or = [
+        { servedQuantity: 0 },
+        { servedQuantity: { $exists: false } },
+      ]
+    } else {
+      itemSelector.servedQuantity = servedQuantity
+    }
+
+    const isLastPortion = servedQuantity + 1 >= item.quantity
+    const update: any = { $inc: { "items.$.servedQuantity": 1 } }
+    if (isLastPortion) {
+      update.$set = {
+        "items.$.status": "served",
+        "items.$.servedAt": new Date(),
+      }
+    }
+
+    const updatedOrder = await Order.findOneAndUpdate(
+      {
+        _id: orderId,
+        accountId,
+        branchId,
+        status: { $in: eligibleOrderStatuses },
+        items: { $elemMatch: itemSelector },
+      },
+      update,
+      { new: true }
+    )
+
+    if (!updatedOrder) {
+      return { success: false, message: "Status pesanan berubah. Muat ulang lalu coba lagi." }
+    }
+
+    return { success: true }
+  } catch (error: any) {
+    return { success: false, message: error.message || "Gagal mengambil pesanan." }
   }
 }
